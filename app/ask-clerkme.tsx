@@ -2099,7 +2099,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 <AskIcon name={liveFallbackRecording ? "x" : "mic"} size={15}/>
                 <span>{liveFallbackRecording ? "Stop & send" : liveFallbackProcessing ? "Transcribing…" : "Record a voice answer"}</span>
               </button>
-              <small>{liveFallbackRecording ? "Speak now. Your recording stops after 30 seconds." : liveFallbackProcessing ? "Your words will be sent into this spoken conversation." : "If Live listens automatically. If it misses you, record up to 30 seconds and send it."}</small>
+              <small>{liveFallbackRecording ? "Speak now. Your recording stops after 30 seconds." : liveFallbackProcessing ? "Your words will be sent into this spoken conversation." : "Live listens automatically. If it misses you, record up to 30 seconds and send it."}</small>
             </div>}
             <div className="ask-voice-controls">
               <button type="button" onClick={toggleMute} disabled={voiceStatus !== "connected" || liveFallbackRecording || liveFallbackProcessing} className={voiceMuted ? "is-muted" : ""} aria-label={voiceMuted ? "Unmute microphone" : "Mute microphone"}><span><AskIcon name={voiceMuted ? "mic-off" : "mic"} size={17}/></span><small>{voiceMuted ? "Unmute" : "Mute"}</small></button>
