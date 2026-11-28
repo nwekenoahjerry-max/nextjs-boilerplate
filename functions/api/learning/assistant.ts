@@ -6,7 +6,7 @@ const LIVE_MODEL = "models/gemini-3.8-live";
 const TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
 const LIVE_CLIENT_DIAGNOSTIC_STAGES = new Set([
-  "client_mic_ready", "live_setup_complete", "client_speech_detected",
+  "client_mic_ready", "client_mic_switched", "live_setup_complete", "client_speech_detected",
   "client_audio_turn_rejected", "client_audio_turn_sent", "client_audio_send_error",
   "live_input_transcription", "live_output_transcription", "live_output_audio",
   "live_turn_complete", "live_socket_error", "live_socket_close"
