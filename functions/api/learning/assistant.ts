@@ -5,6 +5,12 @@ import { writeLiveDiagnostic } from "../../_lib/live-diagnostics";
 const LIVE_MODEL = "models/gemini-3.8-live";
 const TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
+const LIVE_CLIENT_DIAGNOSTIC_STAGES = new Set([
+  "client_mic_ready", "live_setup_complete", "client_speech_detected",
+  "client_audio_turn_rejected", "client_audio_turn_sent", "client_audio_send_error",
+  "live_input_transcription", "live_output_transcription", "live_output_audio",
+  "live_turn_complete", "live_socket_error", "live_socket_close"
+]);
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
 type Turn = { role: "user" | "model"; content: string };
@@ -330,7 +336,19 @@ const handleAssistantPost = async (context: AppContext) => {
   catch { return json({ error: "The request could not be read. Please try again." }, 400); }
 
   const intent = clean(body.intent, 24) || "reply";
-  if (!["reply", "live-token"].includes(intent)) return json({ error: "Choose a valid Ask ClerkME action." }, 400);
+  if (!["reply", "live-token", "live-diagnostic"].includes(intent)) return json({ error: "Choose a valid Ask ClerkME action." }, 400);
+  if (intent === "live-diagnostic") {
+    const liveRequestId = clean(body.liveRequestId, 32);
+    const stage = clean(body.stage, 64);
+    if (!/^[a-f0-9-]{8,32}$/i.test(liveRequestId) || !LIVE_CLIENT_DIAGNOSTIC_STAGES.has(stage)) {
+      return json({ error: "Choose a valid Live diagnostic event." }, 400);
+    }
+    await writeLiveDiagnostic(context, {
+      requestId: liveRequestId, route: "ask-clerkme", rayId,
+      stage, model: LIVE_MODEL
+    });
+    return json({ ok: true });
+  }
   if (intent === "live-token") {
     await writeLiveDiagnostic(context, {
       requestId, route: "ask-clerkme", rayId, stage: "route_entered", model: LIVE_MODEL

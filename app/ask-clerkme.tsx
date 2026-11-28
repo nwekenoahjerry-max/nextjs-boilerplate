@@ -354,6 +354,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const microphoneInputDetectedRef = useRef(false);
   const pendingSpeechTurnRef = useRef(false);
   const speechResponseTimerRef = useRef<number | null>(null);
+  const voiceListeningHintTimerRef = useRef<number | null>(null);
+  const voiceDiagnosticStagesRef = useRef<Set<string>>(new Set());
   const speechActiveRef = useRef(false);
   const lastSpeechAtRef = useRef(0);
   const microphoneNoiseFloorRef = useRef(0.002);
@@ -620,6 +622,38 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     }
   };
 
+  const clearVoiceListeningHint = () => {
+    if (voiceListeningHintTimerRef.current !== null) {
+      window.clearTimeout(voiceListeningHintTimerRef.current);
+      voiceListeningHintTimerRef.current = null;
+    }
+  };
+
+  const scheduleVoiceListeningHint = () => {
+    clearVoiceListeningHint();
+    if (!setupReadyRef.current || mutedRef.current || endingRef.current) return;
+    voiceListeningHintTimerRef.current = window.setTimeout(() => {
+      voiceListeningHintTimerRef.current = null;
+      if (!setupReadyRef.current || mutedRef.current || endingRef.current || speechActiveRef.current || pendingSpeechTurnRef.current) return;
+      setVoiceNotice("I haven’t detected your voice yet. Check Chrome’s selected microphone, then try speaking again.");
+    }, 10000);
+  };
+
+  const reportVoiceDiagnostic = (stage: string) => {
+    const liveRequestId = liveRequestIdRef.current;
+    if (!liveRequestId || voiceDiagnosticStagesRef.current.has(stage)) return;
+    voiceDiagnosticStagesRef.current.add(stage);
+    void fetch("/api/learning/assistant", {
+      method: "POST",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", "Accept": "application/json" },
+      body: JSON.stringify({ intent: "live-diagnostic", liveRequestId, stage })
+    }).then(response => {
+      if (!response.ok) voiceDiagnosticStagesRef.current.delete(stage);
+    }).catch(() => voiceDiagnosticStagesRef.current.delete(stage));
+  };
+
   const clearPlayback = () => {
     outputSourcesRef.current.forEach(source => { try { source.stop(); } catch {} });
     outputSourcesRef.current.clear();
@@ -658,12 +692,15 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const sendCapturedVoiceTurn = (socket: WebSocket) => {
     if (socket.readyState !== WebSocket.OPEN || !setupReadyRef.current) return false;
     const sampleCount = pendingAudioSamplesRef.current;
-    if (sampleCount < 4000 || detectedSpeechSamplesRef.current < 3200) {
+    if (sampleCount < 3200 || detectedSpeechSamplesRef.current < 2400) {
+      reportVoiceDiagnostic("client_audio_turn_rejected");
       clearPendingAudio();
       speechActiveRef.current = false;
       lastSpeechAtRef.current = 0;
       pendingSpeechTurnRef.current = false;
       clearSpeechResponseTimer();
+      setVoiceNotice("I heard a very short sound, but it was too brief to send. Please repeat your answer and pause when finished.");
+      scheduleVoiceListeningHint();
       return false;
     }
 
@@ -689,13 +726,16 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           turnComplete: true
         }
       }));
+      reportVoiceDiagnostic("client_audio_turn_sent");
     } catch {
+      reportVoiceDiagnostic("client_audio_send_error");
       clearPendingAudio();
       speechActiveRef.current = false;
       lastSpeechAtRef.current = 0;
       pendingSpeechTurnRef.current = false;
       clearSpeechResponseTimer();
       setVoiceNotice("Your voice message could not be sent. Check your connection and try again.");
+      scheduleVoiceListeningHint();
       return false;
     }
 
@@ -706,7 +746,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     speechActiveRef.current = false;
     lastSpeechAtRef.current = 0;
     pendingSpeechTurnRef.current = true;
-    setVoiceNotice("Your question has been sent. ClerkME is preparing a spoken reply…");
+    clearVoiceListeningHint();
+    setVoiceNotice("I heard you. Your voice message was sent; ClerkME is preparing a spoken reply…");
     setVoiceDiagnostics("Completed 16 kHz voice turn sent to Google Live.");
     clearSpeechResponseTimer();
     speechResponseTimerRef.current = window.setTimeout(() => {
@@ -714,7 +755,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
       pendingSpeechTurnRef.current = false;
       setVoiceDiagnostics("The audio turn was submitted, but Google Live did not return a spoken response.");
-      setVoiceNotice("I sent your voice question, but no spoken reply arrived. Please try once more or use text chat.");
+      setVoiceNotice("I sent your voice question, but no reply arrived. Please try again or use text chat.");
+      commitVoiceTranscript();
     }, 25000);
     return true;
   };
@@ -731,6 +773,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     callAttemptRef.current += 1;
     clearConnectionTimeout();
     clearSpeechResponseTimer();
+    clearVoiceListeningHint();
     pendingSpeechTurnRef.current = false;
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
@@ -775,10 +818,13 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     sessionHandleRef.current = "";
     liveTokenExpiresAtRef.current = 0;
     reconnectAttemptsRef.current = 0;
+    voiceDiagnosticStagesRef.current.clear();
+    clearVoiceListeningHint();
     microphoneInputDetectedRef.current = false;
     assistantAudioReceivedRef.current = false;
     pendingSpeechTurnRef.current = false;
     clearSpeechResponseTimer();
+    clearVoiceListeningHint();
     speechActiveRef.current = false;
     lastSpeechAtRef.current = 0;
     microphoneNoiseFloorRef.current = 0.002;
@@ -836,7 +882,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
         const rms = Math.sqrt(energy / samples.length);
         const now = Date.now();
-        const speechThreshold = Math.max(0.0025, Math.min(0.008, microphoneNoiseFloorRef.current * 2.1));
+        const speechThreshold = Math.max(0.0012, Math.min(0.005, microphoneNoiseFloorRef.current * 1.35));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
         if (!pcm.length) return;
@@ -865,6 +911,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
         if (speechDetected && !microphoneInputDetectedRef.current) {
           microphoneInputDetectedRef.current = true;
+          reportVoiceDiagnostic("client_speech_detected");
           setVoiceDiagnostics("Microphone input detected. Capturing your question…");
         }
 
@@ -878,7 +925,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           detectedSpeechSamplesRef.current = pcm.length;
           preRollFramesRef.current = [];
           preRollSamplesRef.current = 0;
-          setVoiceNotice("Listening…");
+          clearVoiceListeningHint();
+          setVoiceNotice("I can hear you. Keep speaking, then pause when you finish.");
           lastSpeechAtRef.current = now;
           return;
         }
@@ -1017,8 +1065,9 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 responseModalities: ["AUDIO"],
                 speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } }
               },
-              // Audio is sent as committed clientContent turns; retain the
-              // model's spoken-response transcription for the chat transcript.
+              // Audio is sent as committed clientContent turns. Transcriptions
+              // confirm the input reached Google and retain the spoken reply in chat.
+              inputAudioTranscription: {},
               outputAudioTranscription: {},
               sessionResumption: resumeHandle ? { handle: resumeHandle } : {}
             }
@@ -1052,10 +1101,20 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           const inputText = message.inputTranscription?.text ?? serverContent?.inputTranscription?.text;
           const outputText = message.outputTranscription?.text ?? serverContent?.outputTranscription?.text;
           if (inputText) {
-            studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, String(inputText));
-            setVoiceTranscript(current => appendTranscript(current, "You: " + String(inputText)));
+            reportVoiceDiagnostic("live_input_transcription");
+            const recognisedSpeech = String(inputText).trim();
+            if (recognisedSpeech) {
+              studentTranscriptRef.current = studentTranscriptRef.current.includes("[Spoken audio question]")
+                ? studentTranscriptRef.current.replace("[Spoken audio question]", recognisedSpeech)
+                : appendTranscript(studentTranscriptRef.current, recognisedSpeech);
+              setVoiceTranscript(current => current.includes("You: [Spoken audio question]")
+                ? current.replace("You: [Spoken audio question]", "You: " + recognisedSpeech)
+                : appendTranscript(current, "You: " + recognisedSpeech));
+              setVoiceNotice("ClerkME heard you and is preparing a spoken reply…");
+            }
           }
           if (outputText) {
+            reportVoiceDiagnostic("live_output_transcription");
             assistantTranscriptRef.current = appendTranscript(assistantTranscriptRef.current, String(outputText));
             setVoiceTranscript(current => appendTranscript(current, "ClerkME: " + String(outputText)));
             if (pendingSpeechTurnRef.current && !assistantAudioReceivedRef.current) {
@@ -1066,7 +1125,9 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 if (!pendingSpeechTurnRef.current || assistantAudioReceivedRef.current || !setupReadyRef.current || endingRef.current) return;
                 pendingSpeechTurnRef.current = false;
                 setVoiceDiagnostics("Google returned response text but no spoken audio.");
-                setVoiceNotice("ClerkME prepared an answer but no audio arrived. The written answer is saved in the chat.");
+                setVoiceNotice("ClerkME prepared a written answer, but the audio was silent. The answer has been saved in chat.");
+                commitVoiceTranscript();
+                scheduleVoiceListeningHint();
               }, 12000);
             }
           }
@@ -1091,6 +1152,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           if (message.setupComplete) {
             clearConnectionTimeout();
             setupReadyRef.current = true;
+            reportVoiceDiagnostic("client_mic_ready");
+            reportVoiceDiagnostic("live_setup_complete");
             if (!startedAtRef.current) startedAtRef.current = Date.now();
             setVoiceStatus("connected");
             setVoiceReconnecting(false);
@@ -1139,6 +1202,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           for (const part of parts) {
             const audioData = part.inlineData?.data;
             if (typeof audioData !== "string" || audioData.length < 8) continue;
+            reportVoiceDiagnostic("live_output_audio");
             if (pendingSpeechTurnRef.current) {
               pendingSpeechTurnRef.current = false;
               clearSpeechResponseTimer();
@@ -1173,17 +1237,20 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
             lastSpeechAtRef.current = 0;
             pendingSpeechTurnRef.current = false;
             clearSpeechResponseTimer();
+            reportVoiceDiagnostic("live_turn_complete");
             if (!assistantAudioReceivedRef.current) {
               setVoiceDiagnostics("Google finished the turn without sending spoken audio.");
               setVoiceNotice("ClerkME finished the reply without audio. You can try another spoken question or use chat.");
             } else {
-              setVoiceNotice("Connected · Listening for your next question");
+              setVoiceNotice("Microphone on. Speak naturally and pause when finished.");
             }
             commitVoiceTranscript();
+            if (assistantAudioReceivedRef.current) scheduleVoiceListeningHint();
           }
         };
 
         socket.onerror = () => {
+          reportVoiceDiagnostic("live_socket_error");
           // Browsers omit the handshake response body from the ErrorEvent.
           // Keep the socket alive until onclose so its close code and reason
           // can identify whether this is auth, configuration, or networking.
@@ -1195,6 +1262,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
         socket.onclose = event => {
           if (endingRef.current || attempt !== callAttemptRef.current) return;
+          reportVoiceDiagnostic("live_socket_close");
           const hadCompletedSetup = setupReadyRef.current;
           clearConnectionTimeout();
           commitVoiceTranscript();
@@ -1252,6 +1320,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     const next = !mutedRef.current;
     const socket = socketRef.current;
     if (next) {
+      clearVoiceListeningHint();
       try {
         if (socket?.readyState === WebSocket.OPEN && setupReadyRef.current && speechActiveRef.current) {
           sendCapturedVoiceTurn(socket);
@@ -1265,6 +1334,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     mutedRef.current = next;
     setVoiceMuted(next);
     setVoiceNotice(next ? "Your microphone is muted." : "Microphone on. Continue speaking naturally.");
+    if (!next) scheduleVoiceListeningHint();
   };
 
   useEffect(() => () => {
@@ -1272,6 +1342,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     callAttemptRef.current += 1;
     clearConnectionTimeout();
     clearSpeechResponseTimer();
+    clearVoiceListeningHint();
     if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
     reconnectTimerRef.current = null;
     pendingSpeechTurnRef.current = false;
