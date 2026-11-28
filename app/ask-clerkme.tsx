@@ -855,7 +855,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       microphoneInputDetectedRef.current = false;
       speechActiveRef.current = false;
       pendingSpeechTurnRef.current = false;
-        lastSpeechAtRef.current = 0;
+      lastSpeechAtRef.current = 0;
       clearSpeechResponseTimer();
       clearVoiceListeningHint();
       clearPendingAudio();
@@ -1187,7 +1187,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
           setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
           assistantAudioReceivedRef.current = false;
-                pendingSpeechTurnRef.current = true;
+          pendingSpeechTurnRef.current = true;
           clearVoiceListeningHint();
           setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
           setVoiceDiagnostics("Recorded answer transcribed and sent to the Live conversation.");
@@ -1544,7 +1544,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           speechActiveRef.current = false;
           lastSpeechAtRef.current = 0;
           pendingSpeechTurnRef.current = false;
-                clearSpeechResponseTimer();
+          clearSpeechResponseTimer();
           clearPendingAudio();
         }
         clearConnectionTimeout();
@@ -1746,7 +1746,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           }
           if (serverContent.turnComplete) {
             speechActiveRef.current = false;
-                    lastSpeechAtRef.current = 0;
+            lastSpeechAtRef.current = 0;
             pendingSpeechTurnRef.current = false;
             clearSpeechResponseTimer();
             reportVoiceDiagnostic("live_turn_complete");
