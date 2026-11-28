@@ -1612,3 +1612,31 @@
   color:rgba(255,255,255,.67);
   font:500 8px "DM Sans",Arial,sans-serif;
 }
+
+
+.ask-dictation-mic {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ask-muted, #68707c);
+  font-size: 11px;
+  min-width: 0;
+}
+.ask-dictation-mic select {
+  max-width: 140px;
+  min-width: 74px;
+  border: 1px solid var(--ask-border, #d7dce2);
+  border-radius: 8px;
+  padding: 5px 22px 5px 7px;
+  background: var(--ask-surface, #fff);
+  color: var(--ask-ink, #202733);
+  font: inherit;
+}
+.ask-composer-tools .ask-dictation-mic + .ask-tool-button { flex-shrink: 0; }
+@media (max-width: 560px) {
+  .ask-dictation-mic span { display: none; }
+  .ask-dictation-mic select { max-width: 100px; }
+}
+
+.ask-dictation-meter { width:42px; height:5px; overflow:hidden; border-radius:99px; background:var(--ask-border,#d7dce2); }
+.ask-dictation-meter span { display:block; height:100%; border-radius:inherit; background:#25a772; transition:width 90ms linear; }
