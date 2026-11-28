@@ -43,15 +43,6 @@ function resampleTo16k(input: Float32Array, inputRate: number): Int16Array {
   return output;
 }
 
-function pcmToBase64(pcm: Int16Array): string {
-  const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
-  }
-  return window.btoa(binary);
-}
-
 async function blobToBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
   let binary = "";
@@ -59,6 +50,30 @@ async function blobToBase64(blob: Blob): Promise<string> {
     binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
   }
   return window.btoa(binary);
+}
+
+function pcm16ToWavBlob(pcm: Int16Array): Blob {
+  const bytes = 44 + pcm.length * 2;
+  const buffer = new ArrayBuffer(bytes);
+  const view = new DataView(buffer);
+  const writeText = (offset: number, value: string) => {
+    for (let index = 0; index < value.length; index++) view.setUint8(offset + index, value.charCodeAt(index));
+  };
+  writeText(0, "RIFF");
+  view.setUint32(4, bytes - 8, true);
+  writeText(8, "WAVE");
+  writeText(12, "fmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, 16000, true);
+  view.setUint32(28, 32000, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeText(36, "data");
+  view.setUint32(40, pcm.length * 2, true);
+  for (let index = 0; index < pcm.length; index++) view.setInt16(44 + index * 2, pcm[index], true);
+  return new Blob([buffer], { type: "audio/wav" });
 }
 
 function base64ToPcm(value: string): Int16Array {
@@ -961,53 +976,74 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       offset += frame.length;
     }
 
-    try {
-      socket.send(JSON.stringify({
-        clientContent: {
-          turns: [{
-            role: "user",
-            parts: [{
-              inlineData: {
-                mimeType: "audio/pcm;rate=16000",
-                data: pcmToBase64(utterance)
-              }
-            }]
-          }],
-          turnComplete: true
-        }
-      }));
-      reportVoiceDiagnostic("client_audio_turn_sent");
-    } catch {
-      reportVoiceDiagnostic("client_audio_send_error");
-      clearPendingAudio();
-      speechActiveRef.current = false;
-      lastSpeechAtRef.current = 0;
-      pendingSpeechTurnRef.current = false;
-      clearSpeechResponseTimer();
-      setVoiceNotice("Your voice message could not be sent. Check your connection and try again.");
-      scheduleVoiceListeningHint();
-      return false;
-    }
-
-    studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, "[Spoken audio question]");
-    setVoiceTranscript(current => appendTranscript(current, "You: [spoken audio question]"));
-    assistantAudioReceivedRef.current = false;
     clearPendingAudio();
     speechActiveRef.current = false;
     lastSpeechAtRef.current = 0;
     pendingSpeechTurnRef.current = true;
+    assistantAudioReceivedRef.current = false;
     clearVoiceListeningHint();
-    setVoiceNotice("I heard you. Your voice message was sent; ClerkME is preparing a spoken reply…");
-    setVoiceDiagnostics("Completed 16 kHz voice turn sent to Google Live.");
     clearSpeechResponseTimer();
-    speechResponseTimerRef.current = window.setTimeout(() => {
-      speechResponseTimerRef.current = null;
-      if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
-      pendingSpeechTurnRef.current = false;
-      setVoiceDiagnostics("The audio turn was submitted, but Google Live did not return a spoken response.");
-      setVoiceNotice("I sent your voice question, but no reply arrived. Please try again or use text chat.");
-      commitVoiceTranscript();
-    }, 25000);
+    setVoiceNotice("I heard you. Transcribing your question…");
+    setVoiceDiagnostics("Speech detected; transcribing the completed utterance.");
+
+    void (async () => {
+      try {
+        const audioData = await blobToBase64(pcm16ToWavBlob(utterance));
+        const response = await fetch("/api/learning/assistant", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ intent: "transcribe", audioData, mimeType: "audio/wav" })
+        });
+        const data = await response.json().catch(() => ({})) as { transcript?: string; error?: string };
+        if (!response.ok) throw new Error(data.error || "I couldn't transcribe that. Check your microphone and try again.");
+        if (endingRef.current) return;
+        const transcript = typeof data.transcript === "string" ? data.transcript.trim() : "";
+        if (!transcript) {
+          pendingSpeechTurnRef.current = false;
+          setVoiceNotice("I couldn't make out those words. Check the selected microphone and speak again.");
+          scheduleVoiceListeningHint();
+          return;
+        }
+
+        if (!setupReadyRef.current || socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) {
+          pendingSpeechTurnRef.current = false;
+          setVoiceNotice("Your words were transcribed, but the Live connection changed before they could be sent. Please try again.");
+          scheduleVoiceListeningHint();
+          return;
+        }
+
+        socket.send(JSON.stringify({
+          clientContent: {
+            turns: [{ role: "user", parts: [{ text: transcript }] }],
+            turnComplete: true
+          }
+        }));
+        reportVoiceDiagnostic("client_speech_transcribed");
+        reportVoiceDiagnostic("client_text_turn_sent");
+        studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
+        setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
+        setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
+        setVoiceDiagnostics("Your spoken question was transcribed and sent to the Live conversation.");
+        speechResponseTimerRef.current = window.setTimeout(() => {
+          speechResponseTimerRef.current = null;
+          if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
+          pendingSpeechTurnRef.current = false;
+          setVoiceDiagnostics("Your spoken question was sent, but Google Live did not return a spoken response.");
+          setVoiceNotice("I sent your question, but no spoken reply arrived. Please try again or use text chat.");
+          commitVoiceTranscript();
+        }, 25000);
+      } catch (error) {
+        if (!endingRef.current && setupReadyRef.current && socketRef.current === socket) {
+          pendingSpeechTurnRef.current = false;
+          clearSpeechResponseTimer();
+          setVoiceNotice(error instanceof Error ? error.message : "I couldn't transcribe that. Check your microphone and try again.");
+          scheduleVoiceListeningHint();
+        }
+      }
+    })();
+
     return true;
   };
 
@@ -1357,7 +1393,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           microphoneMeterUpdatedAtRef.current = now;
           setMicrophoneLevel(Math.min(1, rms * 45));
         }
-        if (manualLiveCaptureRef.current) return;
+        if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
         const speechThreshold = Math.max(0.0012, Math.min(0.005, microphoneNoiseFloorRef.current * 1.35));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
@@ -2054,7 +2090,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 <AskIcon name={liveFallbackRecording ? "x" : "mic"} size={15}/>
                 <span>{liveFallbackRecording ? "Stop & send" : liveFallbackProcessing ? "Transcribing…" : "Record a voice answer"}</span>
               </button>
-              <small>{liveFallbackRecording ? "Speak now. Your recording stops after 30 seconds." : liveFallbackProcessing ? "Your words will be sent into this spoken conversation." : "If Live misses your voice, record up to 30 seconds and send it."}</small>
+              <small>{liveFallbackRecording ? "Speak now. Your recording stops after 30 seconds." : liveFallbackProcessing ? "Your words will be sent into this spoken conversation." : "Live listens automatically. If it misses you, record up to 30 seconds and send it."}</small>
             </div>}
             <div className="ask-voice-controls">
               <button type="button" onClick={toggleMute} disabled={voiceStatus !== "connected" || liveFallbackRecording || liveFallbackProcessing} className={voiceMuted ? "is-muted" : ""} aria-label={voiceMuted ? "Unmute microphone" : "Mute microphone"}><span><AskIcon name={voiceMuted ? "mic-off" : "mic"} size={17}/></span><small>{voiceMuted ? "Unmute" : "Mute"}</small></button>
