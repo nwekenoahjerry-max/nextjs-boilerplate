@@ -389,7 +389,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const dictationSignalDetectedRef = useRef(false);
   const microphoneInputDetectedRef = useRef(false);
   const pendingSpeechTurnRef = useRef(false);
-  const assistantOutputInProgressRef = useRef(false);
   const speechResponseTimerRef = useRef<number | null>(null);
   const voiceListeningHintTimerRef = useRef<number | null>(null);
   const voiceDiagnosticStagesRef = useRef<Set<string>>(new Set());
@@ -856,8 +855,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       microphoneInputDetectedRef.current = false;
       speechActiveRef.current = false;
       pendingSpeechTurnRef.current = false;
-      assistantOutputInProgressRef.current = false;
-      lastSpeechAtRef.current = 0;
+        lastSpeechAtRef.current = 0;
       clearSpeechResponseTimer();
       clearVoiceListeningHint();
       clearPendingAudio();
@@ -982,7 +980,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     speechActiveRef.current = false;
     lastSpeechAtRef.current = 0;
     pendingSpeechTurnRef.current = true;
-    assistantOutputInProgressRef.current = false;
     assistantAudioReceivedRef.current = false;
     clearVoiceListeningHint();
     clearSpeechResponseTimer();
@@ -1083,7 +1080,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       setVoiceNotice("Unmute your microphone before recording an answer.");
       return;
     }
-    if (pendingSpeechTurnRef.current || assistantOutputInProgressRef.current || outputSourcesRef.current.size > 0) {
+    if (pendingSpeechTurnRef.current) {
       setVoiceNotice("ClerkME is replying. You can record again when it has finished.");
       return;
     }
@@ -1190,8 +1187,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
           setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
           assistantAudioReceivedRef.current = false;
-          assistantOutputInProgressRef.current = false;
-          pendingSpeechTurnRef.current = true;
+                pendingSpeechTurnRef.current = true;
           clearVoiceListeningHint();
           setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
           setVoiceDiagnostics("Recorded answer transcribed and sent to the Live conversation.");
@@ -1253,7 +1249,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     clearSpeechResponseTimer();
     clearVoiceListeningHint();
     pendingSpeechTurnRef.current = false;
-    assistantOutputInProgressRef.current = false;
     liveFallbackAttemptRef.current += 1;
     manualLiveCaptureRef.current = false;
     if (liveFallbackStopTimerRef.current !== null) window.clearTimeout(liveFallbackStopTimerRef.current);
@@ -1320,7 +1315,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     microphoneInputDetectedRef.current = false;
     assistantAudioReceivedRef.current = false;
     pendingSpeechTurnRef.current = false;
-    assistantOutputInProgressRef.current = false;
     clearSpeechResponseTimer();
     clearVoiceListeningHint();
     speechActiveRef.current = false;
@@ -1399,7 +1393,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           microphoneMeterUpdatedAtRef.current = now;
           setMicrophoneLevel(Math.min(1, rms * 45));
         }
-        if (manualLiveCaptureRef.current || (!speechActiveRef.current && (pendingSpeechTurnRef.current || assistantOutputInProgressRef.current || outputSourcesRef.current.size > 0))) return;
+        if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
         const speechThreshold = Math.max(0.0012, Math.min(0.005, microphoneNoiseFloorRef.current * 1.35));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
@@ -1550,8 +1544,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           speechActiveRef.current = false;
           lastSpeechAtRef.current = 0;
           pendingSpeechTurnRef.current = false;
-          assistantOutputInProgressRef.current = false;
-          clearSpeechResponseTimer();
+                clearSpeechResponseTimer();
           clearPendingAudio();
         }
         clearConnectionTimeout();
@@ -1722,7 +1715,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
             const audioData = part.inlineData?.data;
             if (typeof audioData !== "string" || audioData.length < 8) continue;
             reportVoiceDiagnostic("live_output_audio");
-            assistantOutputInProgressRef.current = true;
             if (pendingSpeechTurnRef.current) {
               pendingSpeechTurnRef.current = false;
               clearSpeechResponseTimer();
@@ -1754,8 +1746,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           }
           if (serverContent.turnComplete) {
             speechActiveRef.current = false;
-            assistantOutputInProgressRef.current = false;
-            lastSpeechAtRef.current = 0;
+                    lastSpeechAtRef.current = 0;
             pendingSpeechTurnRef.current = false;
             clearSpeechResponseTimer();
             reportVoiceDiagnostic("live_turn_complete");
