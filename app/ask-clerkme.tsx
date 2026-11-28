@@ -326,6 +326,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const [voiceTranscript, setVoiceTranscript] = useState("");
   const [dictating, setDictating] = useState(false);
   const [dictationProcessing, setDictationProcessing] = useState(false);
+  const [liveFallbackRecording, setLiveFallbackRecording] = useState(false);
+  const [liveFallbackProcessing, setLiveFallbackProcessing] = useState(false);
   const [audioInputs, setAudioInputs] = useState<AudioInput[]>([]);
   const [selectedAudioInput, setSelectedAudioInput] = useState("");
   const [microphoneLevel, setMicrophoneLevel] = useState(0);
@@ -364,6 +366,11 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const dictationMeterSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
   const dictationMeterFrameRef = useRef<number | null>(null);
   const dictationAttemptRef = useRef(0);
+  const liveFallbackRecorderRef = useRef<MediaRecorder | null>(null);
+  const liveFallbackChunksRef = useRef<Blob[]>([]);
+  const liveFallbackStopTimerRef = useRef<number | null>(null);
+  const liveFallbackAttemptRef = useRef(0);
+  const manualLiveCaptureRef = useRef(false);
   const dictationSignalDetectedRef = useRef(false);
   const microphoneInputDetectedRef = useRef(false);
   const pendingSpeechTurnRef = useRef(false);
@@ -1004,6 +1011,194 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     return true;
   };
 
+  const stopLiveVoiceRecording = () => {
+    if (liveFallbackStopTimerRef.current !== null) window.clearTimeout(liveFallbackStopTimerRef.current);
+    liveFallbackStopTimerRef.current = null;
+    const recorder = liveFallbackRecorderRef.current;
+    if (recorder?.state !== "recording") return;
+    setLiveFallbackRecording(false);
+    setLiveFallbackProcessing(true);
+    setVoiceNotice("Transcribing your recorded answer…");
+    try {
+      recorder.stop();
+    } catch {
+      liveFallbackAttemptRef.current += 1;
+      liveFallbackRecorderRef.current = null;
+      liveFallbackChunksRef.current = [];
+      manualLiveCaptureRef.current = false;
+      setLiveFallbackProcessing(false);
+      setVoiceNotice("The recording could not be stopped. Please try again.");
+    }
+  };
+
+  const startLiveVoiceRecording = () => {
+    if (liveFallbackRecording || liveFallbackRecorderRef.current?.state === "recording") {
+      stopLiveVoiceRecording();
+      return;
+    }
+    if (!setupReadyRef.current || voiceStatus !== "connected") {
+      setVoiceNotice("Wait for ClerkME to finish connecting, then try recording again.");
+      return;
+    }
+    if (mutedRef.current || voiceMuted) {
+      setVoiceNotice("Unmute your microphone before recording an answer.");
+      return;
+    }
+    if (pendingSpeechTurnRef.current) {
+      setVoiceNotice("ClerkME is replying. You can record again when it has finished.");
+      return;
+    }
+    const stream = streamRef.current;
+    if (!stream || stream.getAudioTracks().every(track => track.readyState !== "live")) {
+      setVoiceNotice("The selected microphone is no longer active. Choose a microphone and reconnect.");
+      return;
+    }
+    if (typeof MediaRecorder === "undefined") {
+      setVoiceNotice("This browser cannot record a voice message. Please use the text box below.");
+      return;
+    }
+
+    const supportedTypes = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"];
+    const mimeType = typeof MediaRecorder.isTypeSupported === "function"
+      ? supportedTypes.find(type => MediaRecorder.isTypeSupported(type))
+      : undefined;
+    let recorder: MediaRecorder;
+    try {
+      recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    } catch {
+      setVoiceNotice("This browser could not start a voice recording. Please choose another microphone or use text chat.");
+      return;
+    }
+
+    const attempt = ++liveFallbackAttemptRef.current;
+    manualLiveCaptureRef.current = true;
+    clearPendingAudio();
+    speechActiveRef.current = false;
+    lastSpeechAtRef.current = 0;
+    liveFallbackChunksRef.current = [];
+    liveFallbackRecorderRef.current = recorder;
+    recorder.ondataavailable = event => {
+      if (event.data.size > 0) liveFallbackChunksRef.current.push(event.data);
+    };
+    recorder.onerror = () => {
+      if (attempt !== liveFallbackAttemptRef.current) return;
+      liveFallbackAttemptRef.current += 1;
+      manualLiveCaptureRef.current = false;
+      liveFallbackRecorderRef.current = null;
+      liveFallbackChunksRef.current = [];
+      if (liveFallbackStopTimerRef.current !== null) window.clearTimeout(liveFallbackStopTimerRef.current);
+      liveFallbackStopTimerRef.current = null;
+      setLiveFallbackRecording(false);
+      setLiveFallbackProcessing(false);
+      setVoiceNotice("Chrome could not capture this recording. Check the selected microphone and try again.");
+      try { if (recorder.state === "recording") recorder.stop(); } catch {}
+    };
+    recorder.onstop = () => {
+      if (liveFallbackRecorderRef.current === recorder) liveFallbackRecorderRef.current = null;
+      if (liveFallbackStopTimerRef.current !== null) window.clearTimeout(liveFallbackStopTimerRef.current);
+      liveFallbackStopTimerRef.current = null;
+      const chunks = liveFallbackChunksRef.current;
+      liveFallbackChunksRef.current = [];
+      if (attempt !== liveFallbackAttemptRef.current || endingRef.current) return;
+
+      const recordingType = (recorder.mimeType || chunks[0]?.type || mimeType || "").split(";")[0].toLowerCase();
+      const recording = new Blob(chunks, { type: recordingType });
+      if (!recording.size) {
+        manualLiveCaptureRef.current = false;
+        setLiveFallbackProcessing(false);
+        setVoiceNotice("Chrome captured no audio. Check the selected microphone and its input level, then try again.");
+        scheduleVoiceListeningHint();
+        return;
+      }
+      if (!["audio/webm", "audio/mp4", "audio/ogg", "audio/wav"].includes(recordingType)) {
+        manualLiveCaptureRef.current = false;
+        setLiveFallbackProcessing(false);
+        setVoiceNotice("This browser returned an audio format ClerkME cannot transcribe. Try a different browser or use text chat.");
+        scheduleVoiceListeningHint();
+        return;
+      }
+
+      void (async () => {
+        try {
+          const audioData = await blobToBase64(recording);
+          const response = await fetch("/api/learning/assistant", {
+            method: "POST",
+            credentials: "same-origin",
+            cache: "no-store",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify({ intent: "transcribe", audioData, mimeType: recordingType })
+          });
+          const data = await response.json().catch(() => ({})) as { transcript?: string; error?: string };
+          if (!response.ok) throw new Error(data.error || "ClerkME could not transcribe the recording. Please try again.");
+          if (attempt !== liveFallbackAttemptRef.current || endingRef.current) return;
+          const transcript = typeof data.transcript === "string" ? data.transcript.trim() : "";
+          if (!transcript) {
+            setVoiceNotice("I couldn't make out any words in that recording. Check your microphone input level and try again.");
+            return;
+          }
+
+          const socket = socketRef.current;
+          if (!setupReadyRef.current || !socket || socket.readyState !== WebSocket.OPEN) {
+            setVoiceNotice("Your answer was transcribed, but the Live connection closed before it could be sent. Reconnect and try again.");
+            return;
+          }
+          socket.send(JSON.stringify({
+            clientContent: {
+              turns: [{ role: "user", parts: [{ text: transcript }] }],
+              turnComplete: true
+            }
+          }));
+          studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
+          setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
+          assistantAudioReceivedRef.current = false;
+          pendingSpeechTurnRef.current = true;
+          clearVoiceListeningHint();
+          setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
+          setVoiceDiagnostics("Recorded answer transcribed and sent to the Live conversation.");
+          clearSpeechResponseTimer();
+          speechResponseTimerRef.current = window.setTimeout(() => {
+            speechResponseTimerRef.current = null;
+            if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
+            pendingSpeechTurnRef.current = false;
+            setVoiceDiagnostics("The recorded answer was sent, but Google Live did not return a spoken response.");
+            setVoiceNotice("I sent your answer, but no spoken reply arrived. Please try again or use text chat.");
+            commitVoiceTranscript();
+          }, 25000);
+        } catch (error) {
+          if (attempt === liveFallbackAttemptRef.current && !endingRef.current) {
+            setVoiceNotice(error instanceof Error ? error.message : "ClerkME could not transcribe the recording. Please try again.");
+          }
+        } finally {
+          if (attempt === liveFallbackAttemptRef.current) {
+            manualLiveCaptureRef.current = false;
+            setLiveFallbackProcessing(false);
+            if (!endingRef.current && setupReadyRef.current) scheduleVoiceListeningHint();
+          }
+        }
+      })();
+    };
+
+    try {
+      recorder.start(250);
+      setLiveFallbackRecording(true);
+      setLiveFallbackProcessing(false);
+      setMicrophoneLevel(0);
+      setVoiceNotice("Recording your answer. Speak now, then choose Stop & send.");
+      liveFallbackStopTimerRef.current = window.setTimeout(() => {
+        liveFallbackStopTimerRef.current = null;
+        setVoiceNotice("The 30-second recording limit was reached. Sending your answer for transcription…");
+        stopLiveVoiceRecording();
+      }, 30000);
+    } catch {
+      liveFallbackAttemptRef.current += 1;
+      liveFallbackRecorderRef.current = null;
+      liveFallbackChunksRef.current = [];
+      manualLiveCaptureRef.current = false;
+      setLiveFallbackRecording(false);
+      setVoiceNotice("Chrome could not start recording. Check the selected microphone and try again.");
+    }
+  };
+
   const clearPendingAudio = () => {
     pendingAudioFramesRef.current = [];
     pendingAudioSamplesRef.current = 0;
@@ -1018,6 +1213,16 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     clearSpeechResponseTimer();
     clearVoiceListeningHint();
     pendingSpeechTurnRef.current = false;
+    liveFallbackAttemptRef.current += 1;
+    manualLiveCaptureRef.current = false;
+    if (liveFallbackStopTimerRef.current !== null) window.clearTimeout(liveFallbackStopTimerRef.current);
+    liveFallbackStopTimerRef.current = null;
+    setLiveFallbackRecording(false);
+    setLiveFallbackProcessing(false);
+    const liveFallbackRecorder = liveFallbackRecorderRef.current;
+    liveFallbackRecorderRef.current = null;
+    liveFallbackChunksRef.current = [];
+    try { if (liveFallbackRecorder?.state === "recording") liveFallbackRecorder.stop(); } catch {}
     if (reconnectTimerRef.current !== null) {
       window.clearTimeout(reconnectTimerRef.current);
       reconnectTimerRef.current = null;
@@ -1066,6 +1271,10 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     liveTokenExpiresAtRef.current = 0;
     reconnectAttemptsRef.current = 0;
     voiceDiagnosticStagesRef.current.clear();
+    liveFallbackAttemptRef.current += 1;
+    manualLiveCaptureRef.current = false;
+    setLiveFallbackRecording(false);
+    setLiveFallbackProcessing(false);
     clearVoiceListeningHint();
     microphoneInputDetectedRef.current = false;
     assistantAudioReceivedRef.current = false;
@@ -1148,6 +1357,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           microphoneMeterUpdatedAtRef.current = now;
           setMicrophoneLevel(Math.min(1, rms * 45));
         }
+        if (manualLiveCaptureRef.current) return;
         const speechThreshold = Math.max(0.0012, Math.min(0.005, microphoneNoiseFloorRef.current * 1.35));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
@@ -1611,6 +1821,14 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     clearSpeechResponseTimer();
     clearVoiceListeningHint();
     clearDictationHint();
+    liveFallbackAttemptRef.current += 1;
+    manualLiveCaptureRef.current = false;
+    if (liveFallbackStopTimerRef.current !== null) window.clearTimeout(liveFallbackStopTimerRef.current);
+    liveFallbackStopTimerRef.current = null;
+    const liveFallbackRecorder = liveFallbackRecorderRef.current;
+    liveFallbackRecorderRef.current = null;
+    liveFallbackChunksRef.current = [];
+    try { if (liveFallbackRecorder?.state === "recording") liveFallbackRecorder.stop(); } catch {}
     if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
     reconnectTimerRef.current = null;
     pendingSpeechTurnRef.current = false;
@@ -1813,7 +2031,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                   <select
                     id="ask-voice-mic-select"
                     value={selectedAudioInput}
-                    disabled={microphoneSwitching || audioInputs.length === 0}
+                    disabled={microphoneSwitching || liveFallbackRecording || liveFallbackProcessing || audioInputs.length === 0}
                     onChange={event => void switchVoiceInput(event.target.value)}
                     aria-label="Choose a microphone"
                   >
@@ -1831,8 +2049,15 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
               {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is greeting you…" : "Preparing a secure connection…")}
             </div>
             {voiceNotice && <p className="ask-voice-notice" role="status">{voiceNotice}</p>}
+            {voiceStatus === "connected" && <div className="ask-voice-fallback">
+              <button type="button" className={liveFallbackRecording ? "is-recording" : ""} onClick={() => liveFallbackRecording ? stopLiveVoiceRecording() : startLiveVoiceRecording()} disabled={liveFallbackProcessing} aria-label={liveFallbackRecording ? "Stop and send recorded answer" : liveFallbackProcessing ? "Transcribing recorded answer" : "Record a voice answer"}>
+                <AskIcon name={liveFallbackRecording ? "x" : "mic"} size={15}/>
+                <span>{liveFallbackRecording ? "Stop & send" : liveFallbackProcessing ? "Transcribing…" : "Record a voice answer"}</span>
+              </button>
+              <small>{liveFallbackRecording ? "Speak now. Your recording stops after 30 seconds." : liveFallbackProcessing ? "Your words will be sent into this spoken conversation." : "If Live misses your voice, record up to 30 seconds and send it."}</small>
+            </div>}
             <div className="ask-voice-controls">
-              <button type="button" onClick={toggleMute} disabled={voiceStatus !== "connected"} className={voiceMuted ? "is-muted" : ""} aria-label={voiceMuted ? "Unmute microphone" : "Mute microphone"}><span><AskIcon name={voiceMuted ? "mic-off" : "mic"} size={17}/></span><small>{voiceMuted ? "Unmute" : "Mute"}</small></button>
+              <button type="button" onClick={toggleMute} disabled={voiceStatus !== "connected" || liveFallbackRecording || liveFallbackProcessing} className={voiceMuted ? "is-muted" : ""} aria-label={voiceMuted ? "Unmute microphone" : "Mute microphone"}><span><AskIcon name={voiceMuted ? "mic-off" : "mic"} size={17}/></span><small>{voiceMuted ? "Unmute" : "Mute"}</small></button>
               <button type="button" className="ask-voice-end" onClick={() => stopVoiceCall(true)}><span><AskIcon name="x" size={17}/></span><small>End session</small></button>
               <button type="button" onClick={() => setVoiceNotice("Use headphones if you hear an echo. Your transcript will be saved in the conversation.")}><span><AskIcon name="message" size={17}/></span><small>Help</small></button>
             </div>
