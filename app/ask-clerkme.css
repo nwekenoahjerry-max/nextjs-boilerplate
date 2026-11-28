@@ -1564,3 +1564,51 @@
   width:100%;
   max-width:none;
 }
+
+
+.ask-voice-mic-check{
+  width:100%;
+  margin-top:10px;
+  text-align:left;
+}
+.ask-voice-mic-heading{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.ask-voice-mic-heading label{
+  color:rgba(255,255,255,.78);
+  font:700 9px Manrope,Arial,sans-serif;
+}
+.ask-voice-mic-heading select{
+  min-width:0;
+  max-width:72%;
+  padding:6px 9px;
+  border:1px solid rgba(255,255,255,.2);
+  border-radius:8px;
+  background:#17395d;
+  color:#fff;
+  font:500 9px "DM Sans",Arial,sans-serif;
+}
+.ask-voice-meter{
+  width:100%;
+  height:7px;
+  margin-top:8px;
+  overflow:hidden;
+  border-radius:999px;
+  background:rgba(255,255,255,.14);
+}
+.ask-voice-meter span{
+  display:block;
+  height:100%;
+  border-radius:inherit;
+  background:linear-gradient(90deg,#55d49b,#e5c486);
+  transition:width .12s linear;
+}
+.ask-voice-mic-check small{
+  display:block;
+  margin-top:5px;
+  color:rgba(255,255,255,.67);
+  font:500 8px "DM Sans",Arial,sans-serif;
+}
