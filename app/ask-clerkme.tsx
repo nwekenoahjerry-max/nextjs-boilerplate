@@ -25,6 +25,7 @@ type SpeechRecognitionLike = {
   onend: (() => void) | null;
   start: () => void; stop: () => void;
 };
+type AudioInput = { deviceId: string; label: string };
 
 const storageKey = (userKey: string) => "clerkme:ask-threads:v1:" + userKey;
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -324,6 +325,10 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const [voiceElapsed, setVoiceElapsed] = useState(0);
   const [voiceTranscript, setVoiceTranscript] = useState("");
   const [dictating, setDictating] = useState(false);
+  const [audioInputs, setAudioInputs] = useState<AudioInput[]>([]);
+  const [selectedAudioInput, setSelectedAudioInput] = useState("");
+  const [microphoneLevel, setMicrophoneLevel] = useState(0);
+  const [microphoneSwitching, setMicrophoneSwitching] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -356,6 +361,10 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const speechResponseTimerRef = useRef<number | null>(null);
   const voiceListeningHintTimerRef = useRef<number | null>(null);
   const voiceDiagnosticStagesRef = useRef<Set<string>>(new Set());
+  const microphoneMeterUpdatedAtRef = useRef(0);
+  const dictationHintTimerRef = useRef<number | null>(null);
+  const dictationHeardWordsRef = useRef(false);
+  const dictationHadErrorRef = useRef(false);
   const speechActiveRef = useRef(false);
   const lastSpeechAtRef = useRef(0);
   const microphoneNoiseFloorRef = useRef(0.002);
@@ -562,11 +571,21 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     }
   };
 
+  const clearDictationHint = () => {
+    if (dictationHintTimerRef.current !== null) {
+      window.clearTimeout(dictationHintTimerRef.current);
+      dictationHintTimerRef.current = null;
+    }
+  };
+
   const startDictation = () => {
     if (dictating) {
+      clearDictationHint();
+      dictationHeardWordsRef.current = true;
       dictationRef.current?.stop();
       dictationRef.current = null;
       setDictating(false);
+      setNotice("Voice typing stopped.");
       return;
     }
     const browser = window as Window & {
@@ -583,28 +602,112 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       recognition.lang = "en-GB";
       recognition.continuous = true;
       recognition.interimResults = false;
+      dictationHeardWordsRef.current = false;
+      dictationHadErrorRef.current = false;
       recognition.onresult = event => {
         const spoken = Array.from(event.results).slice(event.resultIndex).map(result => result[0]?.transcript || "").join(" ").trim();
-        if (spoken) setDraft(current => (current ? current.trimEnd() + " " : "") + spoken);
+        if (spoken) {
+          dictationHeardWordsRef.current = true;
+          clearDictationHint();
+          setDraft(current => (current ? current.trimEnd() + " " : "") + spoken);
+          setNotice("Voice typing picked up your words.");
+        }
       };
       recognition.onerror = event => {
-        setNotice(event.error === "not-allowed"
-          ? "Microphone access was denied. Allow microphone access in your browser settings."
-          : "Voice typing stopped. You can continue typing your question.");
+        clearDictationHint();
+        dictationHadErrorRef.current = true;
+        const messages: Record<string, string> = {
+          "not-allowed": "Chrome microphone access was denied. Allow microphone access for ClerkME in your browser settings.",
+          "audio-capture": "Chrome cannot find an active microphone. Check your selected input device.",
+          "no-speech": "Chrome did not detect speech. Check the selected microphone and its input level.",
+          "network": "Voice typing could not reach Chrome's speech service. Try again or use Live voice."
+        };
+        setNotice(messages[event.error || ""] || "Voice typing stopped. You can continue typing your question.");
         setDictating(false);
         dictationRef.current = null;
       };
       recognition.onend = () => {
+        clearDictationHint();
         setDictating(false);
         dictationRef.current = null;
+        if (!dictationHeardWordsRef.current && !dictationHadErrorRef.current) {
+          setNotice("Voice typing stopped without hearing speech. Check Chrome’s selected microphone and try again.");
+        }
       };
       dictationRef.current = recognition;
       recognition.start();
       setDictating(true);
-      setNotice("Listening for your words. Tap the microphone again when you are finished.");
+      setNotice("Voice typing is listening. Speak now.");
+      dictationHintTimerRef.current = window.setTimeout(() => {
+        dictationHintTimerRef.current = null;
+        if (dictationRef.current === recognition && !dictationHeardWordsRef.current) {
+          setNotice("No speech detected. Check Chrome’s default microphone or try another input device.");
+        }
+      }, 8000);
     } catch {
-      setNotice("Voice typing could not start. Check your browser microphone permission.");
+      clearDictationHint();
+      setNotice("Voice typing could not start. Check Chrome’s microphone permission and default input device.");
       setDictating(false);
+    }
+  };
+
+  const refreshAudioInputs = async () => {
+    try {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      setAudioInputs(devices
+        .filter(device => device.kind === "audioinput" && device.deviceId)
+        .map((device, index) => ({ deviceId: device.deviceId, label: device.label || "Microphone " + (index + 1) })));
+    } catch {
+      setAudioInputs([]);
+    }
+  };
+
+  const switchVoiceInput = async (deviceId: string) => {
+    if (microphoneSwitching) return;
+    setMicrophoneSwitching(true);
+    let replacementStream: MediaStream | null = null;
+    try {
+      const audio: MediaTrackConstraints = {
+        echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1
+      };
+      if (deviceId) audio.deviceId = { exact: deviceId };
+      replacementStream = await navigator.mediaDevices.getUserMedia({ audio });
+      const audioContext = audioContextRef.current;
+      const processor = processorRef.current;
+      if (!audioContext || audioContext.state === "closed" || !processor || endingRef.current) {
+        replacementStream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      await audioContext.resume();
+      const nextSource = audioContext.createMediaStreamSource(replacementStream);
+      nextSource.connect(processor);
+      const previousSource = sourceRef.current;
+      const previousStream = streamRef.current;
+      sourceRef.current = nextSource;
+      streamRef.current = replacementStream;
+      replacementStream = null;
+      try { previousSource?.disconnect(); } catch {}
+      previousStream?.getTracks().forEach(track => track.stop());
+      setSelectedAudioInput(deviceId);
+      microphoneNoiseFloorRef.current = 0.002;
+      microphoneInputDetectedRef.current = false;
+      speechActiveRef.current = false;
+      pendingSpeechTurnRef.current = false;
+      lastSpeechAtRef.current = 0;
+      clearSpeechResponseTimer();
+      clearVoiceListeningHint();
+      clearPendingAudio();
+      setMicrophoneLevel(0);
+      setVoiceNotice("Microphone changed. Speak and watch the level bar.");
+      reportVoiceDiagnostic("client_mic_switched");
+    } catch (error) {
+      const name = error instanceof DOMException ? error.name : "";
+      setVoiceNotice(name === "NotFoundError" || name === "OverconstrainedError"
+        ? "That microphone is unavailable. Choose another input."
+        : "ClerkME could not open that microphone. Check Chrome’s microphone permission.");
+    } finally {
+      replacementStream?.getTracks().forEach(track => track.stop());
+      setMicrophoneSwitching(false);
     }
   };
 
@@ -789,6 +892,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     socketRef.current = null;
     try { if (socket && socket.readyState < WebSocket.CLOSING) socket.close(1000, "Student ended voice session"); } catch {}
     releaseVoiceMedia();
+    setMicrophoneLevel(0);
+    setMicrophoneSwitching(false);
     mutedRef.current = false;
     setVoiceMuted(false);
     commitVoiceTranscript();
@@ -815,6 +920,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     const attempt = ++callAttemptRef.current;
     endingRef.current = false;
     setupReadyRef.current = false;
+    setMicrophoneLevel(0);
+    setMicrophoneSwitching(false);
     sessionHandleRef.current = "";
     liveTokenExpiresAtRef.current = 0;
     reconnectAttemptsRef.current = 0;
@@ -843,16 +950,31 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     setVoiceStatus("connecting");
 
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        // Automatic gain control helps built-in laptop microphones maintain a
-        // usable speech level. Echo cancellation and noise suppression remain on.
-        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-      });
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1
+      };
+      if (selectedAudioInput) audioConstraints.deviceId = { exact: selectedAudioInput };
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+      } catch (error) {
+        if (!selectedAudioInput) throw error;
+        const fallbackName = error instanceof DOMException ? error.name : "";
+        if (!["NotFoundError", "OverconstrainedError"].includes(fallbackName)) throw error;
+        setSelectedAudioInput("");
+        setVoiceNotice("Your saved microphone is unavailable. Trying Chrome’s default input…");
+        stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+        });
+      }
       if (attempt !== callAttemptRef.current || endingRef.current) {
         stream.getTracks().forEach(track => track.stop());
         return;
       }
       streamRef.current = stream;
+      setSelectedAudioInput(stream.getAudioTracks()[0]?.getSettings().deviceId || selectedAudioInput);
+      setMicrophoneLevel(0);
+      void refreshAudioInputs();
       setVoiceDiagnostics("Microphone permission granted; preparing audio…");
       const audioContext = new AudioContext({ latencyHint: "interactive" });
       audioContextRef.current = audioContext;
@@ -882,6 +1004,10 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
         const rms = Math.sqrt(energy / samples.length);
         const now = Date.now();
+        if (now - microphoneMeterUpdatedAtRef.current >= 120) {
+          microphoneMeterUpdatedAtRef.current = now;
+          setMicrophoneLevel(Math.min(1, rms * 45));
+        }
         const speechThreshold = Math.max(0.0012, Math.min(0.005, microphoneNoiseFloorRef.current * 1.35));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
@@ -1321,6 +1447,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     const socket = socketRef.current;
     if (next) {
       clearVoiceListeningHint();
+      setMicrophoneLevel(0);
       try {
         if (socket?.readyState === WebSocket.OPEN && setupReadyRef.current && speechActiveRef.current) {
           sendCapturedVoiceTurn(socket);
@@ -1343,6 +1470,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     clearConnectionTimeout();
     clearSpeechResponseTimer();
     clearVoiceListeningHint();
+    clearDictationHint();
     if (reconnectTimerRef.current !== null) window.clearTimeout(reconnectTimerRef.current);
     reconnectTimerRef.current = null;
     pendingSpeechTurnRef.current = false;
@@ -1352,6 +1480,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     try { socketRef.current?.close(); } catch {}
     socketRef.current = null;
     releaseVoiceMedia();
+    clearDictationHint();
     dictationRef.current?.stop();
   }, []);
 
@@ -1523,6 +1652,27 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 ? "Answer aloud, one question at a time. ClerkME will give examiner-style feedback after each response."
                 : "Speak naturally. You can interrupt, ask follow-up questions and change direction at any time."}</p>
             {voiceStatus === "connected" && <span className="ask-voice-timer">{formatClock(voiceElapsed)}</span>}
+            {voiceStatus === "connected" && (
+              <div className="ask-voice-mic-check">
+                <div className="ask-voice-mic-heading">
+                  <label htmlFor="ask-voice-mic-select">Microphone input</label>
+                  <select
+                    id="ask-voice-mic-select"
+                    value={selectedAudioInput}
+                    disabled={microphoneSwitching || audioInputs.length === 0}
+                    onChange={event => void switchVoiceInput(event.target.value)}
+                    aria-label="Choose a microphone"
+                  >
+                    <option value="">Default microphone</option>
+                    {audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}
+                  </select>
+                </div>
+                <div className="ask-voice-meter" role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}>
+                  <span style={{ width: Math.round(microphoneLevel * 100) + "%" }}/>
+                </div>
+                <small>{microphoneSwitching ? "Changing microphone…" : microphoneLevel > 0.05 ? "Microphone signal detected" : "Speak to check the microphone"}</small>
+              </div>
+            )}
             <div className="ask-voice-transcript" aria-live="polite">
               {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is greeting you…" : "Preparing a secure connection…")}
             </div>
