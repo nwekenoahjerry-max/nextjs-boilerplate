@@ -1094,10 +1094,39 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
             if (!startedAtRef.current) startedAtRef.current = Date.now();
             setVoiceStatus("connected");
             setVoiceReconnecting(false);
-            setVoiceDiagnostics("Google Live session is ready; waiting for microphone input…");
-            setVoiceNotice(resumeHandle
-              ? "Reconnected securely. Your live conversation is continuing."
-              : "Connected. Speak naturally; ClerkME is listening for your first question.");
+            if (resumeHandle) {
+              setVoiceDiagnostics("Google Live session restored; continuing the conversation…");
+              setVoiceNotice("Reconnected securely. Your live conversation is continuing.");
+            } else {
+              const openingPrompt = mode === "viva"
+                ? "Start this Viva session now. Greet me briefly by my first name, then ask which medical topic I want to be examined on. Do not ask an exam question until I answer. Keep the opening to one or two sentences."
+                : "Start this Tutor session now. Greet me briefly by my first name, then ask what medical topic I want to learn. Keep the opening to one or two sentences and wait for my answer.";
+              try {
+                pendingSpeechTurnRef.current = true;
+                assistantAudioReceivedRef.current = false;
+                clearSpeechResponseTimer();
+                socket.send(JSON.stringify({
+                  clientContent: {
+                    turns: [{ role: "user", parts: [{ text: openingPrompt }] }],
+                    turnComplete: true
+                  }
+                }));
+                setVoiceDiagnostics("Google Live session is ready; sending ClerkME's opening greeting…");
+                setVoiceNotice("ClerkME is greeting you…");
+                speechResponseTimerRef.current = window.setTimeout(() => {
+                  speechResponseTimerRef.current = null;
+                  if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
+                  pendingSpeechTurnRef.current = false;
+                  setVoiceDiagnostics("Google Live did not return the opening greeting as spoken audio.");
+                  setVoiceNotice("ClerkME connected but did not speak. Please try again or use text chat.");
+                }, 25000);
+              } catch {
+                pendingSpeechTurnRef.current = false;
+                clearSpeechResponseTimer();
+                setVoiceDiagnostics("Google Live connected, but the opening greeting could not be sent.");
+                setVoiceNotice("ClerkME connected but could not start the greeting. Please try speaking or reconnect.");
+              }
+            }
             return;
           }
 
@@ -1424,7 +1453,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 : "Speak naturally. You can interrupt, ask follow-up questions and change direction at any time."}</p>
             {voiceStatus === "connected" && <span className="ask-voice-timer">{formatClock(voiceElapsed)}</span>}
             <div className="ask-voice-transcript" aria-live="polite">
-              {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is ready and listening…" : "Preparing a secure connection…")}
+              {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is greeting you…" : "Preparing a secure connection…")}
             </div>
             {voiceNotice && <p className="ask-voice-notice" role="status">{voiceNotice}</p>}
             <div className="ask-voice-controls">

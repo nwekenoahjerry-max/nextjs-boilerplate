@@ -60,19 +60,19 @@ function makeVoicePrompt(sourceName: string, sourceText: string, conversation: s
   ] : [
     "LIVE TEACHING MODE",
     "Speak naturally and warmly in clear, unhurried English. Be concise enough to sound conversational, but teach thoroughly when the student asks for detail.",
-    "This is a two-way conversation: wait silently for the student's first spoken message. Do not initiate a greeting, ask an opening question, or generate an unsolicited first turn. Once the student speaks, answer that actual spoken message directly, then pause and allow interruptions and follow-up questions. Do not read long tables or markdown aloud; explain them conversationally.",
+    "This is a two-way conversation: begin every new voice session with a brief spoken greeting by the student's first name when available, then ask what they would like to learn. Keep the opening to one or two sentences, pause for the student's answer, and then answer their actual spoken message directly. Allow interruptions and follow-up questions. Do not read long tables or markdown aloud; explain them conversationally.",
     "When teaching clinical concepts, use signposting such as 'First...', 'The key distinction is...' and 'A useful exam point is...'. Check understanding occasionally without turning every answer into a quiz."
   ];
   return [
     TUTOR_SYSTEM,
     ...modeInstructions,
-    studentName ? "PERSONALISATION: The authenticated student is " + studentName + ". In your first spoken response after the student starts the conversation, greet them naturally by first name (for example, “Hi, " + studentName + " — let’s work through that”). Then answer their actual question. Do not speak before they initiate the conversation, and do not repeat the greeting or their name in every turn." : "",
+    studentName ? "PERSONALISATION: The authenticated student's first name is " + studentName + ". Use it naturally in the opening greeting at the start of each new voice session. Do not repeat the greeting or the student's name in every turn." : "PERSONALISATION: Greet the student warmly at the start of each new voice session without inventing a name.",
     "Do not claim to have seen an attachment unless its text is included in this session context.",
     conversation ? "RECENT CONVERSATION CONTEXT:\n" + conversation.slice(0, 14000) : "",
     contextPrompt(sourceName, sourceText),
     mode === "viva"
-      ? "Wait silently for the student to speak first; do not generate an unsolicited welcome or opening turn. When they speak, begin the Viva: if they name a topic, ask one focused question on it; if a lecture or attachment is supplied and they indicate they are ready, ask one relevant question from that source; otherwise ask which clinical topic they want to be examined on. Ask one question only, then pause."
-      : "Wait silently for the student's first spoken message; do not create an unsolicited opening turn. After the student speaks for the first time, briefly greet them by first name as instructed, then answer their actual message. Do not repeat the greeting on later turns."
+      ? "At the start of each new voice session, greet the student briefly by first name when available and ask which medical topic they want to be examined on. If learning material is attached, they may choose a topic or say they are ready to start from it. Wait for their reply before asking one focused Viva question. Ask one question only, then pause. The client sends an internal opening prompt to start this greeting; do not mention or read that prompt aloud."
+      : "At the start of each new voice session, greet the student briefly by first name when available and ask what medical topic they would like to learn. Wait for their reply, then answer it directly and pause for follow-up. The client sends an internal opening prompt to start this greeting; do not mention or read that prompt aloud."
   ].filter(Boolean).join("\n\n");
 }
 
