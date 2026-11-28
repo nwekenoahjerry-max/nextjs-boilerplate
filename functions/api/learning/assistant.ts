@@ -188,27 +188,42 @@ async function createLiveToken(apiKey: string, sourceName: string, sourceText: s
       const startedAt = Date.now();
       let shouldRetry = false;
       try {
-        const response = await fetch("https://generativelanguage.googleapis.com/v1beta/auth_tokens", {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey, "Accept": "application/json" },
-          body: JSON.stringify({
-            uses: 1,
-            expireTime: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
-            newSessionExpireTime: new Date(Date.now() + 60 * 1000).toISOString(),
-            liveConnectConstraints: {
-              model,
-              config: {
-                sessionResumption: {},
-                responseModalities: ["AUDIO"]
-              }
+        const tokenUrl = "https://generativelanguage.googleapis.com/v1beta/auth_tokens";
+        const expireTime = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+        const newSessionExpireTime = new Date(Date.now() + 60 * 1000).toISOString();
+        const requestToken = async (body: Record<string, unknown>) => {
+          const response = await fetch(tokenUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey, "Accept": "application/json" },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(7000)
+          });
+          const raw = await response.text();
+          let data: { name?: string; error?: { message?: string; status?: string; code?: number } } = {};
+          try { data = JSON.parse(raw) as typeof data; } catch { /* Keep the upstream response safely bounded below. */ }
+          return { response, raw, data };
+        };
+        const constrainedBody = {
+          uses: 1,
+          expireTime,
+          newSessionExpireTime,
+          liveConnectConstraints: {
+            model,
+            config: {
+              sessionResumption: {},
+              responseModalities: ["AUDIO"]
             }
-          }),
-          signal: AbortSignal.timeout(7000)
-        });
-
-        const raw = await response.text();
-        let data: { name?: string; error?: { message?: string; status?: string; code?: number } } = {};
-        try { data = JSON.parse(raw) as typeof data; } catch { /* Keep the upstream response safely bounded below. */ }
+          }
+        };
+        let tokenResult = await requestToken(constrainedBody);
+        if (!tokenResult.response.ok && tokenResult.response.status === 400 &&
+            /Unknown name.*liveConnectConstraints/.test(tokenResult.data.error?.message || "")) {
+          console.warn("[ClerkME] Gemini rejected optional Live token constraints; retrying with the client-selected model.", {
+            requestId, model, attempt: attempt + 1
+          });
+          tokenResult = await requestToken({ uses: 1, expireTime, newSessionExpireTime });
+        }
+        const { response, raw, data } = tokenResult;
 
         if (response.ok && typeof data.name === "string" && data.name.trim()) {
           console.info("[ClerkME] Live token provisioned.", {
