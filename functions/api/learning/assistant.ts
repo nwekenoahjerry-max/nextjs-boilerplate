@@ -10,7 +10,7 @@ const LIVE_CLIENT_DIAGNOSTIC_STAGES = new Set([
   "client_mic_ready", "client_mic_switched", "live_setup_complete", "client_speech_detected",
   "client_audio_turn_rejected", "client_audio_turn_sent", "client_audio_send_error",
   "live_input_transcription", "live_output_transcription", "live_output_audio",
-  "live_turn_complete", "live_socket_error", "live_socket_close"
+  "client_speech_transcribed", "client_text_turn_sent", "live_turn_complete", "live_socket_error", "live_socket_close"
 ]);
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
