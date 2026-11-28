@@ -23,7 +23,7 @@ type SpeechRecognitionLike = {
   onresult: ((event: SpeechResultEvent) => void) | null;
   onerror: ((event: { error?: string }) => void) | null;
   onend: (() => void) | null;
-  start: () => void; stop: () => void;
+  start: (audioTrack?: MediaStreamTrack) => void; stop: () => void;
 };
 type AudioInput = { deviceId: string; label: string };
 
@@ -356,6 +356,12 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const assistantTranscriptRef = useRef("");
   const activeThreadIdRef = useRef("");
   const dictationRef = useRef<SpeechRecognitionLike | null>(null);
+  const dictationStreamRef = useRef<MediaStream | null>(null);
+  const dictationMeterContextRef = useRef<AudioContext | null>(null);
+  const dictationMeterSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
+  const dictationMeterFrameRef = useRef<number | null>(null);
+  const dictationAttemptRef = useRef(0);
+  const dictationSignalDetectedRef = useRef(false);
   const microphoneInputDetectedRef = useRef(false);
   const pendingSpeechTurnRef = useRef(false);
   const speechResponseTimerRef = useRef<number | null>(null);
@@ -578,12 +584,30 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     }
   };
 
-  const startDictation = () => {
+  const releaseDictationInput = () => {
+    if (dictationMeterFrameRef.current !== null) {
+      window.cancelAnimationFrame(dictationMeterFrameRef.current);
+      dictationMeterFrameRef.current = null;
+    }
+    if (dictationMeterContextRef.current && dictationMeterContextRef.current.state !== "closed") {
+      void dictationMeterContextRef.current.close();
+    }
+    dictationMeterContextRef.current = null;
+    try { dictationMeterSourceRef.current?.disconnect(); } catch {}
+    dictationMeterSourceRef.current = null;
+    dictationStreamRef.current?.getTracks().forEach(track => track.stop());
+    dictationStreamRef.current = null;
+    dictationSignalDetectedRef.current = false;
+    setMicrophoneLevel(0);
+  };
+
+  const startDictation = async () => {
     if (dictating) {
+      dictationAttemptRef.current += 1;
       clearDictationHint();
-      dictationHeardWordsRef.current = true;
       dictationRef.current?.stop();
       dictationRef.current = null;
+      releaseDictationInput();
       setDictating(false);
       setNotice("Voice typing stopped.");
       return;
@@ -597,7 +621,63 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       setNotice("Voice typing is not supported by this browser. You can still use the live voice conversation or type your question.");
       return;
     }
+
+    const attempt = ++dictationAttemptRef.current;
+    let stream: MediaStream | null = null;
     try {
+      setDictating(true);
+      setNotice("Allow microphone access for voice typing.");
+      const makeAudioConstraints = (deviceId: string): MediaTrackConstraints => {
+        const constraints: MediaTrackConstraints = {
+          echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1
+        };
+        if (deviceId) constraints.deviceId = { exact: deviceId };
+        return constraints;
+      };
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ audio: makeAudioConstraints(selectedAudioInput) });
+      } catch (error) {
+        const name = error instanceof DOMException ? error.name : "";
+        if (!selectedAudioInput || (name !== "NotFoundError" && name !== "OverconstrainedError")) throw error;
+        stream = await navigator.mediaDevices.getUserMedia({ audio: makeAudioConstraints("") });
+        setNotice("The selected microphone is unavailable. Voice typing is using your default input.");
+      }
+      if (attempt !== dictationAttemptRef.current) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+      }
+      dictationStreamRef.current = stream;
+      const track = stream.getAudioTracks()[0];
+      if (!track) throw new Error("No microphone audio track was created.");
+      const actualDeviceId = track.getSettings().deviceId || "";
+      if (actualDeviceId) setSelectedAudioInput(actualDeviceId);
+      void refreshAudioInputs();
+
+      const meterContext = new AudioContext({ latencyHint: "interactive" });
+      dictationMeterContextRef.current = meterContext;
+      await meterContext.resume();
+      if (attempt !== dictationAttemptRef.current) {
+        releaseDictationInput();
+        return;
+      }
+      const analyser = meterContext.createAnalyser();
+      analyser.fftSize = 256;
+      const meterSource = meterContext.createMediaStreamSource(stream);
+      meterSource.connect(analyser);
+      dictationMeterSourceRef.current = meterSource;
+      const samples = new Float32Array(analyser.fftSize);
+      const updateMeter = () => {
+        if (attempt !== dictationAttemptRef.current || dictationMeterContextRef.current !== meterContext) return;
+        analyser.getFloatTimeDomainData(samples);
+        let energy = 0;
+        for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
+        const rms = Math.sqrt(energy / samples.length);
+        dictationSignalDetectedRef.current = rms > 0.003;
+        setMicrophoneLevel(Math.min(1, rms * 45));
+        dictationMeterFrameRef.current = window.requestAnimationFrame(updateMeter);
+      };
+      updateMeter();
+
       const recognition = new Constructor();
       recognition.lang = "en-GB";
       recognition.continuous = true;
@@ -623,31 +703,52 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           "network": "Voice typing could not reach Chrome's speech service. Try again or use Live voice."
         };
         setNotice(messages[event.error || ""] || "Voice typing stopped. You can continue typing your question.");
+        dictationAttemptRef.current += 1;
         setDictating(false);
         dictationRef.current = null;
+        releaseDictationInput();
       };
       recognition.onend = () => {
         clearDictationHint();
         setDictating(false);
         dictationRef.current = null;
+        releaseDictationInput();
         if (!dictationHeardWordsRef.current && !dictationHadErrorRef.current) {
-          setNotice("Voice typing stopped without hearing speech. Check Chrome’s selected microphone and try again.");
+          setNotice("Voice typing stopped without hearing speech. Check the selected microphone and try again.");
         }
       };
       dictationRef.current = recognition;
-      recognition.start();
-      setDictating(true);
-      setNotice("Voice typing is listening. Speak now.");
+      let usingBrowserDefaultMicrophone = false;
+      try {
+        recognition.start(track);
+      } catch {
+        usingBrowserDefaultMicrophone = true;
+        recognition.start();
+      }
+      setNotice(usingBrowserDefaultMicrophone
+        ? "Voice typing is listening through Chrome’s default microphone. Speak now and watch the meter."
+        : "Voice typing is listening. Speak now and watch the microphone meter to confirm input.");
       dictationHintTimerRef.current = window.setTimeout(() => {
         dictationHintTimerRef.current = null;
         if (dictationRef.current === recognition && !dictationHeardWordsRef.current) {
-          setNotice("No speech detected. Check Chrome’s default microphone or try another input device.");
+          setNotice(dictationSignalDetectedRef.current
+            ? "The microphone has signal, but Chrome has not transcribed words yet. Check your internet connection or try Live voice."
+            : "No microphone signal detected. Choose another microphone or check that the input is unmuted.");
         }
       }, 8000);
-    } catch {
+    } catch (error) {
       clearDictationHint();
-      setNotice("Voice typing could not start. Check Chrome’s microphone permission and default input device.");
-      setDictating(false);
+      if (attempt === dictationAttemptRef.current) {
+        setDictating(false);
+        dictationRef.current = null;
+        releaseDictationInput();
+        const name = error instanceof DOMException ? error.name : "";
+        setNotice(name === "NotAllowedError"
+          ? "Microphone access was denied. Allow microphone access for ClerkME in Chrome, then try again."
+          : "Voice typing could not start. Check Chrome’s microphone permission and selected input.");
+      } else {
+        stream?.getTracks().forEach(track => track.stop());
+      }
     }
   };
 
@@ -1481,7 +1582,17 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     socketRef.current = null;
     releaseVoiceMedia();
     clearDictationHint();
+    dictationAttemptRef.current += 1;
     dictationRef.current?.stop();
+    dictationRef.current = null;
+    if (dictationMeterFrameRef.current !== null) window.cancelAnimationFrame(dictationMeterFrameRef.current);
+    if (dictationMeterContextRef.current && dictationMeterContextRef.current.state !== "closed") void dictationMeterContextRef.current.close();
+    try { dictationMeterSourceRef.current?.disconnect(); } catch {}
+    dictationMeterSourceRef.current = null;
+    dictationStreamRef.current?.getTracks().forEach(track => track.stop());
+    dictationMeterFrameRef.current = null;
+    dictationMeterContextRef.current = null;
+    dictationStreamRef.current = null;
   }, []);
 
   const suggestions = [
@@ -1615,7 +1726,9 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                   <button type="button" className="ask-tool-button" onClick={() => { setShowMaterials(value => !value); setNotice(""); }} aria-expanded={showMaterials}>
                     <span><AskIcon name="folder" size={15}/></span><b>Materials</b>
                   </button>
-                  <button type="button" className={"ask-tool-button ask-mic-button" + (dictating ? " is-active" : "")} onClick={startDictation} aria-label={dictating ? "Stop voice typing" : "Dictate a message"}>
+                  {audioInputs.length > 1 && <label className="ask-dictation-mic"><span>Mic</span><select value={selectedAudioInput} disabled={dictating || microphoneSwitching} onChange={event => setSelectedAudioInput(event.target.value)} aria-label="Choose microphone for voice typing"><option value="">Default</option>{audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}</select></label>}
+                  {dictating && <div className="ask-dictation-meter" role="meter" aria-label="Voice typing microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}><span style={{ width: Math.round(microphoneLevel * 100) + "%" }}/></div>}
+                  <button type="button" className={"ask-tool-button ask-mic-button" + (dictating ? " is-active" : "")} onClick={() => void startDictation()} aria-label={dictating ? "Stop voice typing" : "Dictate a message"}>
                     <span><AskIcon name={dictating ? "x" : "mic"} size={15}/></span><b>{dictating ? "Stop" : "Voice"}</b>
                   </button>
                 </div>
