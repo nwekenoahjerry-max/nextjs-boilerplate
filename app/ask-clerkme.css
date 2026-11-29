@@ -2217,3 +2217,33 @@
   background:#eaf1f8!important;
   color:#102d5a!important;
 }
+
+/* Keep Viva visually consistent with the other interaction modes. */
+.ask-clerkme .ask-mode-viva,
+.ask-clerkme .ask-mode-viva:hover:not(:disabled){
+  border-color:#e0e8f1!important;
+  background:linear-gradient(145deg,#fff,#f9fbfd)!important;
+  color:#244563!important;
+}
+.ask-clerkme .ask-mode-viva .ask-mode-icon{
+  background:#edf3f9!important;
+  color:#102d5a!important;
+}
+.ask-clerkme .ask-mode-viva .ask-mode-icon svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-mode-viva,
+[data-theme="dark"] .ask-clerkme .ask-mode-viva:hover:not(:disabled){
+  border-color:#344d68!important;
+  background:linear-gradient(145deg,#1d354f,#172c43)!important;
+  color:#e1ebf6!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-mode-viva .ask-mode-icon{
+  background:#eaf1f8!important;
+  color:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-mode-viva .ask-mode-icon svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
