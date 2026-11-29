@@ -198,6 +198,176 @@ function renderInline(value: string): ReactNode[] {
     return part;
   });
 }
+type FlowNode = {
+  id: string;
+  label: string;
+  shape: "box" | "decision" | "round";
+  level: number;
+  x: number;
+  y: number;
+};
+type FlowEdge = { from: string; to: string; label: string };
+
+function parseFlowchart(source: string): { nodes: FlowNode[]; edges: FlowEdge[]; width: number; height: number; direction: "TD" | "LR" } | null {
+  const nodes = new Map<string, { id: string; label: string; shape: "box" | "decision" | "round"; level: number; x: number; y: number }>();
+  const edges: FlowEdge[] = [];
+  let direction: "TD" | "LR" = "TD";
+  const addNode = (token: string) => {
+    const match = token.trim().match(/^([A-Za-z][\w-]*)(?:\[([^\]]*)\]|\{([^}]*)\}|\(([^)]*)\))?$/);
+    if (!match) return;
+    const id = match[1];
+    const shape = match[3] !== undefined ? "decision" : match[4] !== undefined ? "round" : "box";
+    const label = (match[2] ?? match[3] ?? match[4] ?? id).trim().slice(0, 100);
+    const existing = nodes.get(id);
+    if (!existing || label !== id) nodes.set(id, { id, label: label || id, shape, level: 0, x: 0, y: 0 });
+  };
+
+  for (const rawLine of source.replace(/\r/g, "").split("\n")) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith("%%")) continue;
+    const directive = line.match(/^(?:flowchart|graph)\s+(TD|TB|LR|RL|BT)\b/i);
+    if (directive) {
+      direction = /^(LR|RL)$/i.test(directive[1]) ? "LR" : "TD";
+      continue;
+    }
+    if (/^(?:subgraph|end|style|classDef|class|click|linkStyle)\b/i.test(line)) continue;
+
+    // Mask edge labels without changing character positions, so labels can
+    // be recovered from the gap between the two connected node declarations.
+    const masked = line.replace(/\|[^|]*\|/g, segment => " ".repeat(segment.length));
+    const matches = [...masked.matchAll(/[A-Za-z][\w-]*(?:\[[^\]]*\]|\{[^}]*\}|\([^)]*\))?/g)];
+    for (let index = 0; index < matches.length; index++) {
+      const current = matches[index];
+      addNode(current[0]);
+      if (index === 0) continue;
+      const previous = matches[index - 1];
+      const previousEnd = (previous.index ?? 0) + previous[0].length;
+      const currentStart = current.index ?? 0;
+      const gap = line.slice(previousEnd, currentStart);
+      if (!/(?:-->|---|==>|-\.->|--o|--x)/.test(gap)) continue;
+      const fromMatch = previous[0].match(/^([A-Za-z][\w-]*)/);
+      const toMatch = current[0].match(/^([A-Za-z][\w-]*)/);
+      if (!fromMatch || !toMatch || fromMatch[1] === toMatch[1]) continue;
+      const label = gap.match(/\|([^|]+)\|/)?.[1]?.trim().slice(0, 32) || "";
+      if (!edges.some(edge => edge.from === fromMatch[1] && edge.to === toMatch[1] && edge.label === label)) {
+        edges.push({ from: fromMatch[1], to: toMatch[1], label });
+      }
+    }
+  }
+
+  if (nodes.size < 2 || !edges.length) return null;
+  const indegree = new Map([...nodes.keys()].map(id => [id, 0]));
+  const outgoing = new Map([...nodes.keys()].map(id => [id, [] as string[]]));
+  for (const edge of edges) {
+    if (!nodes.has(edge.from) || !nodes.has(edge.to)) continue;
+    indegree.set(edge.to, (indegree.get(edge.to) || 0) + 1);
+    outgoing.get(edge.from)?.push(edge.to);
+  }
+  const queue = [...nodes.keys()].filter(id => (indegree.get(id) || 0) === 0);
+  let cursor = 0;
+  let visited = 0;
+  while (cursor < queue.length) {
+    const id = queue[cursor++];
+    visited++;
+    for (const next of outgoing.get(id) || []) {
+      const current = nodes.get(next)!;
+      current.level = Math.max(current.level, nodes.get(id)!.level + 1);
+      indegree.set(next, (indegree.get(next) || 0) - 1);
+      if (indegree.get(next) === 0) queue.push(next);
+    }
+  }
+  if (visited !== nodes.size) return null;
+
+  const nodeWidth = 208;
+  const nodeHeight = 76;
+  const pad = 34;
+  const horizontalGap = 52;
+  const verticalGap = 76;
+  const maxLevel = Math.max(...[...nodes.values()].map(node => node.level));
+  const layers = Array.from({ length: maxLevel + 1 }, (_unused, level) =>
+    [...nodes.values()].filter(node => node.level === level)
+  );
+  let width = 0;
+  let height = 0;
+
+  if (direction === "LR") {
+    const tallestLayer = Math.max(...layers.map(layer => layer.length));
+    width = pad * 2 + (maxLevel + 1) * nodeWidth + maxLevel * verticalGap;
+    height = pad * 2 + tallestLayer * nodeHeight + Math.max(0, tallestLayer - 1) * horizontalGap;
+    layers.forEach((layer, level) => {
+      const layerHeight = layer.length * nodeHeight + Math.max(0, layer.length - 1) * horizontalGap;
+      layer.forEach((node, index) => {
+        node.x = pad + level * (nodeWidth + verticalGap);
+        node.y = (height - layerHeight) / 2 + index * (nodeHeight + horizontalGap);
+      });
+    });
+  } else {
+    const widestLayer = Math.max(...layers.map(layer => layer.length));
+    width = pad * 2 + widestLayer * nodeWidth + Math.max(0, widestLayer - 1) * horizontalGap;
+    height = pad * 2 + (maxLevel + 1) * nodeHeight + maxLevel * verticalGap;
+    layers.forEach((layer, level) => {
+      const layerWidth = layer.length * nodeWidth + Math.max(0, layer.length - 1) * horizontalGap;
+      layer.forEach((node, index) => {
+        node.x = (width - layerWidth) / 2 + index * (nodeWidth + horizontalGap);
+        node.y = pad + level * (nodeHeight + verticalGap);
+      });
+    });
+  }
+
+  return { nodes: [...nodes.values()], edges, width, height, direction };
+}
+
+function FlowchartDiagram({ source }: { source: string }) {
+  const graph = parseFlowchart(source);
+  if (!graph) return <pre><code>{source}</code></pre>;
+  const nodeById = new Map(graph.nodes.map(node => [node.id, node]));
+  const nodeWidth = 208;
+  const nodeHeight = 76;
+
+  return (
+    <div className="ask-flowchart-wrap" role="group" aria-label="Learning flowchart">
+      <div className="ask-flowchart-heading"><span>LEARNING FLOWCHART</span><small>Follow the steps and decision points</small></div>
+      <div className="ask-flowchart-scroll" tabIndex={0} aria-label="Scrollable flowchart">
+        <div className="ask-flowchart-canvas" style={{ width: graph.width, height: graph.height }}>
+          <svg className="ask-flowchart-edges" width={graph.width} height={graph.height} viewBox={"0 0 " + graph.width + " " + graph.height} aria-hidden="true">
+            {graph.edges.map((edge, index) => {
+              const from = nodeById.get(edge.from);
+              const to = nodeById.get(edge.to);
+              if (!from || !to) return null;
+              const startX = graph.direction === "LR" ? from.x + nodeWidth : from.x + nodeWidth / 2;
+              const startY = graph.direction === "LR" ? from.y + nodeHeight / 2 : from.y + nodeHeight;
+              const endX = graph.direction === "LR" ? to.x : to.x + nodeWidth / 2;
+              const endY = graph.direction === "LR" ? to.y + nodeHeight / 2 : to.y;
+              const midX = (startX + endX) / 2;
+              const midY = (startY + endY) / 2;
+              const path = graph.direction === "LR"
+                ? "M " + startX + " " + startY + " C " + midX + " " + startY + ", " + midX + " " + endY + ", " + (endX - 9) + " " + endY
+                : "M " + startX + " " + startY + " C " + startX + " " + midY + ", " + endX + " " + midY + ", " + endX + " " + (endY - 9);
+              const arrow = graph.direction === "LR"
+                ? (endX + "," + endY + " " + (endX - 11) + "," + (endY - 6) + " " + (endX - 11) + "," + (endY + 6))
+                : (endX + "," + endY + " " + (endX - 6) + "," + (endY - 11) + " " + (endX + 6) + "," + (endY - 11));
+              return (
+                <g key={index}>
+                  <path className="ask-flowchart-line" d={path}/>
+                  <polygon className="ask-flowchart-arrow" points={arrow}/>
+                  {edge.label && <text className="ask-flowchart-edge-label" x={midX} y={midY - 7} textAnchor="middle">{edge.label}</text>}
+                </g>
+              );
+            })}
+          </svg>
+          {graph.nodes.map(node => (
+            <div key={node.id} className={"ask-flowchart-node" + (node.shape === "decision" ? " is-decision" : node.shape === "round" ? " is-terminal" : "")}
+              style={{ left: node.x, top: node.y, width: nodeWidth, height: nodeHeight }}>
+              {node.shape === "decision" && <span className="ask-flowchart-node-type">DECISION</span>}
+              <span>{renderInline(node.label)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function FormattedAnswer({ content }: { content: string }) {
   const lines = content.replace(/\r/g, "").split("\n");
   const blocks: ReactNode[] = [];
@@ -205,6 +375,7 @@ function FormattedAnswer({ content }: { content: string }) {
   let list: string[] = [];
   let listType: "ul" | "ol" | null = null;
   let codeLines: string[] | null = null;
+  let codeLanguage = "";
 
   const flushParagraph = () => {
     if (!paragraph.length) return;
@@ -220,8 +391,14 @@ function FormattedAnswer({ content }: { content: string }) {
   };
   const flushCode = () => {
     if (!codeLines) return;
-    blocks.push(<pre key={blocks.length}><code>{codeLines.join("\n")}</code></pre>);
+    const source = codeLines.join("\n");
+    if (["mermaid", "flowchart"].includes(codeLanguage.toLowerCase())) {
+      blocks.push(<FlowchartDiagram key={blocks.length} source={source}/>);
+    } else {
+      blocks.push(<pre key={blocks.length}><code>{source}</code></pre>);
+    }
     codeLines = null;
+    codeLanguage = "";
   };
   const addTable = (header: string[], rows: string[][]) => {
     const width = header.length;
@@ -242,7 +419,12 @@ function FormattedAnswer({ content }: { content: string }) {
     const line = lines[index];
     if (line.trim().startsWith(String.fromCharCode(96).repeat(3))) {
       flushParagraph(); flushList();
-      if (codeLines) flushCode(); else codeLines = [];
+      if (codeLines) {
+        flushCode();
+      } else {
+        codeLines = [];
+        codeLanguage = line.trim().slice(3).trim().split(/\s+/)[0] || "";
+      }
       continue;
     }
     if (codeLines) { codeLines.push(line); continue; }
