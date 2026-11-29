@@ -770,7 +770,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         dictationRecorderRef.current = null;
         const blob = new Blob(dictationChunksRef.current, { type: recorder.mimeType || "audio/webm" });
         dictationChunksRef.current = [];
-        const audioMimeType = (blob.type || "audio/webm").split(";")[0].toLowerCase();
         const durationSeconds = dictationStartedAtRef.current ? Math.max(0, (Date.now() - dictationStartedAtRef.current) / 1000) : 0;
         const peakInputLevel = dictationPeakLevelRef.current;
         dictationStartedAtRef.current = 0;
@@ -984,7 +983,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     if (socket.readyState !== WebSocket.OPEN || !setupReadyRef.current) return false;
     const sampleCount = pendingAudioSamplesRef.current;
     const detectedSamples = detectedSpeechSamplesRef.current;
-    if (sampleCount < 2400 || detectedSamples < 1280) {
+    if (sampleCount < 1600 || detectedSamples < 1280) {
       reportVoiceDiagnostic("client_audio_turn_rejected", `samples=${sampleCount}; speechSamples=${detectedSamples}; duration=${(sampleCount / 16000).toFixed(2)}s`);
       clearPendingAudio();
       speechActiveRef.current = false;
@@ -1408,18 +1407,17 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         const rms = Math.sqrt(energy / samples.length);
         const now = Date.now();
 
-        // Use the first short window to estimate the room/microphone noise floor
-        // before the student starts speaking. This prevents quiet speech from
-        // being absorbed into an overly high adaptive threshold.
-        if (!setupReadyRef.current) {
-          if (now < microphoneCalibrationUntilRef.current) {
-            microphoneNoiseFloorRef.current = Math.max(
-              0.00035,
-              Math.min(0.0035, microphoneNoiseFloorRef.current * 0.9 + rms * 0.1)
-            );
-          }
-          return;
+        // Briefly estimate the ambient microphone floor while idle. The window
+        // starts after the processor is connected, not when permission is requested.
+        if (now < microphoneCalibrationUntilRef.current &&
+            !speechActiveRef.current && !pendingSpeechTurnRef.current && !manualLiveCaptureRef.current &&
+            rms < 0.004) {
+          microphoneNoiseFloorRef.current = Math.max(
+            0.00035,
+            Math.min(0.0035, microphoneNoiseFloorRef.current * 0.9 + rms * 0.1)
+          );
         }
+        if (!setupReadyRef.current) return;
         const socket = socketRef.current;
         if (mutedRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
         if (now - microphoneMeterUpdatedAtRef.current >= 120) {
@@ -1496,6 +1494,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         }
       };
 
+      microphoneCalibrationUntilRef.current = Date.now() + 700;
       microphone.connect(processor);
       processor.connect(silentGain);
       silentGain.connect(audioContext.destination);
