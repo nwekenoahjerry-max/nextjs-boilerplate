@@ -2210,3 +2210,10 @@
 .ask-clerkme .ask-voice-controls .ask-voice-end:hover>span{
   background:#dfeaf5!important;
 }
+
+
+[data-theme="dark"] .ask-clerkme .ask-welcome-orb{
+  border-color:#d6e2ef!important;
+  background:#eaf1f8!important;
+  color:#102d5a!important;
+}
