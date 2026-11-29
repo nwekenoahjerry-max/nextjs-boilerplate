@@ -2018,7 +2018,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
               >
                 <span className="ask-mode-icon"><AskIcon name="headphones" size={18}/></span>
                 <span className="ask-mode-copy"><strong>Live voice</strong><small>Talk naturally with ClerkME</small></span>
-                <span className="ask-mode-arrow" aria-hidden="true">↗</span>
               </button>
               <button
                 type="button"
@@ -2029,7 +2028,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
               >
                 <span className="ask-mode-icon"><AskIcon name="clipboard-check" size={18}/></span>
                 <span className="ask-mode-copy"><strong>Viva exam</strong><small>Practise with an examiner</small></span>
-                <span className="ask-mode-arrow" aria-hidden="true">↗</span>
               </button>
             </div>
             <form className="ask-composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
