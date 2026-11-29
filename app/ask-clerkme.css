@@ -2247,3 +2247,257 @@
   color:#102d5a!important;
   stroke:#102d5a!important;
 }
+
+
+/* Ask ClerkME study workspace: give tutor answers a readable, document-like canvas. */
+.ask-clerkme .ask-message-list{
+  width:min(100%,1080px);
+  gap:28px;
+}
+.ask-clerkme .ask-message-row.is-assistant{
+  width:100%;
+  align-items:flex-start;
+  gap:14px;
+}
+.ask-clerkme .ask-message-row.is-assistant .ask-message-bubble{
+  flex:1 1 auto;
+  width:min(100%,1020px);
+  max-width:1020px;
+  min-width:0;
+  padding:1px 8px 16px 0!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  box-shadow:none!important;
+  color:#30465f;
+}
+.ask-clerkme .ask-message-row.is-user .ask-message-bubble{
+  max-width:min(80%,760px);
+  padding:15px 18px 11px;
+}
+.ask-clerkme .ask-message-avatar-brand{
+  width:34px;
+  height:34px;
+  flex:0 0 34px;
+  display:grid;
+  place-items:center;
+  margin-top:1px;
+  border:1px solid #dce6f0;
+  border-radius:12px;
+  background:#f0f5fa;
+}
+.ask-clerkme .ask-message-avatar-brand img{
+  width:25px;
+  height:25px;
+  object-fit:contain;
+}
+.ask-clerkme .ask-message-row.is-assistant .ask-message-text{
+  color:#2d435b;
+  font:450 15.5px/1.86 "DM Sans",Arial,sans-serif;
+}
+.ask-clerkme .ask-message-row.is-assistant .ask-message-bubble time{
+  margin-top:12px;
+  text-align:left;
+  color:#9aa8b8;
+  font-size:9px;
+}
+.ask-clerkme .ask-formatted-answer{
+  display:grid;
+  gap:15px;
+}
+.ask-clerkme .ask-formatted-answer p{
+  margin:0!important;
+  line-height:inherit;
+}
+.ask-clerkme .ask-formatted-answer h3{
+  margin:8px 0 0;
+  color:#173d65;
+  font:800 17px/1.42 Manrope,Arial,sans-serif;
+  letter-spacing:-.018em;
+}
+.ask-clerkme .ask-formatted-answer ul,
+.ask-clerkme .ask-formatted-answer ol{
+  gap:8px;
+  padding-left:25px;
+}
+.ask-clerkme .ask-formatted-answer li{padding-left:3px}
+.ask-clerkme .ask-formatted-answer .ask-response-table{
+  font-size:13.5px;
+}
+.ask-clerkme .ask-formatted-answer .ask-response-table th,
+.ask-clerkme .ask-formatted-answer .ask-response-table td{
+  padding:11px 12px;
+  line-height:1.65;
+}
+.ask-clerkme .ask-formatted-answer pre{
+  font-size:12px;
+  line-height:1.7;
+}
+
+/* Mermaid flowcharts are rendered as native, responsive learning diagrams. */
+.ask-flowchart-wrap{
+  display:grid;
+  gap:10px;
+  width:100%;
+  max-width:100%;
+  margin:2px 0 5px;
+  padding:15px;
+  overflow:hidden;
+  border:1px solid #dce6f0;
+  border-radius:15px;
+  background:linear-gradient(145deg,#f8fbfe,#f1f6fb);
+}
+.ask-flowchart-heading{
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:10px;
+  color:#173d65;
+}
+.ask-flowchart-heading>span{
+  font:800 9px/1.4 Manrope,Arial,sans-serif;
+  letter-spacing:.12em;
+}
+.ask-flowchart-heading small{
+  color:#7c8fa5;
+  font:500 10px/1.4 "DM Sans",Arial,sans-serif;
+}
+.ask-flowchart-scroll{
+  max-width:100%;
+  overflow-x:auto;
+  overflow-y:hidden;
+  padding:4px 2px 12px;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
+}
+.ask-flowchart-scroll:focus-visible{
+  outline:2px solid #8da9c5;
+  outline-offset:2px;
+  border-radius:8px;
+}
+.ask-flowchart-canvas{
+  position:relative;
+  margin:0 auto;
+}
+.ask-flowchart-edges{
+  position:absolute;
+  inset:0;
+  overflow:visible;
+  pointer-events:none;
+}
+.ask-flowchart-line{
+  fill:none;
+  stroke:#8da7c1;
+  stroke-width:2.2;
+  stroke-linecap:round;
+}
+.ask-flowchart-arrow{fill:#8da7c1}
+.ask-flowchart-edge-label{
+  fill:#526b85;
+  font:700 11px "DM Sans",Arial,sans-serif;
+  paint-order:stroke;
+  stroke:#f5f9fd;
+  stroke-width:6px;
+  stroke-linejoin:round;
+}
+.ask-flowchart-node{
+  position:absolute;
+  z-index:1;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  padding:9px 12px;
+  border:1.5px solid #9bb2c9;
+  border-radius:12px;
+  background:#fff;
+  color:#1d3c5b;
+  text-align:center;
+  font:650 12px/1.45 "DM Sans",Arial,sans-serif;
+  box-shadow:0 4px 12px rgba(28,62,96,.07);
+}
+.ask-flowchart-node.is-decision{
+  border-color:#c3a36d;
+  background:#fffaf0;
+}
+.ask-flowchart-node.is-terminal{
+  border-color:#7fae9b;
+  border-radius:22px;
+  background:#f2fbf6;
+}
+.ask-flowchart-node-type{
+  color:#987541;
+  font:800 8px/1 Manrope,Arial,sans-serif;
+  letter-spacing:.12em;
+}
+.ask-flowchart-node>span:last-child{max-width:100%}
+.ask-flowchart-node strong{color:inherit}
+[data-theme="dark"] .ask-clerkme .ask-message-row.is-assistant .ask-message-bubble{
+  color:#e2ebf5;
+}
+[data-theme="dark"] .ask-clerkme .ask-message-row.is-assistant .ask-message-text{
+  color:#e2ebf5;
+}
+[data-theme="dark"] .ask-clerkme .ask-message-row.is-assistant .ask-message-bubble time{
+  color:#8fa4bb;
+}
+[data-theme="dark"] .ask-clerkme .ask-formatted-answer h3{color:#f0d49d}
+[data-theme="dark"] .ask-flowchart-wrap{
+  border-color:#354d67;
+  background:linear-gradient(145deg,#172f49,#132941);
+}
+[data-theme="dark"] .ask-flowchart-heading{color:#e8f0f8}
+[data-theme="dark"] .ask-flowchart-heading small{color:#a4b6ca}
+[data-theme="dark"] .ask-flowchart-line{stroke:#7895b3}
+[data-theme="dark"] .ask-flowchart-arrow{fill:#7895b3}
+[data-theme="dark"] .ask-flowchart-edge-label{
+  fill:#d7e3f0;
+  stroke:#172f49;
+}
+[data-theme="dark"] .ask-flowchart-node{
+  border-color:#56718e;
+  background:#203a56;
+  color:#edf4fb;
+}
+[data-theme="dark"] .ask-flowchart-node.is-decision{
+  border-color:#a98c5d;
+  background:#493d2c;
+}
+[data-theme="dark"] .ask-flowchart-node.is-terminal{
+  border-color:#679b84;
+  background:#1d403a;
+}
+[data-theme="dark"] .ask-flowchart-node-type{color:#e5c58c}
+
+@media(max-width:760px){
+  .ask-clerkme .ask-message-list{gap:20px}
+  .ask-clerkme .ask-message-row.is-assistant{gap:9px}
+  .ask-clerkme .ask-message-avatar-brand{
+    width:29px;height:29px;flex-basis:29px;border-radius:10px;
+  }
+  .ask-clerkme .ask-message-avatar-brand img{width:22px;height:22px}
+  .ask-clerkme .ask-message-row.is-assistant .ask-message-bubble{
+    width:calc(100% - 38px);
+    max-width:none;
+    padding:0 0 13px!important;
+  }
+  .ask-clerkme .ask-message-row.is-assistant .ask-message-text{
+    font-size:14px;
+    line-height:1.78;
+  }
+  .ask-clerkme .ask-message-row.is-user .ask-message-bubble{
+    max-width:88%;
+    padding:12px 14px 9px;
+  }
+  .ask-clerkme .ask-formatted-answer{gap:12px}
+  .ask-clerkme .ask-formatted-answer h3{font-size:15.5px}
+  .ask-clerkme .ask-formatted-answer .ask-response-table th,
+  .ask-clerkme .ask-formatted-answer .ask-response-table td{
+    padding:9px 10px;
+  }
+  .ask-flowchart-wrap{padding:11px;border-radius:12px}
+  .ask-flowchart-heading{align-items:flex-start;flex-direction:column;gap:3px}
+  .ask-flowchart-heading small{font-size:9px}
+  .ask-flowchart-node{font-size:11px}
+}
