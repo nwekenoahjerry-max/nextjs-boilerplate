@@ -1917,3 +1917,274 @@
   .ask-clerkme .ask-mode-meter i{transition:none}
   .ask-clerkme .ask-mode-recording i{animation:none}
 }
+
+
+/* Visibility and sizing repair: keep the message composer in the visible viewport. */
+.ask-workspace-shell .ask-clerkme,
+.ask-workspace-shell .ask-workspace,
+.ask-workspace-shell .ask-conversation{
+  min-width:0;
+  min-height:0;
+}
+.ask-workspace-shell .ask-workspace{
+  display:grid;
+  grid-template-rows:minmax(0,1fr);
+  align-items:stretch;
+}
+.ask-workspace-shell .ask-conversation{
+  display:flex;
+  height:100%;
+  min-height:0;
+  flex-direction:column;
+  overflow:hidden;
+}
+.ask-workspace-shell .ask-message-scroll{
+  flex:1 1 auto;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.ask-workspace-shell .ask-composer-area{
+  position:sticky;
+  bottom:0;
+  z-index:30;
+  display:block;
+  flex:0 0 auto;
+  width:100%;
+  min-width:0;
+  visibility:visible;
+  opacity:1;
+  border-top:1px solid #dce6f0;
+  background:#fff;
+  padding-bottom:calc(13px + env(safe-area-inset-bottom));
+}
+.ask-workspace-shell .ask-composer{
+  display:block;
+  width:min(100%,900px);
+  min-width:0;
+  min-height:124px;
+  visibility:visible;
+  opacity:1;
+  background:#fff;
+  border:1px solid #cbd9e8;
+  box-shadow:0 8px 26px rgba(16,45,90,.09);
+}
+.ask-workspace-shell .ask-composer textarea{
+  display:block!important;
+  width:100%!important;
+  min-height:62px!important;
+  height:auto;
+  max-height:154px!important;
+  padding:12px 13px!important;
+  border:1px solid #dce6f0!important;
+  border-radius:12px!important;
+  outline:none;
+  background:#f8fafd!important;
+  color:#183858!important;
+  font:500 14px/1.6 "DM Sans",Arial,sans-serif!important;
+  caret-color:#102d5a;
+  opacity:1!important;
+  visibility:visible!important;
+  resize:vertical;
+}
+.ask-workspace-shell .ask-composer textarea::placeholder{
+  color:#74879d!important;
+  opacity:1!important;
+}
+.ask-workspace-shell .ask-composer textarea:focus{
+  border-color:#8ba9c8!important;
+  background:#fff!important;
+  box-shadow:0 0 0 3px rgba(16,45,90,.08);
+}
+.ask-workspace-shell .ask-composer-toolbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-height:42px;
+  margin-top:7px;
+}
+.ask-workspace-shell .ask-composer-tools,
+.ask-workspace-shell .ask-composer-submit{
+  display:flex;
+  align-items:center;
+  min-width:0;
+}
+.ask-workspace-shell .ask-composer-foot{
+  display:flex;
+  visibility:visible;
+  opacity:1;
+}
+
+/* All Ask ClerkME icon glyphs use the same navy identity in both themes. */
+.ask-clerkme svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
+.ask-clerkme .ask-history-item>span:first-child,
+.ask-clerkme .ask-icon-button,
+.ask-clerkme .ask-header-action,
+.ask-clerkme .ask-shortcut-row button>span,
+.ask-clerkme .ask-mode-icon,
+.ask-clerkme .ask-tool-button>span,
+.ask-clerkme .ask-live-small>span,
+.ask-clerkme .ask-source-chip>span:first-child,
+.ask-clerkme .ask-material-picker>button>span:first-child,
+.ask-clerkme .ask-material-picker>button>b,
+.ask-clerkme .ask-voice-controls button>span,
+.ask-clerkme .ask-voice-top .ask-icon-button{
+  display:grid;
+  place-items:center;
+  background:#eaf1f8!important;
+  border-color:#d6e2ef!important;
+  color:#102d5a!important;
+}
+.ask-clerkme .ask-icon-button svg,
+.ask-clerkme .ask-header-action svg,
+.ask-clerkme .ask-history-item svg,
+.ask-clerkme .ask-shortcut-row svg,
+.ask-clerkme .ask-mode-icon svg,
+.ask-clerkme .ask-tool-button svg,
+.ask-clerkme .ask-live-small svg,
+.ask-clerkme .ask-source-chip svg,
+.ask-clerkme .ask-material-picker svg,
+.ask-clerkme .ask-voice-controls svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
+.ask-clerkme .ask-send-button{
+  background:#eaf1f8!important;
+  border:1px solid #cbd9e8!important;
+  box-shadow:0 4px 12px rgba(16,45,90,.1)!important;
+}
+.ask-clerkme .ask-send-button svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
+.ask-clerkme .ask-mode-card .ask-mode-arrow{
+  color:#102d5a!important;
+}
+.ask-clerkme .ask-mode-note.is-active .ask-mode-icon{
+  background:#eaf1f8!important;
+  color:#102d5a!important;
+}
+.ask-clerkme .ask-mode-note.is-active .ask-mode-recording i{
+  background:#102d5a!important;
+  box-shadow:0 0 0 3px rgba(16,45,90,.12);
+}
+.ask-clerkme .ask-mode-meter i{
+  background:#102d5a!important;
+}
+
+/* Dark theme: the composer stays visibly separated; navy glyphs sit on pale tiles. */
+[data-theme="dark"] .ask-workspace-shell .ask-composer-area{
+  border-color:#344d68!important;
+  background:#10243b!important;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer{
+  border-color:#405a75!important;
+  background:#152b44!important;
+  box-shadow:0 10px 28px rgba(0,0,0,.24)!important;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer textarea{
+  border-color:#405a75!important;
+  background:#0e2035!important;
+  color:#f0f5fb!important;
+  caret-color:#d5e5f6;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer textarea::placeholder{
+  color:#a9bad0!important;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer textarea:focus{
+  border-color:#7897b8!important;
+  background:#122943!important;
+}
+[data-theme="dark"] .ask-clerkme svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-history-item>span:first-child,
+[data-theme="dark"] .ask-clerkme .ask-icon-button,
+[data-theme="dark"] .ask-clerkme .ask-header-action,
+[data-theme="dark"] .ask-clerkme .ask-shortcut-row button>span,
+[data-theme="dark"] .ask-clerkme .ask-mode-icon,
+[data-theme="dark"] .ask-clerkme .ask-tool-button>span,
+[data-theme="dark"] .ask-clerkme .ask-live-small>span,
+[data-theme="dark"] .ask-clerkme .ask-source-chip>span:first-child,
+[data-theme="dark"] .ask-clerkme .ask-material-picker>button>span:first-child,
+[data-theme="dark"] .ask-clerkme .ask-material-picker>button>b,
+[data-theme="dark"] .ask-clerkme .ask-voice-controls button>span,
+[data-theme="dark"] .ask-clerkme .ask-voice-top .ask-icon-button,
+[data-theme="dark"] .ask-clerkme .ask-send-button{
+  background:#eaf1f8!important;
+  border-color:#d6e2ef!important;
+  color:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-send-button svg,
+[data-theme="dark"] .ask-clerkme .ask-voice-controls svg,
+[data-theme="dark"] .ask-clerkme .ask-voice-top .ask-icon-button svg{
+  color:#102d5a!important;
+  stroke:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-mode-note.is-active .ask-mode-icon{
+  background:#eaf1f8!important;
+  color:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-mode-note.is-active .ask-mode-recording i{
+  background:#102d5a!important;
+}
+[data-theme="dark"] .ask-clerkme .ask-mode-meter{background:#344d68!important}
+[data-theme="dark"] .ask-clerkme .ask-mode-meter i{background:#102d5a!important}
+
+@media(max-width:760px){
+  .ask-workspace-shell .content{
+    min-height:0;
+    overflow:hidden;
+  }
+  .ask-workspace-shell .ask-clerkme,
+  .ask-workspace-shell .ask-workspace,
+  .ask-workspace-shell .ask-conversation{
+    min-height:0!important;
+    height:100%!important;
+  }
+  .ask-workspace-shell .ask-composer-area{
+    position:relative;
+    bottom:auto;
+    flex:0 0 auto!important;
+    padding:8px 10px calc(10px + env(safe-area-inset-bottom))!important;
+  }
+  .ask-workspace-shell .ask-composer{
+    min-height:120px;
+    padding:10px 10px 8px!important;
+  }
+  .ask-workspace-shell .ask-composer textarea{
+    min-height:58px!important;
+    max-height:116px!important;
+    padding:10px 11px!important;
+    font-size:13px!important;
+  }
+  .ask-workspace-shell .ask-composer-toolbar{
+    min-height:39px;
+    margin-top:5px;
+  }
+  .ask-workspace-shell .ask-composer-foot{
+    margin-top:5px;
+    font-size:7.5px!important;
+  }
+}
+@media(max-width:390px){
+  .ask-workspace-shell .ask-composer-area{
+    padding-inline:8px!important;
+  }
+  .ask-workspace-shell .ask-composer{
+    min-height:116px;
+    padding:9px 9px 7px!important;
+  }
+  .ask-workspace-shell .ask-composer textarea{
+    min-height:55px!important;
+    padding:9px 10px!important;
+  }
+  .ask-workspace-shell .ask-tool-button{
+    padding-inline:6px!important;
+  }
+}
