@@ -1894,7 +1894,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     { icon: "sparkles" as AskIconName, title: "Explain a difficult topic", prompt: "Teach me a difficult medical topic step by step, using clinical examples and exam pearls." },
     { icon: "clipboard-check" as AskIconName, title: "Test my knowledge", prompt: "Create five challenging single-best-answer medical questions. Ask them one at a time and wait for my answer before explaining." },
     { icon: "layers" as AskIconName, title: "Create flashcards", prompt: "Help me turn the key facts in my lecture into concise active-recall flashcards." },
-    { icon: "message" as AskIconName, title: "Practise a Viva", prompt: "Act as a medical examiner and conduct a challenging Viva. Ask one question at a time and give feedback after each answer." }
+    { icon: "message" as AskIconName, title: "Viva by chat", prompt: "Act as a medical examiner and conduct a challenging Viva. Ask one question at a time and give feedback after each answer." }
   ];
 
   useEffect(() => {
@@ -1962,12 +1962,6 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                       <span><AskIcon name={item.icon} size={15}/></span><strong>{item.title}</strong>
                     </button>
                   ))}
-                  <button type="button" onClick={() => void startVoiceCall("tutor")} disabled={voiceStatus !== "idle"}>
-                    <span><AskIcon name="headphones" size={15}/></span><strong>Talk live</strong>
-                  </button>
-                  <button type="button" className="ask-shortcut-viva" onClick={() => void startVoiceCall("viva")} disabled={voiceStatus !== "idle"}>
-                    <span><AskIcon name="clipboard-check" size={15}/></span><strong>Live Viva</strong>
-                  </button>
                 </div>
               </div>
             ) : (
@@ -1998,6 +1992,46 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
               </div>
             )}
             {notice && <p className="ask-notice" role="alert">{notice}</p>}
+            <div className="ask-mode-strip" role="group" aria-label="Choose how to interact with ClerkME">
+              <button
+                type="button"
+                className={"ask-mode-card ask-mode-note" + (dictating ? " is-active" : "")}
+                onClick={() => void startDictation()}
+                disabled={dictationProcessing || voiceStatus !== "idle"}
+                aria-pressed={dictating}
+                title="Record your voice, then review and edit the transcription"
+              >
+                <span className="ask-mode-icon"><AskIcon name={dictating ? "mic-off" : "mic"} size={18}/></span>
+                <span className="ask-mode-copy">
+                  <strong>{dictating ? "Recording voice note" : dictationProcessing ? "Transcribing…" : "Voice note"}</strong>
+                  <small>{dictating ? "Tap to stop and edit" : dictationProcessing ? "Turning speech into text" : "Record, transcribe and edit"}</small>
+                </span>
+                {dictating && <span className="ask-mode-recording"><i/>REC</span>}
+                {dictating && <span className="ask-mode-meter" role="meter" aria-label="Voice note microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}><i style={{ width: Math.round(microphoneLevel * 100) + "%" }}/></span>}
+              </button>
+              <button
+                type="button"
+                className="ask-mode-card ask-mode-live"
+                onClick={() => void startVoiceCall("tutor")}
+                disabled={voiceStatus !== "idle" || dictating || dictationProcessing}
+                title="Start a real-time voice conversation"
+              >
+                <span className="ask-mode-icon"><AskIcon name="headphones" size={18}/></span>
+                <span className="ask-mode-copy"><strong>Live voice</strong><small>Talk naturally with ClerkME</small></span>
+                <span className="ask-mode-arrow" aria-hidden="true">↗</span>
+              </button>
+              <button
+                type="button"
+                className="ask-mode-card ask-mode-viva"
+                onClick={() => void startVoiceCall("viva")}
+                disabled={voiceStatus !== "idle" || dictating || dictationProcessing}
+                title="Start a spoken Viva examination"
+              >
+                <span className="ask-mode-icon"><AskIcon name="clipboard-check" size={18}/></span>
+                <span className="ask-mode-copy"><strong>Viva exam</strong><small>Practise with an examiner</small></span>
+                <span className="ask-mode-arrow" aria-hidden="true">↗</span>
+              </button>
+            </div>
             <form className="ask-composer" onSubmit={event => { event.preventDefault(); void sendMessage(); }}>
               <textarea
                 ref={composerRef}
@@ -2021,15 +2055,9 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                   <button type="button" className="ask-tool-button" onClick={() => { setShowMaterials(value => !value); setNotice(""); }} aria-expanded={showMaterials}>
                     <span><AskIcon name="folder" size={15}/></span><b>Materials</b>
                   </button>
-                  {audioInputs.length > 1 && <label className="ask-dictation-mic"><span>Mic</span><select value={selectedAudioInput} disabled={dictating || microphoneSwitching} onChange={event => setSelectedAudioInput(event.target.value)} aria-label="Choose microphone for voice typing"><option value="">Default</option>{audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}</select></label>}
-                  {dictating && <div className="ask-dictation-meter" role="meter" aria-label="Voice typing microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}><span style={{ width: Math.round(microphoneLevel * 100) + "%" }}/></div>}
-                  <button type="button" className={"ask-tool-button ask-mic-button" + (dictating ? " is-active" : "")} onClick={() => void startDictation()} aria-label={dictating ? "Stop voice typing" : dictationProcessing ? "Transcribing voice typing" : "Dictate a message"} disabled={dictationProcessing}>
-                    <span><AskIcon name={dictating ? "x" : "mic"} size={15}/></span><b>{dictating ? "Stop" : dictationProcessing ? "Transcribing…" : "Voice"}</b>
-                  </button>
+                  {audioInputs.length > 1 && <label className="ask-dictation-mic"><span>Input</span><select value={selectedAudioInput} disabled={dictating || microphoneSwitching || dictationProcessing} onChange={event => setSelectedAudioInput(event.target.value)} aria-label="Choose microphone for voice notes"><option value="">Default</option>{audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}</select></label>}
                 </div>
                 <div className="ask-composer-submit">
-                  <button type="button" className="ask-live-small" onClick={() => void startVoiceCall("tutor")} title="Start a live voice Tutor session" aria-label="Start live voice Tutor"><span><AskIcon name="headphones" size={15}/></span><b>Talk</b></button>
-                  <button type="button" className="ask-live-small ask-viva-small" onClick={() => void startVoiceCall("viva")} title="Start a spoken Viva examination" aria-label="Start live Viva"><span><AskIcon name="clipboard-check" size={15}/></span><b>Viva</b></button>
                   <button type="submit" className="ask-send-button" disabled={!sendAllowed} aria-label="Send message" title="Send message"><AskIcon name="arrow-up" size={19}/></button>
                 </div>
               </div>
