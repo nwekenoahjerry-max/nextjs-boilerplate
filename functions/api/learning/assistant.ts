@@ -5,7 +5,6 @@ import { writeLiveDiagnostic } from "../../_lib/live-diagnostics";
 const LIVE_MODEL = "models/gemini-3.8-live";
 const TEXT_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
-const VOICE_AUDIO_MIME_TYPES = new Set(["audio/webm", "audio/mp4", "audio/ogg", "audio/wav"]);
 const LIVE_CLIENT_DIAGNOSTIC_STAGES = new Set([
   "client_mic_ready", "client_mic_switched", "live_setup_complete", "client_speech_detected",
   "client_audio_turn_rejected", "client_audio_turn_sent", "client_audio_send_error",
@@ -337,70 +336,19 @@ const handleAssistantPost = async (context: AppContext) => {
   catch { return json({ error: "The request could not be read. Please try again." }, 400); }
 
   const intent = clean(body.intent, 24) || "reply";
-  if (!["reply", "live-token", "live-diagnostic", "transcribe"].includes(intent)) return json({ error: "Choose a valid Ask ClerkME action." }, 400);
+  if (!["reply", "live-token", "live-diagnostic"].includes(intent)) return json({ error: "Choose a valid Ask ClerkME action." }, 400);
   if (intent === "live-diagnostic") {
     const liveRequestId = clean(body.liveRequestId, 32);
     const stage = clean(body.stage, 64);
+    const diagnosticDetail = clean(body.detail, 180);
     if (!/^[a-f0-9-]{8,32}$/i.test(liveRequestId) || !LIVE_CLIENT_DIAGNOSTIC_STAGES.has(stage)) {
       return json({ error: "Choose a valid Live diagnostic event." }, 400);
     }
     await writeLiveDiagnostic(context, {
       requestId: liveRequestId, route: "ask-clerkme", rayId,
-      stage, model: LIVE_MODEL
+      stage, model: LIVE_MODEL, detail: diagnosticDetail
     });
     return json({ ok: true });
-  }
-  if (intent === "transcribe") {
-    const rawAudio = body.audioData;
-    const mimeType = clean(body.mimeType, 80).split(";")[0].toLowerCase();
-    if (typeof rawAudio !== "string" || rawAudio.length > 4000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(rawAudio)) {
-      return json({ error: "That voice recording is too large or could not be read. Please try again." }, 400);
-    }
-    if (!VOICE_AUDIO_MIME_TYPES.has(mimeType)) return json({ error: "This browser returned an audio format ClerkME cannot transcribe." }, 415);
-    if (!context.env.AI) return json({ error: "The speech-recognition service is temporarily unavailable. You can still type your question." }, 503);
-    try {
-      // Use a dedicated ASR model for both voice notes and Live turns. The
-      // previous Gemini Flash-Lite text-generation prompt was not a speech
-      // recognition model and frequently misheard accented/clinical speech.
-      const result = await context.env.AI.run("@cf/openai/whisper-large-v3-turbo", {
-        audio: rawAudio,
-        task: "transcribe",
-        language: "en",
-        // Live audio is already cut into utterances locally. Disabling a
-        // second VAD pass helps preserve quiet initial/final syllables.
-        vad_filter: false,
-        beam_size: 5,
-        condition_on_previous_text: false,
-        initial_prompt: [
-          "Accurately transcribe one speaker speaking English, including a possible Nigerian English accent.",
-          "The recording may contain undergraduate medical and clinical terminology.",
-          "Use British English spelling. Preserve the words actually spoken; do not answer, paraphrase, or complete the speaker's question.",
-          "Medical vocabulary may include paediatrics, obstetrics, gynaecology, haemoglobin, anaemia, aetiology, differential diagnosis, pharmacology, cardiology, nephrology, neurology, ECG, MRI, CT, hypertension, meningitis, malaria and gestational age."
-        ].join(" ")
-      }) as {
-        text?: unknown;
-        result?: { text?: unknown };
-        error?: { message?: unknown };
-      };
-      if (result.error) {
-        console.error("[ClerkME] Whisper transcription returned an error.", {
-          requestId, detail: clean(result.error.message, 180)
-        });
-        return json({ error: "The speech-recognition service could not process that recording. Please try again." }, 502);
-      }
-      const nested = result.result && typeof result.result === "object" ? result.result : {};
-      const transcript = typeof result.text === "string" ? result.text.trim()
-        : typeof nested.text === "string" ? nested.text.trim() : "";
-      if (!transcript) {
-        return json({ error: "No clear speech was recognised. Please speak a little closer to the microphone and try again." }, 422);
-      }
-      return json({ transcript, transcriptionModel: "whisper-large-v3-turbo" });
-    } catch (error) {
-      console.error("[ClerkME] Whisper transcription failed.", {
-        requestId, detail: error instanceof Error ? clean(error.message, 180) : "Workers AI request failed."
-      });
-      return json({ error: "Voice transcription failed. Please try again or type your question." }, 502);
-    }
   }
   if (intent === "live-token") {
     await writeLiveDiagnostic(context, {
