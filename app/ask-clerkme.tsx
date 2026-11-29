@@ -17,6 +17,8 @@ type VoiceStatus = "idle" | "connecting" | "connected";
 type VoiceMode = "tutor" | "viva";
 type Attachment = { name: string; text: string; characters: number };
 type AudioInput = { deviceId: string; label: string };
+type TranscriptionSource = "voice-note" | "live-auto" | "live-manual";
+type TranscriptionOptions = { source: TranscriptionSource; liveRequestId?: string; durationSeconds?: number; inputLevel?: number };
 
 const storageKey = (userKey: string) => "clerkme:ask-threads:v1:" + userKey;
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -43,13 +45,33 @@ function resampleTo16k(input: Float32Array, inputRate: number): Int16Array {
   return output;
 }
 
-async function blobToBase64(blob: Blob): Promise<string> {
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  let binary = "";
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
-  }
-  return window.btoa(binary);
+async function transcribeCapturedAudio(blob: Blob, options: TranscriptionOptions): Promise<string> {
+  const mimeType = (blob.type || "audio/wav").split(";")[0].trim().toLowerCase();
+  const extension = mimeType === "audio/wav" ? "wav"
+    : mimeType === "audio/mp4" ? "m4a"
+    : mimeType === "audio/ogg" ? "ogg"
+    : mimeType === "audio/mpeg" || mimeType === "audio/mp3" ? "mp3"
+    : "webm";
+  const audio = new Blob([blob], { type: mimeType });
+  const form = new FormData();
+  form.append("audio", audio, "clerkme-" + options.source + "." + extension);
+  form.append("source", options.source);
+  if (options.liveRequestId) form.append("liveRequestId", options.liveRequestId);
+  if (Number.isFinite(options.durationSeconds)) form.append("durationSeconds", String(options.durationSeconds));
+  if (Number.isFinite(options.inputLevel)) form.append("inputLevel", String(options.inputLevel));
+
+  const response = await fetch("/api/learning/transcribe", {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "Accept": "application/json" },
+    body: form
+  });
+  const data = await response.json().catch(() => ({})) as { transcript?: string; error?: string };
+  if (!response.ok) throw new Error(data.error || "ClerkME could not transcribe that recording. Please try again.");
+  const transcript = typeof data.transcript === "string" ? data.transcript.trim() : "";
+  if (!transcript) throw new Error("No clear speech was recognised. Please speak a little closer to the microphone and try again.");
+  return transcript;
 }
 
 function pcm16ToWavBlob(pcm: Int16Array): Blob {
@@ -376,6 +398,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const dictationRecorderRef = useRef<MediaRecorder | null>(null);
   const dictationChunksRef = useRef<Blob[]>([]);
   const dictationStreamRef = useRef<MediaStream | null>(null);
+  const dictationStartedAtRef = useRef(0);
+  const dictationPeakLevelRef = useRef(0);
   const dictationStopTimerRef = useRef<number | null>(null);
   const dictationMeterContextRef = useRef<AudioContext | null>(null);
   const dictationMeterSourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
@@ -384,6 +408,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const liveFallbackRecorderRef = useRef<MediaRecorder | null>(null);
   const liveFallbackChunksRef = useRef<Blob[]>([]);
   const liveFallbackStopTimerRef = useRef<number | null>(null);
+  const liveFallbackStartedAtRef = useRef(0);
+  const liveFallbackPeakLevelRef = useRef(0);
   const liveFallbackAttemptRef = useRef(0);
   const manualLiveCaptureRef = useRef(false);
   const dictationSignalDetectedRef = useRef(false);
@@ -398,7 +424,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const dictationHadErrorRef = useRef(false);
   const speechActiveRef = useRef(false);
   const lastSpeechAtRef = useRef(0);
-  const microphoneNoiseFloorRef = useRef(0.002);
+  const microphoneNoiseFloorRef = useRef(0.00045);
+  const microphoneCalibrationUntilRef = useRef(0);
   const startedAtRef = useRef(0);
   const sessionHandleRef = useRef("");
   const liveTokenExpiresAtRef = useRef(0);
@@ -659,6 +686,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     try {
       setDictationProcessing(false);
       setDictating(true);
+      dictationPeakLevelRef.current = 0;
+      dictationStartedAtRef.current = 0;
       setNotice("Allow microphone access for voice typing.");
       const makeAudioConstraints = (deviceId: string): MediaTrackConstraints => {
         const constraints: MediaTrackConstraints = {
@@ -705,8 +734,10 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         let energy = 0;
         for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
         const rms = Math.sqrt(energy / samples.length);
-        dictationSignalDetectedRef.current = rms > 0.003;
-        setMicrophoneLevel(Math.min(1, rms * 45));
+        const level = Math.min(1, rms * 45);
+        dictationPeakLevelRef.current = Math.max(dictationPeakLevelRef.current, level);
+        dictationSignalDetectedRef.current = rms > 0.001;
+        setMicrophoneLevel(level);
         dictationMeterFrameRef.current = window.requestAnimationFrame(updateMeter);
       };
       updateMeter();
@@ -740,6 +771,9 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         const blob = new Blob(dictationChunksRef.current, { type: recorder.mimeType || "audio/webm" });
         dictationChunksRef.current = [];
         const audioMimeType = (blob.type || "audio/webm").split(";")[0].toLowerCase();
+        const durationSeconds = dictationStartedAtRef.current ? Math.max(0, (Date.now() - dictationStartedAtRef.current) / 1000) : 0;
+        const peakInputLevel = dictationPeakLevelRef.current;
+        dictationStartedAtRef.current = 0;
         releaseDictationInput();
         setDictating(false);
         setDictationProcessing(true);
@@ -750,21 +784,11 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         }
         void (async () => {
           try {
-            const audioData = await blobToBase64(blob);
-            const response = await fetch("/api/learning/assistant", {
-              method: "POST",
-              credentials: "same-origin",
-              cache: "no-store",
-              headers: { "Content-Type": "application/json", "Accept": "application/json" },
-              body: JSON.stringify({ intent: "transcribe", audioData, mimeType: audioMimeType })
+            const transcript = await transcribeCapturedAudio(blob, {
+              source: "voice-note",
+              durationSeconds,
+              inputLevel: peakInputLevel
             });
-            const data = await response.json().catch(() => ({})) as { transcript?: string; error?: string };
-            if (!response.ok) throw new Error(data.error || "Voice typing could not transcribe that recording.");
-            const transcript = typeof data.transcript === "string" ? data.transcript.trim() : "";
-            if (!transcript) {
-              setNotice("No words were recognized. The microphone signal was captured, but the speech could not be transcribed.");
-              return;
-            }
             setDraft(current => (current ? current.trimEnd() + " " : "") + transcript);
             setNotice("Voice typing added your words.");
           } catch (error) {
@@ -775,6 +799,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           }
         })();
       };
+      dictationStartedAtRef.current = Date.now();
       recorder.start(250);
       setNotice("Voice typing is recording. Speak, then tap Stop to add your words.");
       dictationHintTimerRef.current = window.setTimeout(() => {
@@ -851,7 +876,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       try { previousSource?.disconnect(); } catch {}
       previousStream?.getTracks().forEach(track => track.stop());
       setSelectedAudioInput(deviceId);
-      microphoneNoiseFloorRef.current = 0.002;
+      microphoneNoiseFloorRef.current = 0.00045;
+      microphoneCalibrationUntilRef.current = Date.now() + 500;
       microphoneInputDetectedRef.current = false;
       speechActiveRef.current = false;
       pendingSpeechTurnRef.current = false;
@@ -904,7 +930,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     }, 10000);
   };
 
-  const reportVoiceDiagnostic = (stage: string) => {
+  const reportVoiceDiagnostic = (stage: string, detail = "") => {
     const liveRequestId = liveRequestIdRef.current;
     if (!liveRequestId || voiceDiagnosticStagesRef.current.has(stage)) return;
     voiceDiagnosticStagesRef.current.add(stage);
@@ -913,7 +939,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       credentials: "same-origin",
       cache: "no-store",
       headers: { "Content-Type": "application/json", "Accept": "application/json" },
-      body: JSON.stringify({ intent: "live-diagnostic", liveRequestId, stage })
+      body: JSON.stringify({ intent: "live-diagnostic", liveRequestId, stage, detail: detail.slice(0, 180) })
     }).then(response => {
       if (!response.ok) voiceDiagnosticStagesRef.current.delete(stage);
     }).catch(() => voiceDiagnosticStagesRef.current.delete(stage));
@@ -957,14 +983,15 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const sendCapturedVoiceTurn = (socket: WebSocket) => {
     if (socket.readyState !== WebSocket.OPEN || !setupReadyRef.current) return false;
     const sampleCount = pendingAudioSamplesRef.current;
-    if (sampleCount < 3200 || detectedSpeechSamplesRef.current < 2400) {
-      reportVoiceDiagnostic("client_audio_turn_rejected");
+    const detectedSamples = detectedSpeechSamplesRef.current;
+    if (sampleCount < 2400 || detectedSamples < 1280) {
+      reportVoiceDiagnostic("client_audio_turn_rejected", `samples=${sampleCount}; speechSamples=${detectedSamples}; duration=${(sampleCount / 16000).toFixed(2)}s`);
       clearPendingAudio();
       speechActiveRef.current = false;
       lastSpeechAtRef.current = 0;
       pendingSpeechTurnRef.current = false;
       clearSpeechResponseTimer();
-      setVoiceNotice("I heard a very short sound, but it was too brief to send. Please repeat your answer and pause when finished.");
+      setVoiceNotice("I heard a brief sound but not enough clear speech to send. Please repeat your answer and pause when finished.");
       scheduleVoiceListeningHint();
       return false;
     }
@@ -975,6 +1002,14 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       utterance.set(frame, offset);
       offset += frame.length;
     }
+    let energy = 0;
+    for (let index = 0; index < utterance.length; index++) {
+      const value = utterance[index] / 32768;
+      energy += value * value;
+    }
+    const inputLevel = Math.min(1, Math.sqrt(energy / utterance.length) * 45);
+    const durationSeconds = sampleCount / 16000;
+    reportVoiceDiagnostic("client_audio_turn_sent", `samples=${sampleCount}; speechSamples=${detectedSamples}; duration=${durationSeconds.toFixed(2)}s; inputLevel=${inputLevel.toFixed(3)}`);
 
     clearPendingAudio();
     speechActiveRef.current = false;
@@ -984,28 +1019,17 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     clearVoiceListeningHint();
     clearSpeechResponseTimer();
     setVoiceNotice("I heard you. Transcribing your question…");
-    setVoiceDiagnostics("Speech detected; transcribing the completed utterance.");
+    setVoiceDiagnostics("Speech detected; sending the captured audio for transcription.");
 
     void (async () => {
       try {
-        const audioData = await blobToBase64(pcm16ToWavBlob(utterance));
-        const response = await fetch("/api/learning/assistant", {
-          method: "POST",
-          credentials: "same-origin",
-          cache: "no-store",
-          headers: { "Content-Type": "application/json", "Accept": "application/json" },
-          body: JSON.stringify({ intent: "transcribe", audioData, mimeType: "audio/wav" })
+        const transcript = await transcribeCapturedAudio(pcm16ToWavBlob(utterance), {
+          source: "live-auto",
+          liveRequestId: liveRequestIdRef.current,
+          durationSeconds,
+          inputLevel
         });
-        const data = await response.json().catch(() => ({})) as { transcript?: string; error?: string };
-        if (!response.ok) throw new Error(data.error || "I couldn't transcribe that. Check your microphone and try again.");
         if (endingRef.current) return;
-        const transcript = typeof data.transcript === "string" ? data.transcript.trim() : "";
-        if (!transcript) {
-          pendingSpeechTurnRef.current = false;
-          setVoiceNotice("I couldn't make out those words. Check the selected microphone and speak again.");
-          scheduleVoiceListeningHint();
-          return;
-        }
 
         if (!setupReadyRef.current || socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) {
           pendingSpeechTurnRef.current = false;
@@ -1020,8 +1044,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
             turnComplete: true
           }
         }));
-        reportVoiceDiagnostic("client_speech_transcribed");
-        reportVoiceDiagnostic("client_text_turn_sent");
+        reportVoiceDiagnostic("client_speech_transcribed", `transcriptChars=${transcript.length}`);
+        reportVoiceDiagnostic("client_text_turn_sent", "source=live-auto");
         studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
         setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
         setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
@@ -1107,6 +1131,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     }
 
     const attempt = ++liveFallbackAttemptRef.current;
+    liveFallbackStartedAtRef.current = Date.now();
+    liveFallbackPeakLevelRef.current = 0;
     manualLiveCaptureRef.current = true;
     clearPendingAudio();
     speechActiveRef.current = false;
@@ -1139,6 +1165,9 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
       const recordingType = (recorder.mimeType || chunks[0]?.type || mimeType || "").split(";")[0].toLowerCase();
       const recording = new Blob(chunks, { type: recordingType });
+      const durationSeconds = liveFallbackStartedAtRef.current ? Math.max(0, (Date.now() - liveFallbackStartedAtRef.current) / 1000) : 0;
+      const peakInputLevel = liveFallbackPeakLevelRef.current;
+      liveFallbackStartedAtRef.current = 0;
       if (!recording.size) {
         manualLiveCaptureRef.current = false;
         setLiveFallbackProcessing(false);
@@ -1156,22 +1185,13 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
       void (async () => {
         try {
-          const audioData = await blobToBase64(recording);
-          const response = await fetch("/api/learning/assistant", {
-            method: "POST",
-            credentials: "same-origin",
-            cache: "no-store",
-            headers: { "Content-Type": "application/json", "Accept": "application/json" },
-            body: JSON.stringify({ intent: "transcribe", audioData, mimeType: recordingType })
+          const transcript = await transcribeCapturedAudio(recording, {
+            source: "live-manual",
+            liveRequestId: liveRequestIdRef.current,
+            durationSeconds,
+            inputLevel: peakInputLevel
           });
-          const data = await response.json().catch(() => ({})) as { transcript?: string; error?: string };
-          if (!response.ok) throw new Error(data.error || "ClerkME could not transcribe the recording. Please try again.");
           if (attempt !== liveFallbackAttemptRef.current || endingRef.current) return;
-          const transcript = typeof data.transcript === "string" ? data.transcript.trim() : "";
-          if (!transcript) {
-            setVoiceNotice("I couldn't make out any words in that recording. Check your microphone input level and try again.");
-            return;
-          }
 
           const socket = socketRef.current;
           if (!setupReadyRef.current || !socket || socket.readyState !== WebSocket.OPEN) {
@@ -1319,7 +1339,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
     clearVoiceListeningHint();
     speechActiveRef.current = false;
     lastSpeechAtRef.current = 0;
-    microphoneNoiseFloorRef.current = 0.002;
+    microphoneNoiseFloorRef.current = 0.00045;
+    microphoneCalibrationUntilRef.current = Date.now() + 800;
     preRollFramesRef.current = [];
     preRollSamplesRef.current = 0;
     detectedSpeechSamplesRef.current = 0;
@@ -1381,35 +1402,51 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
       processorRef.current = processor;
       silentGainRef.current = silentGain;
       processor.onaudioprocess = event => {
-        const socket = socketRef.current;
-        if (!setupReadyRef.current || mutedRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
-
         const samples = event.inputBuffer.getChannelData(0);
         let energy = 0;
         for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
         const rms = Math.sqrt(energy / samples.length);
         const now = Date.now();
+
+        // Use the first short window to estimate the room/microphone noise floor
+        // before the student starts speaking. This prevents quiet speech from
+        // being absorbed into an overly high adaptive threshold.
+        if (!setupReadyRef.current) {
+          if (now < microphoneCalibrationUntilRef.current) {
+            microphoneNoiseFloorRef.current = Math.max(
+              0.00035,
+              Math.min(0.0035, microphoneNoiseFloorRef.current * 0.9 + rms * 0.1)
+            );
+          }
+          return;
+        }
+        const socket = socketRef.current;
+        if (mutedRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
         if (now - microphoneMeterUpdatedAtRef.current >= 120) {
           microphoneMeterUpdatedAtRef.current = now;
-          setMicrophoneLevel(Math.min(1, rms * 45));
+          const inputLevel = Math.min(1, rms * 45);
+          setMicrophoneLevel(inputLevel);
+          if (manualLiveCaptureRef.current) {
+            liveFallbackPeakLevelRef.current = Math.max(liveFallbackPeakLevelRef.current, inputLevel);
+          }
         }
         if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
-        const speechThreshold = Math.max(0.0012, Math.min(0.005, microphoneNoiseFloorRef.current * 1.35));
+        const speechThreshold = Math.max(0.00065, Math.min(0.004, microphoneNoiseFloorRef.current * 1.15));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
         if (!pcm.length) return;
 
         if (!speechActiveRef.current && !speechDetected) {
-          if (rms < 0.005) {
+          if (rms < microphoneNoiseFloorRef.current * 1.25) {
             microphoneNoiseFloorRef.current =
-              microphoneNoiseFloorRef.current * 0.96 + rms * 0.04;
+              microphoneNoiseFloorRef.current * 0.98 + rms * 0.02;
           }
           preRollFramesRef.current.push(pcm);
           preRollSamplesRef.current += pcm.length;
-          // Retain the latest 180 ms so the first syllable is not clipped.
-          while (preRollSamplesRef.current > 2880 && preRollFramesRef.current.length) {
+          // Retain the latest 500 ms so soft opening syllables are preserved.
+          while (preRollSamplesRef.current > 8000 && preRollFramesRef.current.length) {
             const first = preRollFramesRef.current[0];
-            const excess = preRollSamplesRef.current - 2880;
+            const excess = preRollSamplesRef.current - 8000;
             if (first.length <= excess) {
               preRollFramesRef.current.shift();
               preRollSamplesRef.current -= first.length;
@@ -1423,7 +1460,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
         if (speechDetected && !microphoneInputDetectedRef.current) {
           microphoneInputDetectedRef.current = true;
-          reportVoiceDiagnostic("client_speech_detected");
+          reportVoiceDiagnostic("client_speech_detected", `rms=${rms.toFixed(5)}; threshold=${speechThreshold.toFixed(5)}; noiseFloor=${microphoneNoiseFloorRef.current.toFixed(5)}; preRollMs=${Math.round(preRollSamplesRef.current / 16)}`);
           setVoiceDiagnostics("Microphone input detected. Capturing your question…");
         }
 
