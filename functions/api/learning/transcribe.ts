@@ -17,13 +17,6 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
-const TRANSCRIPTION_PROMPT = [
-  "Accurately transcribe one speaker speaking English, including Nigerian English accents.",
-  "The recording may contain undergraduate medical and clinical terminology.",
-  "Use British English spelling. Preserve the words actually spoken; do not answer, paraphrase, or complete the speaker's question.",
-  "Medical vocabulary may include paediatrics, obstetrics, gynaecology, haemoglobin, anaemia, aetiology, differential diagnosis, pharmacology, cardiology, nephrology, neurology, ECG, MRI, CT, hypertension, meningitis, malaria and gestational age."
-].join(" ");
-
 export const onRequestPost = async (context: AppContext) => {
   if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
   const user = await requireUser(context);
@@ -90,7 +83,8 @@ export const onRequestPost = async (context: AppContext) => {
       vad_filter: false,
       beam_size: 5,
       condition_on_previous_text: false,
-      initial_prompt: TRANSCRIPTION_PROMPT
+      // Avoid a domain vocabulary prompt: it can bias recognition toward
+      // medical words that were not actually spoken.
     }) as Record<string, unknown>;
 
     if (result.error) {
