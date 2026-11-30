@@ -2643,6 +2643,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             <div className="ask-voice-transcript" aria-live="polite">
               {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is greeting you…" : "Preparing a secure connection…")}
             </div>
+            <small className="ask-voice-caption-note">ClerkME listens to your original audio. The text above is an automatic caption.</small>
             {voiceNotice && <p className="ask-voice-notice" role="status">{voiceNotice}</p>}
             {voiceStatus === "connected" && <div className="ask-voice-fallback">
               <button type="button" className={liveFallbackRecording ? "is-recording" : ""} onClick={() => liveFallbackRecording ? stopLiveVoiceRecording() : startLiveVoiceRecording()} disabled={liveFallbackProcessing} aria-label={liveFallbackRecording ? "Stop and send recorded answer" : liveFallbackProcessing ? "Preparing recorded answer" : "Record a voice answer"}>
