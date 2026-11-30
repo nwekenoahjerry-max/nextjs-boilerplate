@@ -1500,30 +1500,10 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       commitVoiceTranscript();
     }, 25000);
 
-    // Keep speech recognition independent: a Whisper error must not change
-    // the audio question already delivered to Gemini Live.
-    void transcribeCapturedAudio(pcm16ToWavBlob(utterance), {
-      source,
-      liveRequestId: liveRequestIdRef.current,
-      durationSeconds,
-      inputLevel
-    }).then(transcript => {
-      reportVoiceDiagnostic("client_speech_transcribed", `source=${source}; transcriptChars=${transcript.length}`);
-      const message = { id: makeId(), role: "user" as const, content: transcript, createdAt: stamp() };
-      if (endingRef.current) appendMessages(activeThreadIdRef.current, [message]);
-      else studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
-      setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
-    }).catch(() => {
-      const fallback = "[Original speech sent; transcript unavailable]";
-      const message = { id: makeId(), role: "user" as const, content: fallback, createdAt: stamp() };
-      if (endingRef.current) appendMessages(activeThreadIdRef.current, [message]);
-      else studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, fallback);
-      setVoiceTranscript(current => appendTranscript(current, "You: " + fallback));
-      setVoiceDiagnostics("Live received your original audio. The separate transcript could not be generated.");
-      if (!endingRef.current) {
-        setVoiceNotice("Your original audio was sent, but the transcript could not be generated. ClerkME can still respond to your speech.");
-      }
-    });
+    // The setup enables Gemini Live inputAudioTranscription. Use that single
+    // transcript source for this call so the caption and spoken answer are
+    // derived from the same audio session. Whisper remains for standalone notes.
+    reportVoiceDiagnostic("client_live_audio_committed", `source=${source}; duration=${durationSeconds.toFixed(2)}s`);
 
     return true;
   };
@@ -1572,7 +1552,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     if (recorder?.state !== "recording") return;
     setLiveFallbackRecording(false);
     setLiveFallbackProcessing(true);
-    setVoiceNotice("Transcribing your recorded answer…");
+    setVoiceNotice("Preparing your recorded answer…");
     try {
       recorder.stop();
     } catch {
