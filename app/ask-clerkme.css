@@ -4487,3 +4487,39 @@ html[data-theme] .ask-workspace-shell .ask-shortcut-row button strong{
   .ask-workspace-shell .ask-welcome-prompt{margin-bottom:8px!important}
   .ask-workspace-shell .ask-shortcut-row button{min-height:48px!important;padding:7px 8px!important}
 }
+
+
+/* Keep exactly one history trigger visible at each breakpoint. */
+@media(min-width:761px){
+  .ask-workspace-shell .ask-mobile-history,
+  .ask-workspace-shell .ask-history-close{display:none!important}
+  .ask-workspace-shell .ask-desktop-history{display:grid!important}
+}
+@media(max-width:760px){
+  .ask-workspace-shell .ask-desktop-history{display:none!important}
+  .ask-workspace-shell .ask-mobile-history{display:grid!important}
+}
+.ask-clerkme .ask-message-share-actions .ask-regenerate-button{
+  border-color:#d5e1ed;
+  background:#edf3f8;
+  color:#173d65;
+}
+.ask-clerkme .ask-message-share-actions .ask-regenerate-button:hover:not(:disabled){
+  border-color:#a9c0d8;
+  background:#e2edf7;
+  color:#102d50;
+}
+.ask-clerkme .ask-message-share-actions .ask-regenerate-button:disabled{
+  opacity:.55;
+  cursor:not-allowed;
+}
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions .ask-regenerate-button{
+  border-color:#405873;
+  background:#263f5b;
+  color:#e1edf9;
+}
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions .ask-regenerate-button:hover:not(:disabled){
+  border-color:#6583a4;
+  background:#304e6d;
+  color:#fff;
+}
