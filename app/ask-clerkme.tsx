@@ -2043,6 +2043,13 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       reconnectTimerRef.current = null;
     }
     endingRef.current = true;
+    clearLiveSpeechTimers();
+    liveUsesNativeSpeechRef.current = false;
+    const liveRecognition = liveRecognitionRef.current;
+    liveRecognitionRef.current = null;
+    try { liveRecognition?.stop(); } catch {}
+    setNativeSpeechActive(false);
+    liveRecognitionTurnBufferRef.current = "";
     const socket = socketRef.current;
     setupReadyRef.current = false;
     // Discard an unfinished utterance when the student ends the call.
@@ -2478,6 +2485,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             if (resumeHandle) {
               setVoiceDiagnostics("Google Live session restored; continuing the conversation…");
               setVoiceNotice("Reconnected securely. Your live conversation is continuing.");
+              if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
             } else {
               const openingPrompt = mode === "viva"
                 ? "Start this Viva session now. Greet me briefly by my first name, then ask which medical topic I want to be examined on. Do not ask an exam question until I answer. Keep the opening to one or two sentences."
@@ -2564,6 +2572,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             }
             commitVoiceTranscript();
             if (assistantAudioReceivedRef.current) scheduleVoiceListeningHint();
+            if (liveUsesNativeSpeechRef.current && !liveRecognitionRef.current) startNativeLiveRecognition();
           }
         };
 
@@ -2640,8 +2649,19 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     if (next) {
       clearVoiceListeningHint();
       setMicrophoneLevel(0);
+      if (liveTextCommitTimerRef.current !== null) window.clearTimeout(liveTextCommitTimerRef.current);
+      liveTextCommitTimerRef.current = null;
+      const bufferedText = liveRecognitionTurnBufferRef.current.trim();
+      liveRecognitionTurnBufferRef.current = "";
+      if (bufferedText && socket?.readyState === WebSocket.OPEN && setupReadyRef.current) {
+        sendLiveTextTurn(socket, bufferedText);
+      }
+      const recognition = liveRecognitionRef.current;
+      liveRecognitionRef.current = null;
+      try { recognition?.stop(); } catch {}
+      setNativeSpeechActive(false);
       try {
-        if (socket?.readyState === WebSocket.OPEN && setupReadyRef.current && speechActiveRef.current) {
+        if (!liveUsesNativeSpeechRef.current && socket?.readyState === WebSocket.OPEN && setupReadyRef.current && speechActiveRef.current) {
           sendCapturedVoiceTurn(socket);
         }
       } catch {
@@ -2653,7 +2673,10 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     mutedRef.current = next;
     setVoiceMuted(next);
     setVoiceNotice(next ? "Your microphone is muted." : "Microphone on. Continue speaking naturally.");
-    if (!next) scheduleVoiceListeningHint();
+    if (!next) {
+      if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
+      else scheduleVoiceListeningHint();
+    }
   };
 
   useEffect(() => () => {
@@ -2662,6 +2685,12 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     clearConnectionTimeout();
     clearSpeechResponseTimer();
     clearVoiceListeningHint();
+    clearLiveSpeechTimers();
+    liveUsesNativeSpeechRef.current = false;
+    try { liveRecognitionRef.current?.abort(); } catch {}
+    liveRecognitionRef.current = null;
+    try { dictationRecognitionRef.current?.abort(); } catch {}
+    dictationRecognitionRef.current = null;
     clearDictationHint();
     liveFallbackAttemptRef.current += 1;
     manualLiveCaptureRef.current = false;
