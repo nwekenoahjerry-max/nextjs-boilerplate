@@ -2501,3 +2501,180 @@
   .ask-flowchart-heading small{font-size:9px}
   .ask-flowchart-node{font-size:11px}
 }
+
+
+/* Ask ClerkME workspace refinement: a taller, roomier conversation canvas. */
+.ask-workspace-shell .topbar{
+  flex:0 0 60px;
+  height:60px;
+  min-height:60px;
+}
+.ask-workspace-shell .content.ask-clerkme-content{
+  padding:8px 16px 10px!important;
+}
+.ask-workspace-shell .ask-clerkme-content,
+.ask-workspace-shell .ask-clerkme,
+.ask-workspace-shell .ask-workspace,
+.ask-workspace-shell .ask-conversation{
+  min-height:0;
+}
+.ask-workspace-shell .ask-clerkme{
+  width:100%;
+  flex:1 1 auto;
+}
+.ask-workspace-shell .ask-workspace{
+  width:100%;
+  height:100%;
+  min-height:0;
+  max-height:none;
+  border-radius:20px;
+}
+.ask-workspace-shell .ask-conversation{
+  height:100%;
+  min-height:0;
+}
+.ask-workspace-shell .ask-message-scroll{
+  flex:1 1 0;
+  min-height:0;
+  padding:clamp(18px,2.5vh,34px) clamp(20px,3.4vw,52px);
+}
+.ask-workspace-shell .ask-message-list{
+  width:min(100%,1080px);
+  gap:28px;
+}
+.ask-workspace-shell .ask-conversation-header{
+  min-height:64px;
+  padding:10px clamp(16px,2.4vw,28px);
+}
+.ask-workspace-shell .ask-conversation-heading strong{
+  font-size:14px;
+}
+.ask-workspace-shell .ask-conversation-heading small{
+  font-size:10px;
+}
+.ask-workspace-shell .ask-header-action{
+  font-size:10px;
+}
+.ask-workspace-shell .ask-history-heading{
+  font-size:9px;
+}
+.ask-workspace-shell .ask-history-item strong{
+  font-size:11px;
+}
+.ask-workspace-shell .ask-history-item small{
+  font-size:9px;
+}
+.ask-workspace-shell .ask-history-footer{
+  font-size:9px;
+}
+.ask-workspace-shell .ask-new-chat{
+  font-size:12px;
+}
+.ask-workspace-shell .ask-welcome>p{
+  font-size:13px!important;
+}
+.ask-workspace-shell .ask-suggestion-grid button strong{
+  font-size:11px;
+}
+.ask-workspace-shell .ask-composer-area{
+  padding:9px clamp(16px,2.4vw,28px) 11px;
+}
+.ask-workspace-shell .ask-composer,
+.ask-workspace-shell .ask-composer-foot,
+.ask-workspace-shell .ask-mode-strip{
+  width:min(100%,920px);
+}
+.ask-workspace-shell .ask-composer textarea{
+  min-height:48px!important;
+  font-size:14px!important;
+  line-height:1.65!important;
+}
+.ask-workspace-shell .ask-composer-foot{
+  font-size:9px!important;
+}
+.ask-workspace-shell .ask-tool-button{
+  font-size:10px;
+}
+.ask-workspace-shell .ask-clerkme .ask-message-text{
+  font-size:14px!important;
+  line-height:1.8!important;
+}
+.ask-workspace-shell .ask-clerkme .ask-message-row.is-assistant .ask-message-text{
+  font-size:15px!important;
+}
+.ask-workspace-shell .ask-formatted-answer{
+  gap:16px;
+}
+@media(max-height:720px) and (min-width:761px){
+  .ask-workspace-shell .topbar{
+    flex:0 0 54px;
+    height:54px;
+    min-height:54px;
+  }
+  .ask-workspace-shell .content.ask-clerkme-content{
+    padding:5px 14px 7px!important;
+  }
+  .ask-workspace-shell .ask-conversation-header{
+    min-height:56px;
+    padding-block:7px;
+  }
+  .ask-workspace-shell .ask-message-scroll{
+    padding-block:13px;
+  }
+  .ask-workspace-shell .ask-composer-area{
+    padding-block:7px 8px;
+  }
+  .ask-workspace-shell .ask-mode-card{
+    min-height:52px;
+  }
+  .ask-workspace-shell .ask-composer textarea{
+    min-height:42px!important;
+  }
+}
+@media(max-width:760px){
+  .ask-workspace-shell .topbar{
+    flex:0 0 56px;
+    height:56px;
+    min-height:56px;
+  }
+  .ask-workspace-shell .content.ask-clerkme-content{
+    padding:4px 8px 6px!important;
+  }
+  .ask-workspace-shell .ask-workspace{
+    border-radius:14px;
+  }
+  .ask-workspace-shell .ask-conversation-header{
+    min-height:56px;
+    padding:7px 10px;
+  }
+  .ask-workspace-shell .ask-message-scroll{
+    padding:15px 13px 12px;
+  }
+  .ask-workspace-shell .ask-composer-area{
+    padding:7px 9px calc(8px + env(safe-area-inset-bottom));
+  }
+  .ask-workspace-shell .ask-composer textarea{
+    min-height:42px!important;
+  }
+  .ask-workspace-shell .ask-clerkme .ask-message-text{
+    font-size:13px!important;
+    line-height:1.75!important;
+  }
+  .ask-workspace-shell .ask-clerkme .ask-message-row.is-assistant .ask-message-text{
+    font-size:14px!important;
+  }
+  .ask-workspace-shell .ask-composer-foot{
+    font-size:7.5px!important;
+  }
+}
+@media(max-width:390px){
+  .ask-workspace-shell .ask-message-scroll{
+    padding-inline:10px;
+  }
+  .ask-workspace-shell .ask-clerkme .ask-message-text{
+    font-size:12.5px!important;
+  }
+  .ask-workspace-shell .ask-clerkme .ask-message-row.is-assistant .ask-message-text{
+    font-size:13px!important;
+  }
+}
