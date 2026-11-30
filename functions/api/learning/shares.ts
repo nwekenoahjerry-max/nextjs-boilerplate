@@ -77,7 +77,7 @@ export const onRequestPost = async (context: AppContext) => {
     "INSERT INTO ask_shared_conversations (id, owner_id, token_hash, title, messages_json, created_at, expires_at) VALUES (?, ?, ?, ?, ?, unixepoch(), ?)"
   ).bind(id, user.id, tokenHash, title, JSON.stringify(messages), expiresAt).run();
 
-  return json({ id, token, path: "/share/" + token, expiresAt: expiresAt * 1000 }, 201, {
+  return json({ id, token, path: "/share?t=" + token, expiresAt: expiresAt * 1000 }, 201, {
     "X-Robots-Tag": "noindex, nofollow",
     "Referrer-Policy": "no-referrer"
   });
