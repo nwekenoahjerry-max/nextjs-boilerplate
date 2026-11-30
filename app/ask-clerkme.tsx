@@ -22,6 +22,7 @@ type TranscriptionSource = "voice-note" | "live-auto" | "live-manual";
 type TranscriptionOptions = { source: TranscriptionSource; liveRequestId?: string; durationSeconds?: number; inputLevel?: number };
 
 const storageKey = (userKey: string) => "clerkme:ask-threads:v1:" + userKey;
+const shareStorageKey = (userKey: string) => "clerkme:ask-shares:v1:" + userKey;
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
   ? crypto.randomUUID()
   : "ask-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
@@ -701,6 +702,28 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setActiveThreadId(first.id);
       setNotice("Previous conversations could not be read from this browser. A new conversation is ready.");
     }
+    try {
+      const rawShares = window.localStorage.getItem(shareStorageKey(userKey));
+      const parsedShares = rawShares ? JSON.parse(rawShares) : {};
+      const safeShares: Record<string, SharedLink> = {};
+      if (parsedShares && typeof parsedShares === "object" && !Array.isArray(parsedShares)) {
+        for (const [messageId, value] of Object.entries(parsedShares)) {
+          if (!messageId || !value || typeof value !== "object") continue;
+          const candidate = value as Record<string, unknown>;
+          const token = typeof candidate.token === "string" ? candidate.token : "";
+          const expiresAt = typeof candidate.expiresAt === "number" ? candidate.expiresAt : 0;
+          if (!/^[a-f0-9]{64}$/i.test(token) || typeof candidate.id !== "string" || expiresAt <= Date.now()) continue;
+          try {
+            const parsedUrl = new URL(typeof candidate.url === "string" ? candidate.url : "", window.location.origin);
+            if (parsedUrl.origin !== window.location.origin || parsedUrl.pathname.replace(/\/$/, "") !== "/share" || parsedUrl.searchParams.get("t") !== token) continue;
+            safeShares[messageId] = { id: candidate.id, token, url: parsedUrl.toString(), expiresAt };
+          } catch { continue; }
+        }
+      }
+      setSharedLinks(safeShares);
+    } catch {
+      setSharedLinks({});
+    }
     setHydrated(true);
   }, [userKey]);
 
@@ -723,6 +746,18 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setNotice("Your browser storage is nearly full. Older conversations may not be saved.");
     }
   }, [threads, hydrated, userKey]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      const activeLinks = Object.fromEntries(
+        Object.entries(sharedLinks).filter(([, link]) => link.expiresAt > Date.now()).slice(-100)
+      );
+      window.localStorage.setItem(shareStorageKey(userKey), JSON.stringify(activeLinks));
+    } catch {
+      setNotice("Your shared-link list could not be saved in this browser.");
+    }
+  }, [sharedLinks, hydrated, userKey]);
 
   useEffect(() => {
     fetch("/api/learning/materials", { credentials: "same-origin", cache: "no-store" })
@@ -890,7 +925,11 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     if (sharedLinks[messageId]) { await copySharedLink(messageId); return; }
     const messageIndex = thread.messages.findIndex(message => message.id === messageId);
     if (messageIndex < 0 || thread.messages[messageIndex].role !== "assistant") return;
-    const messages = thread.messages.slice(0, messageIndex + 1);
+    let messages = thread.messages.slice(0, messageIndex + 1);
+    if (messages.length > 24) {
+      messages = messages.slice(-24);
+      if (messages[0]?.role === "assistant") messages = messages.slice(1);
+    }
     if (messages[messages.length - 1]?.role !== "assistant" || !messages.some(message => message.role === "user")) {
       setShareFeedback(current => ({ ...current, [messageId]: "This response is not ready to share yet." }));
       return;
@@ -923,7 +962,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       const share: SharedLink = {
         id: data.id,
         token: data.token,
-        url: new URL(data.path || ("/share/" + data.token), window.location.origin).toString(),
+        url: new URL(data.path || ("/share/?t=" + data.token), window.location.origin).toString(),
         expiresAt: Number(data.expiresAt) || Date.now() + 30 * 24 * 60 * 60 * 1000
       };
       setSharedLinks(current => ({ ...current, [messageId]: share }));
