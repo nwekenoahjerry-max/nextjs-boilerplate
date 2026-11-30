@@ -30,6 +30,17 @@ function newThread(): ChatThread {
   return { id: makeId(), title: "New conversation", updatedAt: stamp(), messages: [] };
 }
 
+const WELCOME_MESSAGES = [
+  "Your future patients deserve the thoughtful clinician you are becoming. Let’s make today’s study count.",
+  "Every difficult concept you master today becomes one more thing you can explain with confidence tomorrow.",
+  "You do not need to know everything at once. One good question and one focused step are enough to begin.",
+  "Your consistency is building something meaningful. Let’s turn a little study time into real progress.",
+  "A curious mind makes a stronger clinician. Bring your questions; we’ll work through them together.",
+  "You are allowed to learn at your own pace. We’ll take this topic one clear step at a time.",
+  "The effort you put in today is part of the care you will give tomorrow. I’m glad you’re here to study.",
+  "Big clinical understanding grows from small moments of focused learning. Let’s make this one yours."
+];
+
 function resampleTo16k(input: Float32Array, inputRate: number): Int16Array {
   if (!input.length || !Number.isFinite(inputRate) || inputRate <= 0) return new Int16Array(0);
   const ratio = inputRate / 16000;
@@ -554,6 +565,13 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const [selectedAudioInput, setSelectedAudioInput] = useState("");
   const [microphoneLevel, setMicrophoneLevel] = useState(0);
   const [microphoneSwitching, setMicrophoneSwitching] = useState(false);
+  const [welcomeMessageIndex, setWelcomeMessageIndex] = useState(0);
+
+  useEffect(() => {
+    // Ask ClerkME mounts when a user enters this workspace. Pick a fresh,
+    // hydration-safe welcome line for each visit (without random SSR output).
+    setWelcomeMessageIndex(Math.floor(Math.random() * WELCOME_MESSAGES.length));
+  }, [userKey]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -2187,8 +2205,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
               <div className="ask-welcome">
                 <span className="ask-welcome-kicker">YOUR PERSONAL MEDICAL LEARNING SPACE</span>
                 <div className="ask-welcome-orb" aria-hidden="true"><span><img src="/clerkme-mark-navy.svg" alt="" width="48" height="48" decoding="async"/></span><i/><b/></div>
-                <h1>What are we learning today?</h1>
-                <p>Ask a clinical question, work through a difficult concept, or upload a lecture to study from your own materials.</p>
+                <h1>Good to see you, {userName.trim() || "future clinician"}.</h1>
+                <p className="ask-welcome-message">{WELCOME_MESSAGES[welcomeMessageIndex]}</p>
+                <span className="ask-welcome-prompt">What would you like to learn today?</span>
                 <div className="ask-shortcut-row" role="group" aria-label="Quick learning tools">
                   {suggestions.map(item => (
                     <button type="button" key={item.title} onClick={() => void sendMessage(item.prompt)} disabled={sending}>

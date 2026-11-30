@@ -4006,3 +4006,180 @@ html[data-theme="light"] .ask-workspace-shell .ask-composer-primary-button{backg
 html[data-theme] .ask-workspace-shell .ask-composer-primary-button:disabled{
   background:var(--ask-subtle)!important;color:var(--ask-secondary)!important;box-shadow:none!important;
 }
+
+
+/* Ask ClerkME welcome: larger, calmer typography and personalised copy. */
+html[data-theme="light"] .ask-workspace-shell{
+  --ask-welcome-heading:#173d65;
+  --ask-welcome-copy:#6d7f94;
+  --ask-welcome-kicker:#72869e;
+  --ask-welcome-prompt:#31516f;
+  --ask-welcome-card:#ffffff;
+  --ask-welcome-card-border:#dfe7f0;
+  --ask-welcome-card-text:#294765;
+  --ask-welcome-icon-bg:#edf3f8;
+  --ask-welcome-icon:#315d88;
+  --ask-welcome-card-hover:#f7fafe;
+}
+html[data-theme="dark"] .ask-workspace-shell{
+  --ask-welcome-heading:#f0f5fc;
+  --ask-welcome-copy:#b5c5d8;
+  --ask-welcome-kicker:#a9bed5;
+  --ask-welcome-prompt:#dce8f6;
+  --ask-welcome-card:#182d45;
+  --ask-welcome-card-border:#344d68;
+  --ask-welcome-card-text:#e2ecf8;
+  --ask-welcome-icon-bg:#2a4562;
+  --ask-welcome-icon:#c2daf4;
+  --ask-welcome-card-hover:#203d5b;
+}
+html[data-theme] .ask-workspace-shell .ask-welcome{
+  width:min(100%,900px)!important;
+  padding:clamp(20px,4vh,42px) 8px 26px!important;
+}
+html[data-theme] .ask-workspace-shell .ask-welcome-kicker{
+  color:var(--ask-welcome-kicker)!important;
+  font-size:10px!important;
+  font-weight:850!important;
+  letter-spacing:.17em!important;
+  line-height:1.5!important;
+}
+html[data-theme] .ask-workspace-shell .ask-welcome-orb{
+  width:76px!important;
+  height:76px!important;
+  margin:20px auto 20px!important;
+  border-radius:23px!important;
+}
+html[data-theme] .ask-workspace-shell .ask-welcome h1{
+  max-width:850px!important;
+  margin:0 auto!important;
+  color:var(--ask-welcome-heading)!important;
+  font:850 clamp(35px,4.7vw,49px)/1.12 Manrope,Arial,sans-serif!important;
+  letter-spacing:-.052em!important;
+  text-wrap:balance;
+  overflow-wrap:anywhere;
+}
+html[data-theme] .ask-workspace-shell .ask-welcome>p.ask-welcome-message{
+  max-width:690px!important;
+  margin:15px auto 13px!important;
+  color:var(--ask-welcome-copy)!important;
+  font:500 15px/1.75 "DM Sans",Arial,sans-serif!important;
+  text-wrap:pretty;
+}
+html[data-theme] .ask-workspace-shell .ask-welcome-prompt{
+  display:block;
+  margin:0 auto 23px;
+  color:var(--ask-welcome-prompt);
+  font:750 13px/1.5 "DM Sans",Arial,sans-serif;
+}
+html[data-theme] .ask-workspace-shell .ask-shortcut-row{
+  justify-content:center!important;
+  gap:11px!important;
+  width:100%;
+  max-width:760px;
+  margin:0 auto!important;
+}
+html[data-theme] .ask-workspace-shell .ask-shortcut-row button{
+  min-height:70px!important;
+  padding:13px 17px!important;
+  gap:11px!important;
+  border:1px solid var(--ask-welcome-card-border)!important;
+  border-radius:16px!important;
+  background:var(--ask-welcome-card)!important;
+  color:var(--ask-welcome-card-text)!important;
+  box-shadow:0 5px 18px rgba(16,45,90,.045)!important;
+  transition:transform .18s ease,border-color .18s ease,background .18s ease,box-shadow .18s ease;
+}
+html[data-theme] .ask-workspace-shell .ask-shortcut-row button:hover:not(:disabled){
+  border-color:var(--ask-welcome-kicker)!important;
+  background:var(--ask-welcome-card-hover)!important;
+  box-shadow:0 10px 24px rgba(16,45,90,.075)!important;
+  transform:translateY(-2px);
+}
+html[data-theme] .ask-workspace-shell .ask-shortcut-row button>span{
+  display:grid!important;
+  place-items:center!important;
+  width:36px!important;
+  height:36px!important;
+  min-width:36px!important;
+  flex:0 0 36px!important;
+  border-radius:11px!important;
+  background:var(--ask-welcome-icon-bg)!important;
+  color:var(--ask-welcome-icon)!important;
+}
+html[data-theme] .ask-workspace-shell .ask-shortcut-row button>span svg{
+  width:18px!important;
+  height:18px!important;
+  color:var(--ask-welcome-icon)!important;
+  stroke:currentColor!important;
+}
+html[data-theme] .ask-workspace-shell .ask-shortcut-row button strong{
+  color:var(--ask-welcome-card-text)!important;
+  font:750 13px/1.35 "DM Sans",Arial,sans-serif!important;
+  white-space:normal;
+  text-wrap:balance;
+}
+@media(max-width:760px){
+  html[data-theme] .ask-workspace-shell .ask-welcome{
+    padding:clamp(18px,3vh,30px) 2px 20px!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-welcome-kicker{
+    font-size:9px!important;
+    letter-spacing:.14em!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-welcome-orb{
+    width:68px!important;
+    height:68px!important;
+    margin:17px auto 18px!important;
+    border-radius:21px!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-welcome h1{
+    max-width:590px!important;
+    font-size:clamp(34px,8.2vw,42px)!important;
+    line-height:1.12!important;
+    letter-spacing:-.05em!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-welcome>p.ask-welcome-message{
+    max-width:560px!important;
+    margin:13px auto 12px!important;
+    font-size:15px!important;
+    line-height:1.7!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-welcome-prompt{
+    margin:0 auto 20px;
+    font-size:13px;
+  }
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row{
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:9px!important;
+    max-width:620px;
+  }
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button{
+    min-height:78px!important;
+    padding:11px 10px!important;
+    gap:8px!important;
+    border-radius:15px!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button>span{
+    width:35px!important;
+    height:35px!important;
+    min-width:35px!important;
+    flex-basis:35px!important;
+  }
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button strong{
+    font-size:12px!important;
+    line-height:1.35!important;
+  }
+}
+@media(max-width:390px){
+  html[data-theme] .ask-workspace-shell .ask-welcome h1{font-size:clamp(32px,8.2vw,36px)!important}
+  html[data-theme] .ask-workspace-shell .ask-welcome>p.ask-welcome-message{font-size:14px!important}
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row{gap:8px!important}
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button{min-height:74px!important;padding:9px 8px!important}
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button strong{font-size:11.5px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button{transition:none!important}
+  html[data-theme] .ask-workspace-shell .ask-shortcut-row button:hover{transform:none}
+}
