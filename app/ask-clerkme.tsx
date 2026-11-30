@@ -1149,6 +1149,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setDictationProcessing(false);
       setDictating(true);
       dictationPeakLevelRef.current = 0;
+      dictationSignalDetectedRef.current = false;
       dictationStartedAtRef.current = 0;
       setNotice("Allow microphone access for voice typing.");
       const makeAudioConstraints = (deviceId: string): MediaTrackConstraints => {
@@ -1238,6 +1239,11 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
         releaseDictationInput();
         setDictating(false);
         setDictationProcessing(true);
+        if (peakInputLevel < 0.015) {
+          setDictationProcessing(false);
+          setNotice("ClerkME received almost no microphone signal. Open the microphone menu, select the microphone you are speaking into, make sure it is unmuted, and record again.");
+          return;
+        }
         if (blob.size < 1200) {
           setDictationProcessing(false);
           setNotice("No microphone audio was captured. Choose another microphone or check that the input is unmuted.");
@@ -1462,6 +1468,12 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     if (utterance.length < 4000) {
       reportVoiceDiagnostic("client_audio_turn_rejected", `source=${source}; samples=${utterance.length}; reason=short_audio`);
       setVoiceNotice("I did not capture enough speech. Please repeat your question.");
+      scheduleVoiceListeningHint();
+      return false;
+    }
+    if (!Number.isFinite(inputLevel) || inputLevel < 0.015) {
+      reportVoiceDiagnostic("client_audio_turn_rejected", `source=${source}; samples=${utterance.length}; inputLevel=${Number.isFinite(inputLevel) ? inputLevel.toFixed(3) : "invalid"}; reason=low_microphone_signal`);
+      setVoiceNotice("ClerkME received almost no microphone signal. Check the selected microphone, make sure it is unmuted, and try again.");
       scheduleVoiceListeningHint();
       return false;
     }
@@ -1932,7 +1944,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
         if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
         // Keep sensitivity for quieter speakers and soft opening syllables,
         // while adapting above the measured room-noise floor.
-        const speechThreshold = Math.max(0.00065, Math.min(0.0045, microphoneNoiseFloorRef.current * 1.35));
+        const speechThreshold = Math.max(0.0012, Math.min(0.006, microphoneNoiseFloorRef.current * 1.8));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
         if (!pcm.length) return;
