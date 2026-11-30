@@ -1161,6 +1161,16 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       clearDictationHint();
       if (dictationStopTimerRef.current !== null) window.clearTimeout(dictationStopTimerRef.current);
       dictationStopTimerRef.current = null;
+      const nativeRecognition = dictationRecognitionRef.current;
+      if (nativeRecognition) {
+        setNotice("Finishing your voice transcription…");
+        try { nativeRecognition.stop(); } catch {
+          dictationRecognitionRef.current = null;
+          setDictating(false);
+          setNotice("Voice transcription stopped. Please try again.");
+        }
+        return;
+      }
       const recorder = dictationRecorderRef.current;
       if (recorder?.state === "recording") {
         setDictating(false);
@@ -1179,8 +1189,70 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setNotice("Finish the live voice conversation before starting voice typing.");
       return;
     }
+    const nativeRecognition = createBrowserSpeechRecognition();
+    if (nativeRecognition) {
+      const attempt = ++dictationAttemptRef.current;
+      dictationNativeTextRef.current = "";
+      dictationRecognitionRef.current = nativeRecognition;
+      let recognitionError = "";
+      nativeRecognition.lang = navigator.language?.toLowerCase().startsWith("en-") ? navigator.language : "en-GB";
+      nativeRecognition.continuous = true;
+      nativeRecognition.interimResults = true;
+      nativeRecognition.maxAlternatives = 1;
+      nativeRecognition.onresult = event => {
+        if (attempt !== dictationAttemptRef.current) return;
+        const finalParts: string[] = [];
+        const interimParts: string[] = [];
+        for (let index = event.resultIndex; index < event.results.length; index++) {
+          const result = event.results[index];
+          const words = (result[0]?.transcript || "").trim();
+          if (!words) continue;
+          if (result.isFinal) finalParts.push(words);
+          else interimParts.push(words);
+        }
+        if (finalParts.length) {
+          dictationNativeTextRef.current = appendTranscript(dictationNativeTextRef.current, finalParts.join(" "));
+        }
+        const preview = appendTranscript(dictationNativeTextRef.current, interimParts.join(" "));
+        if (preview) setNotice("Recognising your words: " + preview.slice(-180));
+      };
+      nativeRecognition.onerror = event => {
+        const code = event.error || "speech-recognition-error";
+        if (code === "no-speech" || code === "aborted") return;
+        recognitionError = code === "not-allowed" || code === "service-not-allowed"
+          ? "Chrome blocked speech recognition. Allow microphone access and speech recognition for ClerkME."
+          : code === "network"
+            ? "The browser speech service could not connect. Check your internet connection and try again."
+            : "Browser speech recognition stopped (" + code + "). Please try again.";
+        setNotice(recognitionError);
+      };
+      nativeRecognition.onend = () => {
+        if (attempt !== dictationAttemptRef.current) return;
+        dictationRecognitionRef.current = null;
+        setDictating(false);
+        const transcript = dictationNativeTextRef.current.trim();
+        if (transcript) {
+          setDraft(current => (current ? current.trimEnd() + " " : "") + transcript);
+          setNotice("Voice typing added the recognised words to your question. Review them before sending.");
+        } else {
+          setNotice(recognitionError || "No speech was recognised. Check Chrome’s selected microphone and try again.");
+        }
+      };
+      try {
+        setDictationProcessing(false);
+        setDictating(true);
+        setNotice("Listening. Speak naturally, then tap the microphone again to finish.");
+        nativeRecognition.start();
+      } catch (error) {
+        dictationRecognitionRef.current = null;
+        setDictating(false);
+        setNotice(error instanceof Error ? "Chrome could not start speech recognition: " + error.message : "Chrome could not start speech recognition. Check microphone access.");
+      }
+      return;
+    }
+
     if (typeof MediaRecorder === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setNotice("Voice typing needs a browser with microphone recording support. You can still type your question.");
+      setNotice("This browser does not support speech recognition or microphone recording. You can still type your question.");
       return;
     }
 
