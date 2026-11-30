@@ -555,6 +555,16 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const textarea = composerRef.current;
+    if (!textarea) return;
+    const maxHeight = 160;
+    textarea.style.height = "auto";
+    const contentHeight = textarea.scrollHeight;
+    textarea.style.height = Math.min(contentHeight, maxHeight) + "px";
+    textarea.style.overflowY = contentHeight > maxHeight ? "auto" : "hidden";
+  }, [draft, hydrated]);
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const socketRef = useRef<WebSocket | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -2255,7 +2265,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
                 ref={composerRef}
                 rows={1}
                 value={draft}
-                onChange={event => setDraft(event.target.value)}
+                onChange={event => setDraft(event.currentTarget.value)}
                 onKeyDown={event => {
                   if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); }
                 }}
