@@ -10,6 +10,9 @@ type ChatMessage = {
   content: string;
   createdAt: number;
   attachmentName?: string;
+  attachmentText?: string;
+  sourceName?: string;
+  materialId?: string;
 };
 type ChatThread = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
 type SharedLink = { id: string; token: string; url: string; expiresAt: number };
@@ -489,7 +492,7 @@ function FormattedAnswer({ content }: { content: string }) {
 type AskIconName =
   | "sparkles" | "menu" | "plus" | "x" | "paperclip" | "folder" | "mic"
   | "headphones" | "clipboard-check" | "layers" | "arrow-up" | "message"
-  | "file" | "shield-check" | "clock" | "chevron-right" | "trash" | "mic-off" | "arrow-left" | "waveform" | "share" | "copy" | "external-link";
+  | "file" | "shield-check" | "clock" | "chevron-right" | "trash" | "mic-off" | "arrow-left" | "waveform" | "share" | "copy" | "external-link" | "refresh-cw";
 
 function AskIcon({ name, size = 16, strokeWidth = 1.9 }: { name: AskIconName; size?: number; strokeWidth?: number }) {
   return (
@@ -521,14 +524,18 @@ function AskIcon({ name, size = 16, strokeWidth = 1.9 }: { name: AskIconName; si
       {name === "share" && <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></>}
       {name === "copy" && <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>}
       {name === "external-link" && <><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></>}
+      {name === "refresh-cw" && <><path d="M20 7v5h-5"/><path d="M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></>}
       {name === "trash" && <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 10v6M14 10v6"/></>}
     </svg>
   );
 }
 
-function AssistantMessage({ message, onShare, onCopyShare, onRevokeShare, shareLink, shareBusy, shareFeedback }: {
+function AssistantMessage({ message, onShare, onCopyShare, onRevokeShare, onRegenerate, canRegenerate, regenerateBusy, shareLink, shareBusy, shareFeedback }: {
   message: ChatMessage;
   onShare: (messageId: string) => void;
+  onRegenerate: (messageId: string) => void;
+  canRegenerate: boolean;
+  regenerateBusy: boolean;
   onCopyShare: (messageId: string) => void;
   onRevokeShare: (messageId: string) => void;
   shareLink?: SharedLink;
@@ -544,6 +551,9 @@ function AssistantMessage({ message, onShare, onCopyShare, onRevokeShare, shareL
         {message.role === "assistant" && (
           <div className="ask-message-share">
             <div className="ask-message-share-actions">
+              <button type="button" className="ask-regenerate-button" onClick={() => onRegenerate(message.id)} disabled={!canRegenerate || regenerateBusy} aria-label="Regenerate this answer" title={canRegenerate ? "Generate a fresh answer to the same question" : "The original uploaded source is no longer available in this saved conversation"}>
+                <AskIcon name="refresh-cw" size={14}/><span>{regenerateBusy ? "Regenerating…" : "Regenerate"}</span>
+              </button>
               <button type="button" onClick={() => onShare(message.id)} disabled={shareBusy} aria-label="Share this ClerkME response" title="Share this response">
                 <AskIcon name="share" size={14}/><span>{shareBusy ? "Creating link…" : shareLink ? "Share link ready" : "Share"}</span>
               </button>
@@ -568,6 +578,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const [hydrated, setHydrated] = useState(false);
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
+  const [regeneratingMessageId, setRegeneratingMessageId] = useState("");
   const [notice, setNotice] = useState("");
   const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [extracting, setExtracting] = useState(false);
@@ -863,7 +874,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       id: makeId(), role: "user",
       content: question || "Please help me understand the attached learning material.",
       createdAt: stamp(),
-      ...(attachment ? { attachmentName: attachment.name } : materialTitle ? { attachmentName: materialTitle } : {})
+      ...(attachment ? { attachmentName: attachment.name, attachmentText: attachment.text, sourceName: attachment.name } : materialTitle ? { attachmentName: materialTitle, sourceName: materialTitle, materialId } : {})
     };
     const prior = thread.messages || [];
     const history = [...prior, userMessage].slice(-18);
@@ -902,6 +913,58 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setDraft(question);
       setNotice(error instanceof Error ? error.message : "ClerkME could not complete that answer. Please retry.");
     } finally {
+      setSending(false);
+      composerRef.current?.focus();
+    }
+  };
+
+  const regenerateAnswer = async (assistantMessageId: string) => {
+    const thread = activeThread;
+    if (!thread || sending) return;
+    const assistantIndex = thread.messages.findIndex(message => message.id === assistantMessageId && message.role === "assistant");
+    if (assistantIndex < 0) return;
+    let userIndex = assistantIndex - 1;
+    while (userIndex >= 0 && thread.messages[userIndex].role !== "user") userIndex--;
+    if (userIndex < 0) {
+      setNotice("ClerkME could not find the original question for this answer.");
+      return;
+    }
+    const userMessage = thread.messages[userIndex];
+    if (userMessage.attachmentName && !userMessage.attachmentText && !userMessage.materialId) {
+      setNotice("This saved answer used an uploaded file that is no longer available. Reattach the file and ask the question again to regenerate it.");
+      return;
+    }
+
+    setSending(true);
+    setRegeneratingMessageId(assistantMessageId);
+    setNotice("");
+    try {
+      const response = await fetch("/api/learning/assistant", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          message: userMessage.content,
+          history: thread.messages.slice(0, userIndex).slice(-17).map(message => ({ role: message.role, content: message.content })),
+          attachmentText: userMessage.attachmentText || "",
+          sourceName: userMessage.sourceName || userMessage.attachmentName || "",
+          materialId: userMessage.materialId || ""
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.answer !== "string") throw new Error(data.error || "ClerkME could not regenerate that answer.");
+      updateThread(thread.id, current => ({
+        ...current,
+        updatedAt: stamp(),
+        messages: current.messages.map(message => message.id === assistantMessageId
+          ? { ...message, content: data.answer, createdAt: stamp() }
+          : message)
+      }));
+      setShareFeedback(current => ({ ...current, [assistantMessageId]: "" }));
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "ClerkME could not regenerate that answer. Please try again.");
+    } finally {
+      setRegeneratingMessageId("");
       setSending(false);
       composerRef.current?.focus();
     }
@@ -2374,16 +2437,24 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             ) : (
               <div className="ask-message-list">
                 <div className="ask-date-divider"><span>YOUR CONVERSATION</span></div>
-                {activeMessages.map(message => <AssistantMessage
+                {activeMessages.map((message, index) => {
+                  const previousUser = message.role === "assistant"
+                    ? [...activeMessages.slice(0, index)].reverse().find(item => item.role === "user")
+                    : undefined;
+                  const canRegenerate = Boolean(previousUser && (!previousUser.attachmentName || previousUser.attachmentText || previousUser.materialId));
+                  return <AssistantMessage
                   key={message.id}
                   message={message}
+                  onRegenerate={regenerateAnswer}
+                  canRegenerate={canRegenerate}
+                  regenerateBusy={regeneratingMessageId === message.id}
                   onShare={shareAssistantResponse}
                   onCopyShare={copySharedLink}
                   onRevokeShare={revokeSharedLink}
                   shareLink={sharedLinks[message.id]}
                   shareBusy={sharingMessageId === message.id}
                   shareFeedback={shareFeedback[message.id] || ""}
-                />)}
+                />;})}
                 {sending && <div className="ask-message-row is-assistant"><span className="ask-message-avatar ask-message-avatar-brand" aria-label="ClerkME"><img src="/clerkme-mark-navy.svg" alt="" width="26" height="26" decoding="async"/></span><div className="ask-thinking"><i/><i/><i/><span>ClerkME is thinking</span></div></div>}
                 <div ref={messagesEndRef}/>
               </div>
