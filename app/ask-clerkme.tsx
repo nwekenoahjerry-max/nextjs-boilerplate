@@ -1525,6 +1525,47 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     }).catch(() => voiceDiagnosticStagesRef.current.delete(stage));
   };
 
+
+  const clearPlayback = () => {
+    outputSourcesRef.current.forEach(source => { try { source.stop(); } catch {} });
+    outputSourcesRef.current.clear();
+    nextPlaybackTimeRef.current = 0;
+  };
+
+  const releaseVoiceMedia = () => {
+    processorRef.current?.disconnect();
+    processorRef.current = null;
+    sourceRef.current?.disconnect();
+    sourceRef.current = null;
+    silentGainRef.current?.disconnect();
+    silentGainRef.current = null;
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    clearPlayback();
+    const audioContext = audioContextRef.current;
+    audioContextRef.current = null;
+    if (audioContext && audioContext.state !== "closed") void audioContext.close();
+  };
+
+  const commitVoiceTranscript = () => {
+    // A completed Live answer can arrive before its independent caption.
+    // Defer the save until every captured utterance has a transcript result.
+    if (pendingTranscriptionsRef.current > 0) {
+      transcriptCommitRequestedRef.current = true;
+      return;
+    }
+    transcriptCommitRequestedRef.current = false;
+    const turns: ChatMessage[] = [];
+    const student = studentTranscriptRef.current.trim();
+    const assistant = assistantTranscriptRef.current.trim();
+    studentTranscriptRef.current = "";
+    assistantTranscriptRef.current = "";
+    if (student) turns.push({ id: makeId(), role: "user", content: student, createdAt: stamp() });
+    if (assistant) turns.push({ id: makeId(), role: "assistant", content: assistant, createdAt: stamp() });
+    if (turns.length) appendMessages(activeThreadIdRef.current, turns);
+    setVoiceTranscript("");
+  };
+
   const clearLiveSpeechTimers = () => {
     if (liveSpeechRestartTimerRef.current !== null) window.clearTimeout(liveSpeechRestartTimerRef.current);
     liveSpeechRestartTimerRef.current = null;
@@ -1663,45 +1704,6 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     }
   };
 
-  const clearPlayback = () => {
-    outputSourcesRef.current.forEach(source => { try { source.stop(); } catch {} });
-    outputSourcesRef.current.clear();
-    nextPlaybackTimeRef.current = 0;
-  };
-
-  const releaseVoiceMedia = () => {
-    processorRef.current?.disconnect();
-    processorRef.current = null;
-    sourceRef.current?.disconnect();
-    sourceRef.current = null;
-    silentGainRef.current?.disconnect();
-    silentGainRef.current = null;
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    streamRef.current = null;
-    clearPlayback();
-    const audioContext = audioContextRef.current;
-    audioContextRef.current = null;
-    if (audioContext && audioContext.state !== "closed") void audioContext.close();
-  };
-
-  const commitVoiceTranscript = () => {
-    // A completed Live answer can arrive before its independent caption.
-    // Defer the save until every captured utterance has a transcript result.
-    if (pendingTranscriptionsRef.current > 0) {
-      transcriptCommitRequestedRef.current = true;
-      return;
-    }
-    transcriptCommitRequestedRef.current = false;
-    const turns: ChatMessage[] = [];
-    const student = studentTranscriptRef.current.trim();
-    const assistant = assistantTranscriptRef.current.trim();
-    studentTranscriptRef.current = "";
-    assistantTranscriptRef.current = "";
-    if (student) turns.push({ id: makeId(), role: "user", content: student, createdAt: stamp() });
-    if (assistant) turns.push({ id: makeId(), role: "assistant", content: assistant, createdAt: stamp() });
-    if (turns.length) appendMessages(activeThreadIdRef.current, turns);
-    setVoiceTranscript("");
-  };
 
   // Live receives the original PCM. Whisper is only used for the transcript
   // displayed to the student; its output never changes the model's audio input.
@@ -2074,8 +2076,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     setVoiceMode(mode);
     setVoiceReconnecting(false);
     setVoiceNotice("");
-    if (!navigator.mediaDevices?.getUserMedia || typeof WebSocket === "undefined" || typeof AudioContext === "undefined") {
-      const message = "Live voice needs microphone access and a modern browser. You can continue with text chat.";
+    const nativeSpeechAvailable = Boolean(getBrowserSpeechRecognitionConstructor());
+    if ((!nativeSpeechAvailable && !navigator.mediaDevices?.getUserMedia) || typeof WebSocket === "undefined" || typeof AudioContext === "undefined") {
+      const message = "Live voice needs a modern browser with microphone access. You can continue with text chat.";
       setVoiceNotice(message);
       setNotice(message);
       return;
@@ -2084,6 +2087,10 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     const attempt = ++callAttemptRef.current;
     endingRef.current = false;
     setupReadyRef.current = false;
+    liveUsesNativeSpeechRef.current = nativeSpeechAvailable;
+    setNativeSpeechActive(false);
+    liveRecognitionTurnBufferRef.current = "";
+    clearLiveSpeechTimers();
     setMicrophoneLevel(0);
     setMicrophoneSwitching(false);
     sessionHandleRef.current = "";
@@ -2119,151 +2126,162 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     setVoiceStatus("connecting");
 
     try {
-      const audioConstraints: MediaTrackConstraints = {
-        echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1
-      };
-      if (selectedAudioInput) audioConstraints.deviceId = { exact: selectedAudioInput };
-      let stream: MediaStream;
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
-      } catch (error) {
-        if (!selectedAudioInput) throw error;
-        const fallbackName = error instanceof DOMException ? error.name : "";
-        if (!["NotFoundError", "OverconstrainedError"].includes(fallbackName)) throw error;
-        setSelectedAudioInput("");
-        setVoiceNotice("Your saved microphone is unavailable. Trying Chrome’s default input…");
-        stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-        });
-      }
-      if (attempt !== callAttemptRef.current || endingRef.current) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-      setSelectedAudioInput(stream.getAudioTracks()[0]?.getSettings().deviceId || selectedAudioInput);
-      setMicrophoneLevel(0);
-      void refreshAudioInputs();
-      setVoiceDiagnostics("Microphone permission granted; preparing audio…");
-      const audioContext = new AudioContext({ latencyHint: "interactive" });
-      audioContextRef.current = audioContext;
-      await audioContext.resume();
-      setVoiceDiagnostics("Microphone is ready; requesting a secure Live session…");
-      if (attempt !== callAttemptRef.current || endingRef.current) {
-        stream.getTracks().forEach(track => track.stop());
-        if (audioContext.state !== "closed") void audioContext.close();
-        return;
-      }
-
-      const microphone = audioContext.createMediaStreamSource(stream);
-      // Capture small microphone buffers locally; completed utterances are
-      // encoded and sent as a single PCM audio turn after the student pauses.
-      const processor = audioContext.createScriptProcessor(1024, 1, 1);
-      const silentGain = audioContext.createGain();
-      silentGain.gain.value = 0;
-      sourceRef.current = microphone;
-      processorRef.current = processor;
-      silentGainRef.current = silentGain;
-      processor.onaudioprocess = event => {
-        const samples = event.inputBuffer.getChannelData(0);
-        let energy = 0;
-        for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
-        const rms = Math.sqrt(energy / samples.length);
-        const now = Date.now();
-
-        // Briefly estimate the ambient microphone floor while idle. The window
-        // starts after the processor is connected, not when permission is requested.
-        if (now < microphoneCalibrationUntilRef.current &&
-            !speechActiveRef.current && !pendingSpeechTurnRef.current && !manualLiveCaptureRef.current &&
-            rms < 0.004) {
-          microphoneNoiseFloorRef.current = Math.max(
-            0.00035,
-            Math.min(0.0035, microphoneNoiseFloorRef.current * 0.9 + rms * 0.1)
-          );
+      if (nativeSpeechAvailable) {
+        // Chrome handles microphone capture and speech recognition directly.
+        // No MediaRecorder, custom PCM buffers or Whisper upload are needed.
+        const audioContext = new AudioContext({ latencyHint: "interactive" });
+        audioContextRef.current = audioContext;
+        await audioContext.resume();
+        setVoiceDiagnostics("Audio output is ready; Chrome will recognise your spoken words.");
+        setVoiceNotice("Allow Chrome to use your microphone. Your recognised words will be shown before ClerkME responds.");
+      } else {
+        const audioConstraints: MediaTrackConstraints = {
+          echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1
+        };
+        if (selectedAudioInput) audioConstraints.deviceId = { exact: selectedAudioInput };
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
+        } catch (error) {
+          if (!selectedAudioInput) throw error;
+          const fallbackName = error instanceof DOMException ? error.name : "";
+          if (!["NotFoundError", "OverconstrainedError"].includes(fallbackName)) throw error;
+          setSelectedAudioInput("");
+          setVoiceNotice("Your saved microphone is unavailable. Trying Chrome’s default input…");
+          stream = await navigator.mediaDevices.getUserMedia({
+            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+          });
         }
-        if (!setupReadyRef.current) return;
-        const socket = socketRef.current;
-        if (mutedRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
-        if (now - microphoneMeterUpdatedAtRef.current >= 120) {
-          microphoneMeterUpdatedAtRef.current = now;
-          const inputLevel = Math.min(1, rms * 45);
-          setMicrophoneLevel(inputLevel);
-          if (manualLiveCaptureRef.current) {
-            liveFallbackPeakLevelRef.current = Math.max(liveFallbackPeakLevelRef.current, inputLevel);
-          }
+        if (attempt !== callAttemptRef.current || endingRef.current) {
+          stream.getTracks().forEach(track => track.stop());
+          return;
         }
-        if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
-        // Keep sensitivity for quieter speakers and soft opening syllables,
-        // while adapting above the measured room-noise floor.
-        const speechThreshold = Math.max(0.0012, Math.min(0.006, microphoneNoiseFloorRef.current * 1.8));
-        const speechDetected = rms >= speechThreshold;
-        const pcm = resampleTo16k(samples, audioContext.sampleRate);
-        if (!pcm.length) return;
+        streamRef.current = stream;
+        setSelectedAudioInput(stream.getAudioTracks()[0]?.getSettings().deviceId || selectedAudioInput);
+        setMicrophoneLevel(0);
+        void refreshAudioInputs();
+        setVoiceDiagnostics("Microphone permission granted; preparing audio…");
+        const audioContext = new AudioContext({ latencyHint: "interactive" });
+        audioContextRef.current = audioContext;
+        await audioContext.resume();
+        setVoiceDiagnostics("Microphone is ready; requesting a secure Live session…");
+        if (attempt !== callAttemptRef.current || endingRef.current) {
+          stream.getTracks().forEach(track => track.stop());
+          if (audioContext.state !== "closed") void audioContext.close();
+          return;
+        }
 
-        if (!speechActiveRef.current && !speechDetected) {
-          if (rms < microphoneNoiseFloorRef.current * 1.25) {
-            microphoneNoiseFloorRef.current =
-              microphoneNoiseFloorRef.current * 0.98 + rms * 0.02;
+        const microphone = audioContext.createMediaStreamSource(stream);
+        // Capture small microphone buffers locally; completed utterances are
+        // encoded and sent as a single PCM audio turn after the student pauses.
+        const processor = audioContext.createScriptProcessor(1024, 1, 1);
+        const silentGain = audioContext.createGain();
+        silentGain.gain.value = 0;
+        sourceRef.current = microphone;
+        processorRef.current = processor;
+        silentGainRef.current = silentGain;
+        processor.onaudioprocess = event => {
+          const samples = event.inputBuffer.getChannelData(0);
+          let energy = 0;
+          for (let index = 0; index < samples.length; index++) energy += samples[index] * samples[index];
+          const rms = Math.sqrt(energy / samples.length);
+          const now = Date.now();
+
+          // Briefly estimate the ambient microphone floor while idle. The window
+          // starts after the processor is connected, not when permission is requested.
+          if (now < microphoneCalibrationUntilRef.current &&
+              !speechActiveRef.current && !pendingSpeechTurnRef.current && !manualLiveCaptureRef.current &&
+              rms < 0.004) {
+            microphoneNoiseFloorRef.current = Math.max(
+              0.00035,
+              Math.min(0.0035, microphoneNoiseFloorRef.current * 0.9 + rms * 0.1)
+            );
           }
-          preRollFramesRef.current.push(pcm);
-          preRollSamplesRef.current += pcm.length;
-          // Retain the latest 500 ms so soft opening syllables are preserved.
-          while (preRollSamplesRef.current > 8000 && preRollFramesRef.current.length) {
-            const first = preRollFramesRef.current[0];
-            const excess = preRollSamplesRef.current - 8000;
-            if (first.length <= excess) {
-              preRollFramesRef.current.shift();
-              preRollSamplesRef.current -= first.length;
-            } else {
-              preRollFramesRef.current[0] = first.subarray(excess);
-              preRollSamplesRef.current -= excess;
+          if (!setupReadyRef.current) return;
+          const socket = socketRef.current;
+          if (mutedRef.current || !socket || socket.readyState !== WebSocket.OPEN) return;
+          if (now - microphoneMeterUpdatedAtRef.current >= 120) {
+            microphoneMeterUpdatedAtRef.current = now;
+            const inputLevel = Math.min(1, rms * 45);
+            setMicrophoneLevel(inputLevel);
+            if (manualLiveCaptureRef.current) {
+              liveFallbackPeakLevelRef.current = Math.max(liveFallbackPeakLevelRef.current, inputLevel);
             }
           }
-          return;
-        }
+          if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
+          // Keep sensitivity for quieter speakers and soft opening syllables,
+          // while adapting above the measured room-noise floor.
+          const speechThreshold = Math.max(0.0012, Math.min(0.006, microphoneNoiseFloorRef.current * 1.8));
+          const speechDetected = rms >= speechThreshold;
+          const pcm = resampleTo16k(samples, audioContext.sampleRate);
+          if (!pcm.length) return;
 
-        if (speechDetected && !microphoneInputDetectedRef.current) {
-          microphoneInputDetectedRef.current = true;
-          reportVoiceDiagnostic("client_speech_detected", `rms=${rms.toFixed(5)}; threshold=${speechThreshold.toFixed(5)}; noiseFloor=${microphoneNoiseFloorRef.current.toFixed(5)}; preRollMs=${Math.round(preRollSamplesRef.current / 16)}`);
-          setVoiceDiagnostics("Microphone input detected. Capturing your question…");
-        }
+          if (!speechActiveRef.current && !speechDetected) {
+            if (rms < microphoneNoiseFloorRef.current * 1.25) {
+              microphoneNoiseFloorRef.current =
+                microphoneNoiseFloorRef.current * 0.98 + rms * 0.02;
+            }
+            preRollFramesRef.current.push(pcm);
+            preRollSamplesRef.current += pcm.length;
+            // Retain the latest 500 ms so soft opening syllables are preserved.
+            while (preRollSamplesRef.current > 8000 && preRollFramesRef.current.length) {
+              const first = preRollFramesRef.current[0];
+              const excess = preRollSamplesRef.current - 8000;
+              if (first.length <= excess) {
+                preRollFramesRef.current.shift();
+                preRollSamplesRef.current -= first.length;
+              } else {
+                preRollFramesRef.current[0] = first.subarray(excess);
+                preRollSamplesRef.current -= excess;
+              }
+            }
+            return;
+          }
 
-        if (speechDetected && !speechActiveRef.current) {
-          speechActiveRef.current = true;
-          pendingSpeechTurnRef.current = true;
-          assistantAudioReceivedRef.current = false;
-          clearSpeechResponseTimer();
-          pendingAudioFramesRef.current = [...preRollFramesRef.current, pcm];
-          pendingAudioSamplesRef.current = preRollSamplesRef.current + pcm.length;
-          detectedSpeechSamplesRef.current = pcm.length;
-          preRollFramesRef.current = [];
-          preRollSamplesRef.current = 0;
-          clearVoiceListeningHint();
-          setVoiceNotice("I can hear you. Keep speaking, then pause when you finish.");
-          lastSpeechAtRef.current = now;
-          return;
-        }
+          if (speechDetected && !microphoneInputDetectedRef.current) {
+            microphoneInputDetectedRef.current = true;
+            reportVoiceDiagnostic("client_speech_detected", `rms=${rms.toFixed(5)}; threshold=${speechThreshold.toFixed(5)}; noiseFloor=${microphoneNoiseFloorRef.current.toFixed(5)}; preRollMs=${Math.round(preRollSamplesRef.current / 16)}`);
+            setVoiceDiagnostics("Microphone input detected. Capturing your question…");
+          }
 
-        pendingAudioFramesRef.current.push(pcm);
-        pendingAudioSamplesRef.current += pcm.length;
-        if (speechDetected) {
-          detectedSpeechSamplesRef.current += pcm.length;
-          lastSpeechAtRef.current = now;
-        }
+          if (speechDetected && !speechActiveRef.current) {
+            speechActiveRef.current = true;
+            pendingSpeechTurnRef.current = true;
+            assistantAudioReceivedRef.current = false;
+            clearSpeechResponseTimer();
+            pendingAudioFramesRef.current = [...preRollFramesRef.current, pcm];
+            pendingAudioSamplesRef.current = preRollSamplesRef.current + pcm.length;
+            detectedSpeechSamplesRef.current = pcm.length;
+            preRollFramesRef.current = [];
+            preRollSamplesRef.current = 0;
+            clearVoiceListeningHint();
+            setVoiceNotice("I can hear you. Keep speaking, then pause when you finish.");
+            lastSpeechAtRef.current = now;
+            return;
+          }
 
-        // Commit the full utterance after 1.1 seconds of silence. Split very
-        // long speech into bounded turns so the WebSocket payload stays safe.
-        if (!speechDetected && now - lastSpeechAtRef.current >= 1100) {
-          sendCapturedVoiceTurn(socket);
-        } else if (pendingAudioSamplesRef.current >= 16000 * 30) {
-          sendCapturedVoiceTurn(socket);
-        }
-      };
+          pendingAudioFramesRef.current.push(pcm);
+          pendingAudioSamplesRef.current += pcm.length;
+          if (speechDetected) {
+            detectedSpeechSamplesRef.current += pcm.length;
+            lastSpeechAtRef.current = now;
+          }
 
-      microphoneCalibrationUntilRef.current = Date.now() + 700;
-      microphone.connect(processor);
-      processor.connect(silentGain);
-      silentGain.connect(audioContext.destination);
+          // Commit the full utterance after 1.1 seconds of silence. Split very
+          // long speech into bounded turns so the WebSocket payload stays safe.
+          if (!speechDetected && now - lastSpeechAtRef.current >= 1100) {
+            sendCapturedVoiceTurn(socket);
+          } else if (pendingAudioSamplesRef.current >= 16000 * 30) {
+            sendCapturedVoiceTurn(socket);
+          }
+        };
+
+        microphoneCalibrationUntilRef.current = Date.now() + 700;
+        microphone.connect(processor);
+        processor.connect(silentGain);
+        silentGain.connect(audioContext.destination);
+  
+      }
 
       const response = await fetch("/api/learning/assistant", {
         method: "POST",
