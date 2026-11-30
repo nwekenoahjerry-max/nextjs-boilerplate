@@ -169,7 +169,7 @@ function rememberExplicitSignOut() {
   }
 }
 
-function SessionCheckOverlay({ error, onRetry, signInRequired = false }: { error?: string; onRetry: () => void; signInRequired?: boolean }) {
+function SessionCheckOverlay({ error, onRetry, signInRequired = false, returningSession = false }: { error?: string; onRetry: () => void; signInRequired?: boolean; returningSession?: boolean }) {
   return (
     <div className="session-check-overlay" aria-live="polite">
       <div className="session-check-card">
@@ -187,8 +187,8 @@ function SessionCheckOverlay({ error, onRetry, signInRequired = false }: { error
             <div className="session-check-logo-loader" aria-hidden="true">
               <img src="/clerkme-mark-navy.svg" alt="" width="62" height="62" decoding="async"/>
             </div>
-            <h1>Opening your workspace</h1>
-            <p>Checking your secure sign-in…</p>
+            <h1>{returningSession ? "Welcome back" : "Opening ClerkMe"}</h1>
+            <p>{returningSession ? "Restoring your learning workspace…" : "Preparing your learning workspace…"}</p>
           </>
         )}
       </div>
@@ -934,6 +934,7 @@ export default function Home() {
 
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<ClerkMeInstallPromptEvent | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [returningSession, setReturningSession] = useState(false);
   const [authError, setAuthError] = useState("");
   const [authSessionExpired, setAuthSessionExpired] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -1026,6 +1027,8 @@ export default function Home() {
   }, []);
 
   const checkAuthSession = useCallback(async () => {
+    const returning = hasReturningSessionHint();
+    setReturningSession(returning);
     setAuthLoading(true);
     setAuthError("");
     setAuthSessionExpired(false);
@@ -1039,7 +1042,6 @@ export default function Home() {
         // A new visitor may see the public landing. A returning installation
         // must instead be offered session recovery; do not disguise a lost
         // cookie or an expired session as a first visit.
-        const returning = hasReturningSessionHint();
         setAuthUser(null);
         if (returning) {
           setAuthSessionExpired(true);
@@ -1318,7 +1320,7 @@ export default function Home() {
   // while ClerkME checks the HttpOnly session cookie. Only a confirmed 401 should
   // reveal the public landing to a visitor; temporary API failures must not look
   // like a sign-out.
-  if (authLoading) return <><PublicLanding/><SessionCheckOverlay onRetry={checkAuthSession}/></>;
+  if (authLoading) return <><PublicLanding/><SessionCheckOverlay onRetry={checkAuthSession} returningSession={returningSession}/></>;
   if (authError) return <><PublicLanding/><SessionCheckOverlay error={authError} onRetry={checkAuthSession} signInRequired={authSessionExpired}/></>;
   if (!authUser) return <PublicLanding/>;
   if(authUser.profileComplete !== 1) return <main className="profile-required-screen"><ClerkMeBrand caption="CLINICAL LEARNING WORKSPACE" className="public-brand"/><section><span className="eyebrow">ONE QUICK SETUP</span><h1>Complete your student profile</h1><p>Add your university, level and location to unlock your private learning workspace.</p><a className="primary-button" href="/profile?setup=1">Complete my profile <span>→</span></a></section></main>;
