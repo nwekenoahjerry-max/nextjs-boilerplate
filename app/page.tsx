@@ -1413,7 +1413,12 @@ export default function Home() {
 
       <section className={active === "overview" ? "main-area home-dashboard-active" : "main-area"}>
         <header className="topbar">
-          <ClerkMeBrand href="#overview" className="mobile-brand" onClick={() => selectSection("overview")}/>
+          {active === "ask" ? (
+            <div className="brand clerkme-brand mobile-brand" aria-label="ClerkMe">
+              <img className="clerkme-brand-icon" src="/clerkme-mark-navy.svg" alt="" aria-hidden="true" width={44} height={44} decoding="async"/>
+              <span className="clerkme-brand-copy"><strong>ClerkMe</strong></span>
+            </div>
+          ) : <ClerkMeBrand href="#overview" className="mobile-brand" onClick={() => selectSection("overview")}/>} 
           <div className="breadcrumb">Workspace <span>/</span> <strong>{navItems.find(x => x[1] === active)?.[0] || (active === "ask" ? "Ask ClerkME" : active === "study" ? "Study tools" : "Home")}</strong></div>
           <div className="top-actions">
             {authUser && <NotificationCenter onNavigate={selectSection}/>}
@@ -1434,7 +1439,7 @@ export default function Home() {
         )}
         <div className={active === "ask" ? "content ask-clerkme-content" : "content"}>
           {active !== "ask" && active !== "messages" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
-{active === "ask" && <AskClerkMePanel userKey={authUser.id} userName={authUser.name?.trim().split(/\s+/)[0] || ""}/>}
+{active === "ask" && <AskClerkMePanel userKey={authUser.id} userName={authUser.name?.trim().split(/\s+/)[0] || ""} onBack={() => selectSection("overview")}/>} 
 {active === "overview" && <>
 <div className="home-dashboard-card home-dashboard-refresh">
 <section className="home-compact-header" aria-label="Welcome to your ClerkME workspace">

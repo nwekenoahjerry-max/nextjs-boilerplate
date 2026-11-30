@@ -476,7 +476,7 @@ function FormattedAnswer({ content }: { content: string }) {
 type AskIconName =
   | "sparkles" | "menu" | "plus" | "x" | "paperclip" | "folder" | "mic"
   | "headphones" | "clipboard-check" | "layers" | "arrow-up" | "message"
-  | "file" | "shield-check" | "clock" | "chevron-right" | "trash" | "mic-off";
+  | "file" | "shield-check" | "clock" | "chevron-right" | "trash" | "mic-off" | "arrow-left";
 
 function AskIcon({ name, size = 16, strokeWidth = 1.9 }: { name: AskIconName; size?: number; strokeWidth?: number }) {
   return (
@@ -503,6 +503,7 @@ function AskIcon({ name, size = 16, strokeWidth = 1.9 }: { name: AskIconName; si
       {name === "shield-check" && <><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></>}
       {name === "clock" && <><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></>}
       {name === "chevron-right" && <path d="m9 18 6-6-6-6"/>}
+      {name === "arrow-left" && <path d="M19 12H5M12 19l-7-7 7-7"/>}
       {name === "trash" && <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 10v6M14 10v6"/></>}
     </svg>
   );
@@ -521,7 +522,7 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
   );
 }
 
-export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: string; userName?: string }) {
+export default function AskClerkMePanel({ userKey, userName = "", onBack }: { userKey: string; userName?: string; onBack: () => void }) {
   const [threads, setThreads] = useState<ChatThread[]>([]);
   const [activeThreadId, setActiveThreadId] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -2169,6 +2170,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
           <header className="ask-conversation-header">
             <div className="ask-conversation-heading">
               <button type="button" className="ask-icon-button ask-desktop-history" onClick={() => setHistoryCollapsed(value => !value)} aria-label={historyCollapsed ? "Show conversation history" : "Hide conversation history"} aria-expanded={!historyCollapsed} aria-controls="ask-conversation-history"><AskIcon name="menu" size={18}/></button>
+              <button type="button" className="ask-icon-button ask-mobile-home" onClick={onBack} aria-label="Back to Home" title="Back to Home"><AskIcon name="arrow-left" size={18}/></button>
               <button type="button" className="ask-icon-button ask-mobile-history" onClick={() => setShowHistoryMobile(true)} aria-label="Open conversation history" aria-expanded={showHistoryMobile} aria-controls="ask-conversation-history"><AskIcon name="menu" size={18}/></button>
               <span className="ask-conversation-mark"><img src="/clerkme-mark-navy.svg" alt="" width="32" height="32" decoding="async"/></span>
               <div><strong>{currentTitle}</strong><small><i/> Medical learning assistant</small></div>
@@ -2212,7 +2214,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
               </div>
             )}
             {showMaterials && (
-              <div className="ask-material-picker">
+              <div className="ask-material-picker" id="ask-material-picker">
                 <div><strong>Choose from My materials</strong><button type="button" onClick={() => setShowMaterials(false)} aria-label="Close materials picker"><AskIcon name="x" size={14}/></button></div>
                 {materials.length ? materials.map(material => (
                   <button type="button" key={material.id} onClick={() => selectMaterial(material)}>
@@ -2238,16 +2240,16 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
               />
               <div className="ask-composer-toolbar">
                 <div className="ask-composer-tools">
-                  <button type="button" className="ask-tool-button" onClick={() => fileInputRef.current?.click()} disabled={extracting} aria-label="Attach a lecture or file" title={"Attach " + STUDY_FILE_TYPES}>
-                    <span><AskIcon name="paperclip" size={15}/></span><b>{extracting ? "Reading…" : "Attach"}</b>
+                  <button type="button" className={"ask-tool-button ask-composer-icon-button" + (attachment ? " is-active" : "")} onClick={() => fileInputRef.current?.click()} disabled={extracting} aria-label={extracting ? "Reading attached file" : "Attach a lecture or file"} title={extracting ? "Reading file…" : "Attach a lecture or file · " + STUDY_FILE_TYPES} aria-busy={extracting}>
+                    <span><AskIcon name="paperclip" size={17}/></span>
                   </button>
                   <input ref={fileInputRef} type="file" accept={STUDY_FILE_ACCEPT} hidden onChange={event => void pickFile(event.target.files?.[0])}/>
-                  <button type="button" className="ask-tool-button" onClick={() => { setShowMaterials(value => !value); setNotice(""); }} aria-expanded={showMaterials}>
-                    <span><AskIcon name="folder" size={15}/></span><b>Materials</b>
+                  <button type="button" className={"ask-tool-button ask-composer-icon-button" + (showMaterials ? " is-active" : "")} onClick={() => { setShowMaterials(value => !value); setNotice(""); }} aria-label="Open saved Materials" title="Open saved Materials" aria-expanded={showMaterials} aria-controls="ask-material-picker">
+                    <span><AskIcon name="folder" size={17}/></span>
                   </button>
                   <details className="ask-voice-menu">
-                    <summary className="ask-tool-button ask-voice-menu-trigger" title="Open voice learning tools" aria-label="Open voice learning tools">
-                      <span><AskIcon name="mic" size={15}/></span><b>Voice</b><i aria-hidden="true">⌄</i>
+                    <summary className="ask-tool-button ask-composer-icon-button ask-voice-menu-trigger" title="Voice note, live voice and Viva exam" aria-label="Open voice learning tools">
+                      <span><AskIcon name={dictating ? "mic-off" : "mic"} size={17}/></span><i aria-hidden="true">⌄</i>
                     </summary>
                     <div className="ask-voice-menu-popover" role="group" aria-label="Voice learning tools">
                       <button type="button" className="ask-voice-menu-item" onClick={event => { event.currentTarget.closest("details")?.removeAttribute("open"); void startDictation(); }} disabled={dictationProcessing || voiceStatus !== "idle"} aria-pressed={dictating}>

@@ -3395,3 +3395,229 @@ html body .app-shell.ask-workspace-shell .ask-composer{
     overflow-y:auto!important;
   }
 }
+
+
+/* Ask ClerkME composer: keep every action inside one compact typing surface. */
+.ask-workspace-shell .ask-composer{
+  display:flex!important;
+  flex-direction:column!important;
+  justify-content:flex-start!important;
+  gap:0!important;
+  width:min(100%,850px);
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  padding:9px 11px 8px!important;
+  border:1px solid #dfe7f0;
+  border-radius:17px!important;
+  background:#fff;
+}
+.ask-workspace-shell .ask-composer textarea{
+  display:block!important;
+  flex:0 0 auto!important;
+  width:100%!important;
+  min-height:46px!important;
+  max-height:150px!important;
+  margin:0!important;
+  padding:7px 7px 9px!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  resize:none!important;
+  box-shadow:none!important;
+}
+.ask-workspace-shell .ask-composer-toolbar{
+  display:flex!important;
+  flex:0 0 auto!important;
+  align-items:center!important;
+  justify-content:space-between!important;
+  gap:8px!important;
+  min-height:38px!important;
+  margin:0!important;
+  padding:6px 0 0!important;
+  border-top:1px solid #edf1f5;
+}
+.ask-workspace-shell .ask-composer-tools{
+  display:flex!important;
+  align-items:center!important;
+  flex:1 1 auto!important;
+  min-width:0!important;
+  gap:6px!important;
+}
+.ask-workspace-shell .ask-composer-icon-button{
+  display:grid!important;
+  place-items:center!important;
+  width:35px!important;
+  height:34px!important;
+  min-width:35px!important;
+  min-height:34px!important;
+  flex:0 0 35px!important;
+  padding:0!important;
+  border:1px solid #e5ecf3!important;
+  border-radius:10px!important;
+  background:#f7f9fc!important;
+  color:#31577e!important;
+}
+.ask-workspace-shell .ask-composer-icon-button>span{
+  display:grid!important;
+  place-items:center!important;
+  width:20px!important;
+  height:20px!important;
+  flex:0 0 20px!important;
+  font-size:0!important;
+}
+.ask-workspace-shell .ask-composer-icon-button>span svg{
+  display:block;
+  width:17px;
+  height:17px;
+}
+.ask-workspace-shell .ask-composer-icon-button:hover,
+.ask-workspace-shell .ask-composer-icon-button.is-active,
+.ask-workspace-shell .ask-voice-menu[open] .ask-voice-menu-trigger{
+  border-color:#c8d7e7!important;
+  background:#eaf1f8!important;
+  color:#173d65!important;
+}
+.ask-workspace-shell .ask-voice-menu-trigger{
+  position:relative;
+  gap:0!important;
+  cursor:pointer;
+  list-style:none;
+}
+.ask-workspace-shell .ask-voice-menu-trigger i{
+  position:absolute;
+  right:2px;
+  bottom:3px;
+  display:grid;
+  place-items:center;
+  width:10px;
+  height:10px;
+  border-radius:50%;
+  background:#eaf1f8;
+  color:#426587;
+  font-size:8px;
+  font-style:normal;
+  line-height:1;
+}
+.ask-workspace-shell .ask-composer-submit{
+  display:flex!important;
+  align-items:center!important;
+  flex:0 0 auto!important;
+  margin-left:auto!important;
+}
+.ask-workspace-shell .ask-send-button{
+  width:36px!important;
+  height:36px!important;
+  flex:0 0 36px!important;
+  border-radius:11px!important;
+}
+.ask-workspace-shell .ask-composer-foot{
+  display:none!important;
+}
+.ask-workspace-shell .ask-dictation-mic{
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  min-width:0;
+  color:#70839a;
+  font-size:8px;
+}
+.ask-workspace-shell .ask-dictation-mic select{
+  max-width:90px;
+  min-width:0;
+  padding:3px 4px;
+  border:1px solid #e3eaf2;
+  border-radius:6px;
+  background:#fff;
+  color:#345572;
+  font-size:8px;
+}
+.ask-workspace-shell .ask-mobile-home{display:none!important}
+[data-theme="dark"] .ask-workspace-shell .ask-composer{
+  border-color:#354d67;
+  background:#152b44;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer-toolbar{
+  border-color:#30465f;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer-icon-button{
+  border-color:#354d67!important;
+  background:#203a55!important;
+  color:#e0eaf5!important;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-composer-icon-button:hover,
+[data-theme="dark"] .ask-workspace-shell .ask-composer-icon-button.is-active,
+[data-theme="dark"] .ask-workspace-shell .ask-voice-menu[open] .ask-voice-menu-trigger{
+  border-color:#55718f!important;
+  background:#2a4969!important;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-voice-menu-trigger i{
+  background:#2a4969;
+  color:#e0eaf5;
+}
+[data-theme="dark"] .ask-workspace-shell .ask-dictation-mic select{
+  border-color:#354d67;
+  background:#203a55;
+  color:#e0eaf5;
+}
+@media(max-width:760px){
+  .ask-workspace-shell .ask-desktop-history{display:none!important}
+  .ask-workspace-shell .ask-mobile-home{
+    display:grid!important;
+    width:32px!important;
+    height:32px!important;
+    min-width:32px!important;
+    flex:0 0 32px!important;
+    border-color:#dce6f0!important;
+    background:#f4f7fb!important;
+    color:#173d65!important;
+  }
+  .ask-workspace-shell .ask-mobile-history{
+    display:grid!important;
+    width:32px!important;
+    height:32px!important;
+    min-width:32px!important;
+    flex:0 0 32px!important;
+  }
+  .ask-workspace-shell .ask-conversation-heading{
+    gap:7px!important;
+  }
+  .ask-workspace-shell .ask-composer-area{
+    padding:6px 8px calc(7px + env(safe-area-inset-bottom))!important;
+  }
+  .ask-workspace-shell .ask-composer{
+    padding:7px 9px 7px!important;
+    border-radius:15px!important;
+    box-shadow:0 5px 18px rgba(16,45,90,.055)!important;
+  }
+  .ask-workspace-shell .ask-composer textarea{
+    min-height:43px!important;
+    max-height:118px!important;
+    padding:5px 5px 8px!important;
+    font-size:13px!important;
+    line-height:1.5!important;
+  }
+  .ask-workspace-shell .ask-composer-toolbar{
+    min-height:37px!important;
+    padding-top:5px!important;
+    gap:6px!important;
+  }
+  .ask-workspace-shell .ask-composer-tools{
+    gap:6px!important;
+  }
+  .ask-workspace-shell .ask-composer-icon-button{
+    width:33px!important;
+    height:32px!important;
+    min-width:33px!important;
+    min-height:32px!important;
+    flex-basis:33px!important;
+    border-radius:9px!important;
+  }
+  .ask-workspace-shell .ask-send-button{
+    width:34px!important;
+    height:34px!important;
+    flex-basis:34px!important;
+  }
+  .ask-workspace-shell .ask-dictation-mic>span{display:none}
+  .ask-workspace-shell .ask-dictation-mic select{max-width:72px}
+}
