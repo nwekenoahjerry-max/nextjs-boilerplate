@@ -2678,3 +2678,94 @@
     font-size:13px!important;
   }
 }
+
+
+/* Ask ClerkME focus workspace: one calm canvas with ClerkME navigation on demand. */
+.ask-workspace-shell>.sidebar{
+  display:none;
+}
+.ask-workspace-shell .main-area{
+  width:100%;
+  min-height:100dvh;
+  margin-left:0;
+}
+.ask-workspace-shell .topbar{
+  height:58px;
+  min-height:58px;
+  flex:0 0 58px;
+  padding:0 clamp(16px,2vw,28px);
+}
+.ask-workspace-shell .topbar .mobile-brand{
+  display:flex;
+  align-items:center;
+  gap:9px;
+  padding:0;
+  color:#17385f;
+}
+.ask-workspace-shell .topbar .mobile-brand .clerkme-brand-icon{
+  width:32px;
+  height:32px;
+}
+.ask-workspace-shell .topbar .mobile-brand .clerkme-brand-copy strong{
+  font-size:16px;
+  letter-spacing:-.35px;
+}
+.ask-workspace-shell .breadcrumb{
+  display:none;
+}
+.ask-workspace-shell .content.ask-clerkme-content{
+  width:100%;
+  max-width:none;
+  min-width:0;
+  margin:0;
+  animation:none;
+}
+.ask-workspace-shell .ask-workspace{
+  grid-template-columns:270px minmax(0,1fr);
+}
+.ask-workspace-shell .mobile-dock{
+  display:none;
+}
+.ask-workspace-shell .ask-mode-card{
+  min-height:58px;
+}
+@media(max-width:1050px) and (min-width:761px){
+  .ask-workspace-shell .ask-workspace{
+    grid-template-columns:240px minmax(0,1fr);
+  }
+}
+@media(max-width:760px){
+  .ask-workspace-shell{
+    height:100dvh;
+    min-height:0;
+    padding-bottom:0!important;
+  }
+  .ask-workspace-shell .main-area{
+    width:100%;
+    height:100%;
+    min-height:0;
+    margin:0;
+  }
+  .ask-workspace-shell .topbar{
+    height:56px;
+    min-height:56px;
+    flex:0 0 56px;
+    padding:0 12px;
+  }
+  .ask-workspace-shell .topbar .mobile-brand .clerkme-brand-icon{
+    width:29px;
+    height:29px;
+  }
+  .ask-workspace-shell .content.ask-clerkme-content{
+    height:auto;
+    min-height:0;
+    flex:1 1 auto;
+    padding:4px 8px 6px!important;
+  }
+  .ask-workspace-shell .ask-workspace{
+    grid-template-columns:minmax(0,1fr);
+  }
+  .ask-workspace-shell .mobile-dock{
+    display:none!important;
+  }
+}
