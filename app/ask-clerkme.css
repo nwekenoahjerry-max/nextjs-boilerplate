@@ -1938,7 +1938,7 @@
   flex-direction:column;
   overflow:hidden;
 }
-.ask-workspace-shell .ask-message-scroll{
+.ask-workspace-shell .ask-clerkme-content .ask-message-scroll,\n.ask-workspace-shell .ask-clerkme-content .ask-message-scroll:not(.is-welcome){
   flex:1 1 auto;
   min-height:0;
   overflow-x:hidden;
