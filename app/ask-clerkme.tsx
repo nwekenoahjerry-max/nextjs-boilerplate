@@ -12,6 +12,7 @@ type ChatMessage = {
   attachmentName?: string;
 };
 type ChatThread = { id: string; title: string; updatedAt: number; messages: ChatMessage[] };
+type SharedLink = { id: string; token: string; url: string; expiresAt: number };
 type SourceMaterial = { id: string; title: string; unit?: string };
 type VoiceStatus = "idle" | "connecting" | "connected";
 type VoiceMode = "tutor" | "viva";
@@ -487,7 +488,7 @@ function FormattedAnswer({ content }: { content: string }) {
 type AskIconName =
   | "sparkles" | "menu" | "plus" | "x" | "paperclip" | "folder" | "mic"
   | "headphones" | "clipboard-check" | "layers" | "arrow-up" | "message"
-  | "file" | "shield-check" | "clock" | "chevron-right" | "trash" | "mic-off" | "arrow-left" | "waveform";
+  | "file" | "shield-check" | "clock" | "chevron-right" | "trash" | "mic-off" | "arrow-left" | "waveform" | "share" | "copy" | "external-link";
 
 function AskIcon({ name, size = 16, strokeWidth = 1.9 }: { name: AskIconName; size?: number; strokeWidth?: number }) {
   return (
@@ -516,18 +517,44 @@ function AskIcon({ name, size = 16, strokeWidth = 1.9 }: { name: AskIconName; si
       {name === "chevron-right" && <path d="m9 18 6-6-6-6"/>}
       {name === "arrow-left" && <path d="M19 12H5M12 19l-7-7 7-7"/>}
       {name === "waveform" && <><path d="M3 10v4M7 6v12M11 3v18M15 7v10M19 9v6M23 11v2"/></>}
+      {name === "share" && <><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.7 6.6-4.4M8.7 13.3l6.6 4.4"/></>}
+      {name === "copy" && <><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></>}
+      {name === "external-link" && <><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 13v5a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5"/></>}
       {name === "trash" && <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 10v6M14 10v6"/></>}
     </svg>
   );
 }
 
-function AssistantMessage({ message }: { message: ChatMessage }) {
+function AssistantMessage({ message, onShare, onCopyShare, onRevokeShare, shareLink, shareBusy, shareFeedback }: {
+  message: ChatMessage;
+  onShare: (messageId: string) => void;
+  onCopyShare: (messageId: string) => void;
+  onRevokeShare: (messageId: string) => void;
+  shareLink?: SharedLink;
+  shareBusy: boolean;
+  shareFeedback: string;
+}) {
   return (
     <article className={"ask-message-row " + (message.role === "user" ? "is-user" : "is-assistant")}>
       {message.role === "assistant" && <span className="ask-message-avatar ask-message-avatar-brand" aria-label="ClerkME"><img src="/clerkme-mark-navy.svg" alt="" width="26" height="26" decoding="async"/></span>}
       <div className="ask-message-bubble">
         {message.attachmentName && <div className="ask-message-attachment"><AskIcon name="file" size={13}/> {message.attachmentName}</div>}
         <div className="ask-message-text">{message.role === "assistant" ? <FormattedAnswer content={message.content}/> : message.content}</div>
+        {message.role === "assistant" && (
+          <div className="ask-message-share">
+            <div className="ask-message-share-actions">
+              <button type="button" onClick={() => onShare(message.id)} disabled={shareBusy} aria-label="Share this ClerkME response" title="Share this response">
+                <AskIcon name="share" size={14}/><span>{shareBusy ? "Creating link…" : shareLink ? "Share link ready" : "Share"}</span>
+              </button>
+              {shareLink && <>
+                <button type="button" onClick={() => onCopyShare(message.id)} aria-label="Copy shared conversation link" title="Copy link"><AskIcon name="copy" size={13}/><span>Copy link</span></button>
+                <a href={shareLink.url} target="_blank" rel="noopener noreferrer" aria-label="Open shared conversation" title="Open shared conversation"><AskIcon name="external-link" size={13}/></a>
+                <button type="button" className="is-revoke" onClick={() => onRevokeShare(message.id)} aria-label="Revoke this shared conversation link" title="Revoke link"><AskIcon name="x" size={13}/><span>Revoke</span></button>
+              </>}
+            </div>
+            {shareFeedback && <span className="ask-message-share-feedback" role="status">{shareFeedback}</span>}
+          </div>
+        )}
         <time>{new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" }).format(new Date(message.createdAt))}</time>
       </div>
     </article>
@@ -566,6 +593,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const [microphoneLevel, setMicrophoneLevel] = useState(0);
   const [microphoneSwitching, setMicrophoneSwitching] = useState(false);
   const [welcomeMessageIndex, setWelcomeMessageIndex] = useState(0);
+  const [sharingMessageId, setSharingMessageId] = useState("");
+  const [sharedLinks, setSharedLinks] = useState<Record<string, SharedLink>>({});
+  const [shareFeedback, setShareFeedback] = useState<Record<string, string>>({});
 
   useEffect(() => {
     // Ask ClerkME mounts when a user enters this workspace. Pick a fresh,
@@ -839,6 +869,92 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     } finally {
       setSending(false);
       composerRef.current?.focus();
+    }
+  };
+
+  const copySharedLink = async (messageId: string) => {
+    const link = sharedLinks[messageId];
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link.url);
+      setShareFeedback(current => ({ ...current, [messageId]: "Link copied to your clipboard." }));
+    } catch {
+      window.prompt("Copy this shared conversation link:", link.url);
+      setShareFeedback(current => ({ ...current, [messageId]: "Copy the link shown above to share it." }));
+    }
+  };
+
+  const shareAssistantResponse = async (messageId: string) => {
+    const thread = activeThread;
+    if (!thread || sharingMessageId) return;
+    if (sharedLinks[messageId]) { await copySharedLink(messageId); return; }
+    const messageIndex = thread.messages.findIndex(message => message.id === messageId);
+    if (messageIndex < 0 || thread.messages[messageIndex].role !== "assistant") return;
+    const messages = thread.messages.slice(0, messageIndex + 1);
+    if (messages[messages.length - 1]?.role !== "assistant" || !messages.some(message => message.role === "user")) {
+      setShareFeedback(current => ({ ...current, [messageId]: "This response is not ready to share yet." }));
+      return;
+    }
+    const confirmed = window.confirm(
+      "Anyone with the link can view the conversation messages up to this response. The uploaded source files themselves are not shared, but text written in the chat is. The link expires after 30 days and you can revoke it. Do not share identifiable patient information. Create this link?"
+    );
+    if (!confirmed) return;
+    setSharingMessageId(messageId);
+    setShareFeedback(current => ({ ...current, [messageId]: "" }));
+    try {
+      const response = await fetch("/api/learning/shares", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          title: thread.title || "Ask ClerkME conversation",
+          messages: messages.map(message => ({
+            role: message.role,
+            content: message.content,
+            createdAt: message.createdAt,
+            ...(message.attachmentName ? { attachmentName: message.attachmentName } : {})
+          }))
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.token !== "string" || typeof data.id !== "string") {
+        throw new Error(data.error || "ClerkME could not create this share link.");
+      }
+      const share: SharedLink = {
+        id: data.id,
+        token: data.token,
+        url: new URL(data.path || ("/share/" + data.token), window.location.origin).toString(),
+        expiresAt: Number(data.expiresAt) || Date.now() + 30 * 24 * 60 * 60 * 1000
+      };
+      setSharedLinks(current => ({ ...current, [messageId]: share }));
+      try {
+        await navigator.clipboard.writeText(share.url);
+        setShareFeedback(current => ({ ...current, [messageId]: "Link copied. Anyone with it can view this conversation for 30 days." }));
+      } catch {
+        setShareFeedback(current => ({ ...current, [messageId]: "Your link is ready. Use Copy link to copy it." }));
+      }
+    } catch (error) {
+      setShareFeedback(current => ({ ...current, [messageId]: error instanceof Error ? error.message : "Could not create a share link." }));
+    } finally {
+      setSharingMessageId("");
+    }
+  };
+
+  const revokeSharedLink = async (messageId: string) => {
+    const link = sharedLinks[messageId];
+    if (!link || !window.confirm("Revoke this link? Anyone who has it will no longer be able to open the shared conversation.")) return;
+    try {
+      const response = await fetch("/api/learning/shares/" + encodeURIComponent(link.token), {
+        method: "DELETE",
+        credentials: "same-origin",
+        headers: { "Accept": "application/json" }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not revoke this link.");
+      setSharedLinks(current => { const next = { ...current }; delete next[messageId]; return next; });
+      setShareFeedback(current => ({ ...current, [messageId]: "Share link revoked." }));
+    } catch (error) {
+      setShareFeedback(current => ({ ...current, [messageId]: error instanceof Error ? error.message : "Could not revoke this link." }));
     }
   };
 
@@ -2219,7 +2335,16 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             ) : (
               <div className="ask-message-list">
                 <div className="ask-date-divider"><span>YOUR CONVERSATION</span></div>
-                {activeMessages.map(message => <AssistantMessage key={message.id} message={message}/>)}
+                {activeMessages.map(message => <AssistantMessage
+                  key={message.id}
+                  message={message}
+                  onShare={shareAssistantResponse}
+                  onCopyShare={copySharedLink}
+                  onRevokeShare={revokeSharedLink}
+                  shareLink={sharedLinks[message.id]}
+                  shareBusy={sharingMessageId === message.id}
+                  shareFeedback={shareFeedback[message.id] || ""}
+                />)}
                 {sending && <div className="ask-message-row is-assistant"><span className="ask-message-avatar ask-message-avatar-brand" aria-label="ClerkME"><img src="/clerkme-mark-navy.svg" alt="" width="26" height="26" decoding="async"/></span><div className="ask-thinking"><i/><i/><i/><span>ClerkME is thinking</span></div></div>}
                 <div ref={messagesEndRef}/>
               </div>
