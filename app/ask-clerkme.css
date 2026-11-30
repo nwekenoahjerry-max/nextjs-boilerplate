@@ -4183,3 +4183,26 @@ html[data-theme] .ask-workspace-shell .ask-shortcut-row button strong{
   html[data-theme] .ask-workspace-shell .ask-shortcut-row button{transition:none!important}
   html[data-theme] .ask-workspace-shell .ask-shortcut-row button:hover{transform:none}
 }
+
+
+/* Share a ClerkME answer without exposing the learner's private account. */
+.ask-clerkme .ask-message-share{display:grid;gap:5px;margin-top:11px;padding-top:8px;border-top:1px solid rgba(130,151,175,.18)}
+.ask-clerkme .ask-message-share-actions{display:flex;align-items:center;flex-wrap:wrap;gap:7px}
+.ask-clerkme .ask-message-share-actions button,
+.ask-clerkme .ask-message-share-actions a{
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:28px;padding:5px 8px;
+  border:1px solid #e1e8f0;border-radius:8px;background:#f7f9fc;color:#45617e;
+  font:750 9px/1.2 "DM Sans",Arial,sans-serif;text-decoration:none;cursor:pointer;
+}
+.ask-clerkme .ask-message-share-actions button:hover:not(:disabled),
+.ask-clerkme .ask-message-share-actions a:hover{border-color:#bfcede;background:#edf3f8;color:#173d65}
+.ask-clerkme .ask-message-share-actions button:disabled{opacity:.55;cursor:wait}
+.ask-clerkme .ask-message-share-actions button.is-revoke{margin-left:auto;border-color:#f0dfe1;background:#fff8f8;color:#a4545a}
+.ask-clerkme .ask-message-share-feedback{color:#71839a;font:500 9px/1.45 "DM Sans",Arial,sans-serif}
+[data-theme="dark"] .ask-clerkme .ask-message-share{border-top-color:#344b64}
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions button,
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions a{border-color:#3b536e;background:#1d354f;color:#d4e1ef}
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions button:hover:not(:disabled),
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions a:hover{border-color:#5b7897;background:#284662;color:#fff}
+[data-theme="dark"] .ask-clerkme .ask-message-share-actions button.is-revoke{border-color:#68414a;background:#30252b;color:#ffc4cb}
+[data-theme="dark"] .ask-clerkme .ask-message-share-feedback{color:#aebdd1}
