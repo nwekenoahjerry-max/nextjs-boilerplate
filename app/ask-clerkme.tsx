@@ -1587,8 +1587,16 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     }
     pendingSpeechTurnRef.current = true;
     assistantAudioReceivedRef.current = false;
+    speechActiveRef.current = false;
+    setMicrophoneLevel(0);
     clearVoiceListeningHint();
     clearSpeechResponseTimer();
+    // Stop listening while ClerkME speaks. This prevents the browser recogniser
+    // from hearing the tutor's own voice through the laptop speakers.
+    const recognition = liveRecognitionRef.current;
+    liveRecognitionRef.current = null;
+    try { recognition?.stop(); } catch {}
+    setNativeSpeechActive(false);
     try {
       // The exact browser-recognised text shown to the student is the content
       // sent to Gemini. No second speech recogniser interprets the same audio.
@@ -1613,7 +1621,8 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setVoiceDiagnostics("The recognised text was sent, but Google Live did not return a spoken response.");
       setVoiceNotice("I received your words, but no spoken reply arrived. Please try again or use text chat.");
       commitVoiceTranscript();
-      scheduleVoiceListeningHint();
+      if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
+      else scheduleVoiceListeningHint();
     }, 25000);
     return true;
   };
@@ -1640,6 +1649,8 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     reportVoiceDiagnostic("client_mic_ready", "input=browser-speech-recognition");
     recognition.onresult = event => {
       if (endingRef.current || mutedRef.current || !setupReadyRef.current) return;
+      clearVoiceListeningHint();
+      speechActiveRef.current = true;
       const finalParts: string[] = [];
       const interimParts: string[] = [];
       for (let index = event.resultIndex; index < event.results.length; index++) {
@@ -2457,7 +2468,8 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
                 setVoiceDiagnostics("Google returned response text but no spoken audio.");
                 setVoiceNotice("ClerkME prepared a written answer, but the audio was silent. The answer has been saved in chat.");
                 commitVoiceTranscript();
-                scheduleVoiceListeningHint();
+                if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
+                else scheduleVoiceListeningHint();
               }, 12000);
             }
           }
