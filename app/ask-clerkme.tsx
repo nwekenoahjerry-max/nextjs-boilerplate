@@ -534,7 +534,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
   const [materialTitle, setMaterialTitle] = useState("");
   const [materials, setMaterials] = useState<SourceMaterial[]>([]);
   const [showMaterials, setShowMaterials] = useState(false);
-  const [showHistoryMobile, setShowHistoryMobile] = useState(false);
+  const [showHistoryMobile, setShowHistoryMobile] = useState(false);\n  const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("tutor");
   const [voiceReconnecting, setVoiceReconnecting] = useState(false);
@@ -2133,8 +2133,8 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
 
   return (
     <section className="ask-clerkme" aria-label="Ask ClerkME AI learning workspace">
-      <div className="ask-workspace">
-        <aside className={"ask-history-panel" + (showHistoryMobile ? " is-mobile-open" : "")}>
+      <div className={"ask-workspace" + (historyCollapsed ? " is-history-collapsed" : "")}>
+        <aside id="ask-conversation-history" className={"ask-history-panel" + (showHistoryMobile ? " is-mobile-open" : "")}>
           <div className="ask-history-top">
             <div className="ask-history-brand"><span className="ask-history-brand-mark"><img src="/clerkme-mark-navy.svg" alt="" width="34" height="34" decoding="async"/></span><div><strong>Ask ClerkME</strong><small>YOUR MEDICAL LEARNING COMPANION</small></div></div>
             <button type="button" className="ask-icon-button ask-history-close" onClick={() => setShowHistoryMobile(false)} aria-label="Close conversation history"><AskIcon name="x"/></button>
@@ -2157,7 +2157,7 @@ export default function AskClerkMePanel({ userKey, userName = "" }: { userKey: s
         <div className="ask-conversation">
           <header className="ask-conversation-header">
             <div className="ask-conversation-heading">
-              <button type="button" className="ask-icon-button ask-mobile-history" onClick={() => setShowHistoryMobile(true)} aria-label="Open conversation history"><AskIcon name="menu" size={18}/></button>
+              <button type="button" className="ask-icon-button ask-desktop-history" onClick={() => setHistoryCollapsed(value => !value)} aria-label={historyCollapsed ? "Show conversation history" : "Hide conversation history"} aria-expanded={!historyCollapsed} aria-controls="ask-conversation-history"><AskIcon name="menu" size={18}/></button>\n              <button type="button" className="ask-icon-button ask-mobile-history" onClick={() => setShowHistoryMobile(true)} aria-label="Open conversation history" aria-expanded={showHistoryMobile} aria-controls="ask-conversation-history"><AskIcon name="menu" size={18}/></button>
               <span className="ask-conversation-mark"><img src="/clerkme-mark-navy.svg" alt="" width="32" height="32" decoding="async"/></span>
               <div><strong>{currentTitle}</strong><small><i/> Medical learning assistant</small></div>
             </div>
