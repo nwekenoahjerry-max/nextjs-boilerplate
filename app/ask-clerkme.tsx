@@ -677,6 +677,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const connectionTimeoutRef = useRef<number | null>(null);
   const studentTranscriptRef = useRef("");
   const assistantTranscriptRef = useRef("");
+  const pendingTranscriptionsRef = useRef(0);
+  const transcriptCommitRequestedRef = useRef(false);
+  const transcriptionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeThreadIdRef = useRef("");
   const dictationRecorderRef = useRef<MediaRecorder | null>(null);
   const dictationChunksRef = useRef<Blob[]>([]);
@@ -1425,6 +1428,13 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   };
 
   const commitVoiceTranscript = () => {
+    // A completed Live answer can arrive before its independent caption.
+    // Defer the save until every captured utterance has a transcript result.
+    if (pendingTranscriptionsRef.current > 0) {
+      transcriptCommitRequestedRef.current = true;
+      return;
+    }
+    transcriptCommitRequestedRef.current = false;
     const turns: ChatMessage[] = [];
     const student = studentTranscriptRef.current.trim();
     const assistant = assistantTranscriptRef.current.trim();
@@ -1488,8 +1498,43 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     }
 
     reportVoiceDiagnostic("client_audio_turn_sent", `source=${source}; samples=${utterance.length}; duration=${durationSeconds.toFixed(2)}s; inputLevel=${inputLevel.toFixed(3)}`);
-    setVoiceNotice("Your original audio was sent. ClerkME is preparing a spoken reply…");
-    setVoiceDiagnostics("Original microphone audio sent to Live. Generating the transcript separately.");
+    setVoiceNotice("Your audio is with ClerkME. Preparing the spoken reply and transcript…");
+    setVoiceDiagnostics("Original microphone audio sent to Live; preparing a separate caption for the conversation.");
+
+    // Gemini 3.8 Live does not return inputTranscription for committed
+    // clientContent audio turns. Whisper therefore produces the visible
+    // caption/history independently. Its text is NEVER sent back to Gemini.
+    pendingTranscriptionsRef.current += 1;
+    const captionTask = transcriptionQueueRef.current.then(async () => {
+      try {
+        const transcript = await transcribeCapturedAudio(pcm16ToWavBlob(utterance), {
+          source,
+          liveRequestId: liveRequestIdRef.current,
+          durationSeconds,
+          inputLevel
+        });
+        studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
+        setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
+        reportVoiceDiagnostic("client_speech_transcribed", `source=${source}; transcriptChars=${transcript.length}`);
+      } catch (error) {
+        const fallback = "[Voice transcript unavailable]";
+        studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, fallback);
+        setVoiceTranscript(current => appendTranscript(current, "You: " + fallback));
+        reportVoiceDiagnostic("client_speech_transcribed", `source=${source}; transcript=unavailable`);
+        if (!endingRef.current) {
+          setVoiceNotice("ClerkME received your original audio. The spoken reply can continue, but its written transcript could not be prepared.");
+          setVoiceDiagnostics(error instanceof Error
+            ? "Original audio reached Live; separate transcription failed."
+            : "Original audio reached Live; separate transcription unavailable.");
+        }
+      } finally {
+        pendingTranscriptionsRef.current = Math.max(0, pendingTranscriptionsRef.current - 1);
+        if (pendingTranscriptionsRef.current === 0 && transcriptCommitRequestedRef.current) {
+          commitVoiceTranscript();
+        }
+      }
+    });
+    transcriptionQueueRef.current = captionTask.then(() => undefined, () => undefined);
 
     speechResponseTimerRef.current = window.setTimeout(() => {
       speechResponseTimerRef.current = null;
@@ -1691,7 +1736,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
       setVoiceNotice("Recording your answer. Speak now, then choose Stop & send.");
       liveFallbackStopTimerRef.current = window.setTimeout(() => {
         liveFallbackStopTimerRef.current = null;
-        setVoiceNotice("The 30-second recording limit was reached. Sending your answer for transcription…");
+        setVoiceNotice("The 30-second recording limit was reached. Sending your original audio…");
         stopLiveVoiceRecording();
       }, 30000);
     } catch {
@@ -1757,6 +1802,12 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
 
   const startVoiceCall = async (mode: VoiceMode = "tutor") => {
     if (voiceStatus !== "idle") return;
+    if (pendingTranscriptionsRef.current > 0) {
+      setNotice("ClerkME is finishing the transcript from your previous voice session. Please try again in a moment.");
+      return;
+    }
+    transcriptionQueueRef.current = Promise.resolve();
+    transcriptCommitRequestedRef.current = false;
     setVoiceMode(mode);
     setVoiceReconnecting(false);
     setVoiceNotice("");
@@ -1879,7 +1930,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
           }
         }
         if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
-        const speechThreshold = Math.max(0.0012, Math.min(0.007, microphoneNoiseFloorRef.current * 2.0));
+        // Keep sensitivity for quieter speakers and soft opening syllables,
+        // while adapting above the measured room-noise floor.
+        const speechThreshold = Math.max(0.00065, Math.min(0.0045, microphoneNoiseFloorRef.current * 1.35));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
         if (!pcm.length) return;
@@ -2063,9 +2116,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
                 responseModalities: ["AUDIO"],
                 speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: "Kore" } } }
               },
-              // Audio is sent as committed clientContent turns. Transcriptions
-              // confirm the input reached Google and retain the spoken reply in chat.
-              inputAudioTranscription: {},
+              // Student audio is sent as committed clientContent turns.
+              // Those turns do not expose inputTranscription on this model path;
+              // the separate Whisper caption is displayed without altering input.
               outputAudioTranscription: {},
               sessionResumption: resumeHandle ? { handle: resumeHandle } : {}
             }
@@ -2096,21 +2149,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             reconnectAttemptsRef.current = 0;
           }
 
-          const inputText = message.inputTranscription?.text ?? serverContent?.inputTranscription?.text;
           const outputText = message.outputTranscription?.text ?? serverContent?.outputTranscription?.text;
-          if (inputText) {
-            reportVoiceDiagnostic("live_input_transcription");
-            const recognisedSpeech = String(inputText).trim();
-            if (recognisedSpeech) {
-              studentTranscriptRef.current = studentTranscriptRef.current.includes("[Spoken audio question]")
-                ? studentTranscriptRef.current.replace("[Spoken audio question]", recognisedSpeech)
-                : appendTranscript(studentTranscriptRef.current, recognisedSpeech);
-              setVoiceTranscript(current => current.includes("You: [Spoken audio question]")
-                ? current.replace("You: [Spoken audio question]", "You: " + recognisedSpeech)
-                : appendTranscript(current, "You: " + recognisedSpeech));
-              setVoiceNotice("ClerkME heard you and is preparing a spoken reply…");
-            }
-          }
           if (outputText) {
             reportVoiceDiagnostic("live_output_transcription");
             assistantTranscriptRef.current = appendTranscript(assistantTranscriptRef.current, String(outputText));
@@ -2606,9 +2645,9 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             </div>
             {voiceNotice && <p className="ask-voice-notice" role="status">{voiceNotice}</p>}
             {voiceStatus === "connected" && <div className="ask-voice-fallback">
-              <button type="button" className={liveFallbackRecording ? "is-recording" : ""} onClick={() => liveFallbackRecording ? stopLiveVoiceRecording() : startLiveVoiceRecording()} disabled={liveFallbackProcessing} aria-label={liveFallbackRecording ? "Stop and send recorded answer" : liveFallbackProcessing ? "Transcribing recorded answer" : "Record a voice answer"}>
+              <button type="button" className={liveFallbackRecording ? "is-recording" : ""} onClick={() => liveFallbackRecording ? stopLiveVoiceRecording() : startLiveVoiceRecording()} disabled={liveFallbackProcessing} aria-label={liveFallbackRecording ? "Stop and send recorded answer" : liveFallbackProcessing ? "Preparing recorded answer" : "Record a voice answer"}>
                 <AskIcon name={liveFallbackRecording ? "x" : "mic"} size={15}/>
-                <span>{liveFallbackRecording ? "Stop & send" : liveFallbackProcessing ? "Transcribing…" : "Record a voice answer"}</span>
+                <span>{liveFallbackRecording ? "Stop & send" : liveFallbackProcessing ? "Preparing…" : "Record a voice answer"}</span>
               </button>
               <small>{liveFallbackRecording ? "Speak now. Your recording stops after 30 seconds." : liveFallbackProcessing ? "Your words will be sent into this spoken conversation." : "Live listens automatically. If it misses you, record up to 30 seconds and send it."}</small>
             </div>}
