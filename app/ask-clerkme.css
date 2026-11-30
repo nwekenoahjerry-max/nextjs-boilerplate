@@ -2769,3 +2769,35 @@
     display:none!important;
   }
 }
+\n\n
+/* Ask ClerkME history rail: let the answer canvas grow on demand. */
+.ask-desktop-history{
+  display:grid;
+}
+@media(min-width:761px){
+  .ask-workspace-shell .ask-workspace{
+    transition:grid-template-columns .22s ease;
+  }
+  .ask-workspace-shell .ask-workspace.is-history-collapsed{
+    grid-template-columns:0 minmax(0,1fr);
+  }
+  .ask-workspace-shell .ask-workspace.is-history-collapsed .ask-history-panel{
+    width:0;
+    min-width:0;
+    padding:0;
+    overflow:hidden;
+    border:0;
+    opacity:0;
+    pointer-events:none;
+  }
+}
+@media(max-width:760px){
+  .ask-desktop-history{
+    display:none;
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .ask-workspace-shell .ask-workspace{
+    transition:none;
+  }
+}
