@@ -136,6 +136,7 @@
 .ask-voice-subtitle{max-width:350px;margin:0;color:rgba(255,255,255,.68);font:500 10px/1.65 "DM Sans",Arial,sans-serif}
 .ask-voice-timer{margin-top:9px;color:#dce8f5;font:700 12px Manrope,Arial,sans-serif;letter-spacing:.1em}
 .ask-voice-transcript{width:100%;min-height:74px;max-height:150px;overflow:auto;margin-top:18px;padding:13px;border:1px solid rgba(255,255,255,.13);border-radius:12px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.88);font:500 10px/1.7 "DM Sans",Arial,sans-serif;white-space:pre-wrap;text-align:left}
+.ask-voice-caption-note{display:block;margin:5px 2px 0;color:rgba(255,255,255,.55);font-size:8px;line-height:1.4;text-align:left}
 .ask-voice-notice{margin:8px 0 0;color:#e5c486;font-size:9px;line-height:1.5}
 .ask-voice-controls{display:flex;align-items:center;justify-content:center;gap:24px;margin-top:19px}
 .ask-voice-controls button{display:grid;justify-items:center;gap:5px;min-width:58px;padding:0;border:0;background:transparent;color:rgba(255,255,255,.82);cursor:pointer}
