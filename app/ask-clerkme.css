@@ -3306,3 +3306,92 @@ html body .app-shell.ask-workspace-shell .ask-composer{
 @media(prefers-reduced-motion:reduce){
   .ask-workspace-shell .ask-voice-menu-popover{scroll-behavior:auto}
 }
+
+
+/* Mobile Ask workspace recovery: make the app shell allocate height explicitly.
+   The conversation must not depend on percentage heights inside a block-level shell. */
+@media(max-width:760px){
+  html body .app-shell.ask-workspace-shell{
+    display:flex!important;
+    flex-direction:column!important;
+    width:100%!important;
+    height:100dvh!important;
+    min-height:0!important;
+    max-height:100dvh!important;
+    padding:0!important;
+    overflow:hidden!important;
+  }
+  html body .app-shell.ask-workspace-shell .main-area{
+    display:flex!important;
+    position:relative;
+    flex:1 1 0!important;
+    flex-direction:column!important;
+    width:100%!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    margin:0!important;
+    overflow:hidden!important;
+  }
+  html body .app-shell.ask-workspace-shell .topbar{
+    position:relative;
+    top:auto;
+    z-index:5;
+    flex:0 0 53px!important;
+    width:100%;
+    height:53px!important;
+    min-height:53px!important;
+  }
+  html body .app-shell.ask-workspace-shell .content.ask-clerkme-content{
+    display:flex!important;
+    flex:1 1 0!important;
+    flex-direction:column!important;
+    width:100%!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    margin:0!important;
+    padding:0!important;
+    overflow:hidden!important;
+  }
+  html body .app-shell.ask-workspace-shell .ask-clerkme{
+    display:flex!important;
+    flex:1 1 0!important;
+    flex-direction:column!important;
+    width:100%!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:hidden!important;
+  }
+  html body .app-shell.ask-workspace-shell .ask-workspace{
+    display:grid!important;
+    grid-template-columns:minmax(0,1fr)!important;
+    flex:1 1 0!important;
+    width:100%!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:none!important;
+    border:0!important;
+    border-radius:0!important;
+    overflow:hidden!important;
+  }
+  html body .app-shell.ask-workspace-shell .ask-conversation{
+    display:flex!important;
+    flex:1 1 0!important;
+    flex-direction:column!important;
+    width:100%!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:hidden!important;
+  }
+  html body .app-shell.ask-workspace-shell .ask-message-scroll{
+    display:block!important;
+    flex:1 1 0!important;
+    width:100%!important;
+    min-height:0!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+  }
+}
