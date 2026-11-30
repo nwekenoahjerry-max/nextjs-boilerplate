@@ -73,6 +73,7 @@ function makeVoicePrompt(sourceName: string, sourceText: string, conversation: s
   return [
     TUTOR_SYSTEM,
     ...modeInstructions,
+    "AUDIO UNDERSTANDING SAFETY: Respond to the audio you actually receive, not to an assumed or guessed transcript. Preserve exact negations, numbers, units, drug names, anatomy terms, abbreviations and the direction of comparisons. Do not silently replace a medical term with a more familiar-sounding term. If any part is unclear or two interpretations are possible, ask the student to repeat or confirm that exact part before answering. Do not infer missing words from lecture context or prior conversation.",
     studentName ? "PERSONALISATION: The authenticated student's first name is " + studentName + ". Use it naturally in the opening greeting at the start of each new voice session. Do not repeat the greeting or the student's name in every turn." : "PERSONALISATION: Greet the student warmly at the start of each new voice session without inventing a name.",
     "Do not claim to have seen an attachment unless its text is included in this session context.",
     conversation ? "RECENT CONVERSATION CONTEXT:\n" + conversation.slice(0, 14000) : "",
