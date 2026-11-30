@@ -24,6 +24,39 @@ type AudioInput = { deviceId: string; label: string };
 type TranscriptionSource = "voice-note" | "live-auto" | "live-manual";
 type TranscriptionOptions = { source: TranscriptionSource; liveRequestId?: string; durationSeconds?: number; inputLevel?: number };
 
+type SpeechRecognitionAlternativeLike = { transcript?: string };
+type SpeechRecognitionResultLike = ArrayLike<SpeechRecognitionAlternativeLike> & { isFinal: boolean };
+type SpeechRecognitionEventLike = { resultIndex: number; results: ArrayLike<SpeechRecognitionResultLike> };
+type SpeechRecognitionErrorLike = { error?: string };
+type BrowserSpeechRecognitionLike = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorLike) => void) | null;
+  onend: (() => void) | null;
+  start: (audioTrack?: MediaStreamTrack) => void;
+  stop: () => void;
+  abort: () => void;
+};
+type BrowserSpeechRecognitionConstructor = new () => BrowserSpeechRecognitionLike;
+
+function getBrowserSpeechRecognitionConstructor(): BrowserSpeechRecognitionConstructor | null {
+  if (typeof window === "undefined") return null;
+  const speechWindow = window as unknown as {
+    SpeechRecognition?: BrowserSpeechRecognitionConstructor;
+    webkitSpeechRecognition?: BrowserSpeechRecognitionConstructor;
+  };
+  return speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition || null;
+}
+
+function createBrowserSpeechRecognition(): BrowserSpeechRecognitionLike | null {
+  const Constructor = getBrowserSpeechRecognitionConstructor();
+  if (!Constructor) return null;
+  try { return new Constructor(); } catch { return null; }
+}
+
 const storageKey = (userKey: string) => "clerkme:ask-threads:v1:" + userKey;
 const shareStorageKey = (userKey: string) => "clerkme:ask-shares:v1:" + userKey;
 const makeId = () => typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -624,6 +657,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const [voiceMuted, setVoiceMuted] = useState(false);
   const [voiceElapsed, setVoiceElapsed] = useState(0);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [nativeSpeechActive, setNativeSpeechActive] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [dictationProcessing, setDictationProcessing] = useState(false);
   const [liveFallbackRecording, setLiveFallbackRecording] = useState(false);
@@ -682,6 +716,8 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const transcriptionQueueRef = useRef<Promise<void>>(Promise.resolve());
   const activeThreadIdRef = useRef("");
   const dictationRecorderRef = useRef<MediaRecorder | null>(null);
+  const dictationRecognitionRef = useRef<BrowserSpeechRecognitionLike | null>(null);
+  const dictationNativeTextRef = useRef("");
   const dictationChunksRef = useRef<Blob[]>([]);
   const dictationStreamRef = useRef<MediaStream | null>(null);
   const dictationStartedAtRef = useRef(0);
@@ -703,6 +739,11 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const pendingSpeechTurnRef = useRef(false);
   const speechResponseTimerRef = useRef<number | null>(null);
   const voiceListeningHintTimerRef = useRef<number | null>(null);
+  const liveRecognitionRef = useRef<BrowserSpeechRecognitionLike | null>(null);
+  const liveRecognitionTurnBufferRef = useRef("");
+  const liveSpeechRestartTimerRef = useRef<number | null>(null);
+  const liveTextCommitTimerRef = useRef<number | null>(null);
+  const liveUsesNativeSpeechRef = useRef(false);
   const voiceDiagnosticStagesRef = useRef<Set<string>>(new Set());
   const microphoneMeterUpdatedAtRef = useRef(0);
   const dictationHintTimerRef = useRef<number | null>(null);
