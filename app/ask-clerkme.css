@@ -2808,3 +2808,277 @@
   resize:none!important;
   overflow-y:hidden;
 }
+
+
+/* Ask ClerkME — reclaim vertical space for the conversation, especially on phones. */
+.ask-workspace-shell .main-area{
+  display:flex;
+  flex-direction:column;
+  height:100dvh;
+  min-height:0;
+  overflow:hidden;
+}
+.ask-workspace-shell .content.ask-clerkme-content{
+  display:flex;
+  flex:1 1 0;
+  min-height:0;
+  overflow:hidden;
+}
+.ask-workspace-shell .ask-clerkme{
+  display:flex;
+  flex:1 1 0;
+  flex-direction:column;
+  min-height:0;
+  overflow:hidden;
+}
+.ask-workspace-shell .ask-workspace{
+  flex:1 1 0;
+  height:100%;
+  min-height:0;
+  max-height:none;
+}
+.ask-workspace-shell .ask-conversation{
+  display:flex;
+  flex:1 1 0;
+  flex-direction:column;
+  height:100%;
+  min-height:0;
+  overflow:hidden;
+}
+.ask-workspace-shell .ask-message-scroll,
+.ask-workspace-shell .ask-clerkme-content .ask-message-scroll{
+  flex:1 1 0;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.ask-workspace-shell .ask-composer-area{
+  position:relative;
+  z-index:5;
+  flex:0 0 auto;
+  min-height:0;
+  padding:7px clamp(12px,2vw,24px) 9px;
+  gap:6px;
+}
+.ask-workspace-shell .ask-mode-strip{
+  width:min(100%,920px);
+  margin:0 auto 6px;
+  gap:7px;
+}
+.ask-workspace-shell .ask-mode-card{
+  min-height:48px;
+  padding:6px 10px;
+  gap:8px;
+  border-radius:12px;
+  box-shadow:0 2px 8px rgba(16,45,90,.025);
+}
+.ask-workspace-shell .ask-mode-icon{
+  width:29px;
+  height:29px;
+  flex-basis:29px;
+}
+.ask-workspace-shell .ask-composer{
+  min-height:0!important;
+  padding:9px 11px 7px;
+  border-radius:16px;
+}
+.ask-workspace-shell .ask-composer textarea{
+  min-height:46px!important;
+  max-height:132px!important;
+  padding:8px 10px!important;
+}
+.ask-workspace-shell .ask-composer-toolbar{
+  min-height:34px;
+  margin-top:3px;
+}
+.ask-workspace-shell .ask-tool-button{
+  min-height:31px;
+  padding:5px 8px;
+}
+.ask-workspace-shell .ask-send-button{
+  width:36px;
+  height:36px;
+  flex-basis:36px;
+}
+.ask-workspace-shell .ask-composer-foot{
+  margin-top:4px;
+}
+@media(max-width:760px){
+  .ask-workspace-shell .topbar{
+    height:50px!important;
+    min-height:50px!important;
+    flex:0 0 50px!important;
+  }
+  .ask-workspace-shell .content.ask-clerkme-content{
+    height:auto!important;
+    min-height:0!important;
+    flex:1 1 0!important;
+    padding:0!important;
+  }
+  .ask-workspace-shell .mobile-dock{
+    display:none!important;
+  }
+  .ask-workspace-shell .ask-workspace{
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    height:100%!important;
+    min-height:0!important;
+    border-radius:0;
+    border:0;
+    box-shadow:none;
+  }
+  .ask-workspace-shell .ask-conversation-header{
+    flex:0 0 49px;
+    min-height:49px;
+    padding:5px 9px;
+  }
+  .ask-workspace-shell .ask-conversation-mark{
+    width:31px;
+    height:31px;
+    flex-basis:31px;
+  }
+  .ask-workspace-shell .ask-conversation-heading strong{
+    font-size:11px;
+  }
+  .ask-workspace-shell .ask-conversation-heading small{
+    margin-top:2px;
+    font-size:8px;
+  }
+  .ask-workspace-shell .ask-header-action{
+    min-height:32px;
+    padding:5px 7px;
+  }
+  .ask-workspace-shell .ask-message-scroll,
+  .ask-workspace-shell .ask-clerkme-content .ask-message-scroll{
+    flex:1 1 0!important;
+    min-height:0!important;
+    padding:12px 11px 14px!important;
+  }
+  .ask-workspace-shell .ask-message-list{
+    gap:17px;
+  }
+  .ask-workspace-shell .ask-composer-area{
+    flex:0 0 auto!important;
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom))!important;
+    gap:5px;
+  }
+  .ask-workspace-shell .ask-mode-strip{
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:5px;
+    margin:0 auto 5px;
+  }
+  .ask-workspace-shell .ask-mode-card{
+    min-height:39px!important;
+    padding:5px 6px!important;
+    gap:5px!important;
+    border-radius:10px;
+  }
+  .ask-workspace-shell .ask-mode-icon{
+    width:23px;
+    height:23px;
+    flex:0 0 23px;
+    border-radius:7px;
+  }
+  .ask-workspace-shell .ask-mode-icon svg{
+    width:14px;
+    height:14px;
+  }
+  .ask-workspace-shell .ask-mode-copy{
+    gap:0;
+  }
+  .ask-workspace-shell .ask-mode-copy strong{
+    font-size:8px!important;
+    line-height:1.2;
+    white-space:normal;
+    overflow:visible;
+    text-overflow:clip;
+  }
+  .ask-workspace-shell .ask-mode-copy small{
+    display:none!important;
+  }
+  .ask-workspace-shell .ask-mode-recording{
+    top:2px;
+    right:3px;
+    padding:2px 3px;
+    font-size:6px;
+  }
+  .ask-workspace-shell .ask-composer{
+    min-height:0!important;
+    padding:7px 8px 5px!important;
+    border-radius:14px;
+  }
+  .ask-workspace-shell .ask-composer textarea{
+    min-height:43px!important;
+    max-height:116px!important;
+    padding:7px 8px!important;
+    font-size:13px!important;
+    line-height:1.5!important;
+  }
+  .ask-workspace-shell .ask-composer-toolbar{
+    min-height:31px;
+    margin-top:2px;
+  }
+  .ask-workspace-shell .ask-composer-tools{
+    gap:2px;
+  }
+  .ask-workspace-shell .ask-tool-button{
+    min-height:29px;
+    gap:4px;
+    padding:4px 6px;
+    font-size:9px;
+  }
+  .ask-workspace-shell .ask-tool-button>span{
+    width:17px;
+    height:17px;
+    flex-basis:17px;
+  }
+  .ask-workspace-shell .ask-tool-button>span svg{
+    width:14px;
+    height:14px;
+  }
+  .ask-workspace-shell .ask-composer-submit{
+    gap:3px;
+  }
+  .ask-workspace-shell .ask-send-button{
+    width:34px;
+    height:34px;
+    flex-basis:34px;
+    border-radius:10px;
+  }
+  .ask-workspace-shell .ask-composer-foot{
+    display:none!important;
+  }
+  .ask-workspace-shell .ask-source-chip{
+    margin-bottom:4px;
+  }
+  .ask-workspace-shell .ask-notice{
+    margin:3px auto;
+  }
+}
+@media(max-width:390px){
+  .ask-workspace-shell .topbar{
+    height:47px!important;
+    min-height:47px!important;
+    flex-basis:47px!important;
+  }
+  .ask-workspace-shell .ask-conversation-header{
+    flex-basis:46px;
+    min-height:46px;
+    padding-inline:7px;
+  }
+  .ask-workspace-shell .ask-mode-card{
+    padding-inline:4px!important;
+  }
+  .ask-workspace-shell .ask-mode-icon{
+    width:21px;
+    height:21px;
+    flex-basis:21px;
+  }
+  .ask-workspace-shell .ask-mode-copy strong{
+    font-size:7.7px!important;
+  }
+  .ask-workspace-shell .ask-tool-button{
+    padding-inline:5px;
+  }
+}
