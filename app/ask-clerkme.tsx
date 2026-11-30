@@ -576,7 +576,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const [materials, setMaterials] = useState<SourceMaterial[]>([]);
   const [showMaterials, setShowMaterials] = useState(false);
   const [showHistoryMobile, setShowHistoryMobile] = useState(false);
-  const [historyCollapsed, setHistoryCollapsed] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 1050px)").matches);
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>("idle");
   const [voiceMode, setVoiceMode] = useState<VoiceMode>("tutor");
   const [voiceReconnecting, setVoiceReconnecting] = useState(false);

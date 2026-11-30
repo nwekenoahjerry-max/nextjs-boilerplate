@@ -1344,7 +1344,7 @@ export default function Home() {
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
           ))}
-          <button type="button" className={active === "ask" ? "nav-item active ask-nav-item" : "nav-item ask-nav-item"} onClick={() => selectSection("ask")} aria-current={active === "ask" ? "page" : undefined}>
+          <button type="button" className={active === "ask" ? "nav-item active ask-nav-item" : "nav-item ask-nav-item"} onClick={() => selectSection("ask")} aria-label="Ask ClerkME" title="Ask ClerkME" aria-current={active === "ask" ? "page" : undefined}>
             <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
           </button>
           <div className="nav-section-label nav-section-spaced">MESSAGES</div>
@@ -1416,10 +1416,16 @@ export default function Home() {
       <section className={active === "overview" ? "main-area home-dashboard-active" : "main-area"}>
         <header className="topbar">
           {active === "ask" ? (
-            <div className="brand clerkme-brand mobile-brand" aria-label="ClerkMe">
+            <button
+              type="button"
+              className="brand clerkme-brand mobile-brand ask-home-brand"
+              onClick={() => selectSection("overview")}
+              aria-label="Go to ClerkMe Home"
+              title="Go to Home"
+            >
               <img className="clerkme-brand-icon" src="/clerkme-mark-navy.svg" alt="" aria-hidden="true" width={44} height={44} decoding="async"/>
               <span className="clerkme-brand-copy"><strong>ClerkMe</strong></span>
-            </div>
+            </button>
           ) : <ClerkMeBrand href="#overview" className="mobile-brand" onClick={() => selectSection("overview")}/>} 
           <div className="breadcrumb">Workspace <span>/</span> <strong>{navItems.find(x => x[1] === active)?.[0] || (active === "ask" ? "Ask ClerkME" : active === "study" ? "Study tools" : "Home")}</strong></div>
           <div className="top-actions">

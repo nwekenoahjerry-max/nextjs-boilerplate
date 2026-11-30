@@ -4206,3 +4206,284 @@ html[data-theme] .ask-workspace-shell .ask-shortcut-row button strong{
 [data-theme="dark"] .ask-clerkme .ask-message-share-actions a:hover{border-color:#5b7897;background:#284662;color:#fff}
 [data-theme="dark"] .ask-clerkme .ask-message-share-actions button.is-revoke{border-color:#68414a;background:#30252b;color:#ffc4cb}
 [data-theme="dark"] .ask-clerkme .ask-message-share-feedback{color:#aebdd1}
+
+
+/* Responsive app navigation and layout for Ask ClerkME.
+   The chat history rail is separate from the app-wide workspace navigation. */
+.ask-workspace-shell{
+  display:flex!important;
+  width:100%;
+  height:100dvh!important;
+  min-height:0!important;
+  overflow:hidden!important;
+  padding-bottom:0!important;
+}
+.ask-workspace-shell>.sidebar{
+  display:flex!important;
+  position:fixed!important;
+  inset:0 auto 0 0!important;
+  z-index:45!important;
+  width:264px!important;
+  min-width:264px!important;
+  max-width:264px!important;
+  height:100dvh!important;
+  max-height:100dvh!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain;
+}
+.ask-workspace-shell .main-area{
+  display:flex!important;
+  flex-direction:column!important;
+  width:calc(100% - 264px)!important;
+  height:100dvh!important;
+  min-width:0!important;
+  min-height:0!important;
+  margin-left:264px!important;
+  overflow:hidden!important;
+}
+.ask-workspace-shell .topbar{
+  position:sticky;
+  top:0;
+  z-index:12;
+  flex:0 0 64px!important;
+  width:100%;
+  height:64px!important;
+  min-height:64px!important;
+  padding-inline:clamp(18px,2.5vw,34px)!important;
+}
+.ask-workspace-shell .breadcrumb{
+  display:flex!important;
+  min-width:0;
+  margin-left:auto;
+  margin-right:auto;
+}
+.ask-workspace-shell .mobile-dock{display:none!important}
+.ask-workspace-shell .ask-home-brand{
+  display:flex!important;
+  flex:0 0 auto;
+  align-items:center;
+  gap:9px;
+  margin:0;
+  padding:0!important;
+  border:0!important;
+  border-radius:10px;
+  background:transparent!important;
+  color:inherit;
+  text-align:left;
+  cursor:pointer;
+  -webkit-tap-highlight-color:transparent;
+}
+.ask-workspace-shell .ask-home-brand:hover{opacity:.88}
+.ask-workspace-shell .ask-home-brand:focus-visible{
+  outline:3px solid rgba(67,126,184,.42)!important;
+  outline-offset:4px;
+}
+.ask-workspace-shell .ask-home-brand .clerkme-brand-icon{
+  width:36px!important;
+  height:36px!important;
+}
+.ask-workspace-shell .ask-home-brand .clerkme-brand-copy strong{font-size:18px!important}
+.ask-workspace-shell .content.ask-clerkme-content{
+  display:flex!important;
+  flex:1 1 0!important;
+  flex-direction:column!important;
+  width:100%!important;
+  height:auto!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:10px 14px 12px!important;
+  overflow:hidden!important;
+}
+.ask-workspace-shell .ask-clerkme,
+.ask-workspace-shell .ask-workspace,
+.ask-workspace-shell .ask-conversation{
+  min-width:0!important;
+  min-height:0!important;
+}
+.ask-workspace-shell .ask-clerkme{
+  display:flex!important;
+  flex:1 1 0!important;
+  flex-direction:column!important;
+  width:100%!important;
+  overflow:hidden!important;
+}
+.ask-workspace-shell .ask-workspace{
+  display:grid!important;
+  grid-template-columns:270px minmax(0,1fr);
+  flex:1 1 0!important;
+  width:100%!important;
+  height:100%!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow:hidden!important;
+}
+.ask-workspace-shell .ask-conversation{
+  display:flex!important;
+  flex:1 1 0!important;
+  flex-direction:column!important;
+  width:100%!important;
+  height:100%!important;
+  overflow:hidden!important;
+}
+.ask-workspace-shell .ask-message-scroll{
+  flex:1 1 0!important;
+  min-height:0!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+}
+.ask-workspace-shell .ask-composer-area{flex:0 0 auto!important;min-width:0}
+.ask-workspace-shell .ask-composer{width:min(100%,960px)!important}
+.ask-workspace-shell .ask-message-list{width:min(100%,1120px)!important}
+.ask-workspace-shell .ask-message-row.is-assistant .ask-message-text{
+  font-size:15px!important;
+  line-height:1.82!important;
+}
+.ask-workspace-shell .ask-message-row.is-user .ask-message-bubble{
+  font-size:14px!important;
+  line-height:1.7!important;
+}
+
+/* Larger desktop welcome and shortcut cards. */
+@media(min-width:1101px){
+  .ask-workspace-shell .ask-welcome{
+    width:min(100%,980px)!important;
+    padding:clamp(26px,4vh,48px) 10px 30px!important;
+  }
+  .ask-workspace-shell .ask-welcome-orb{
+    width:76px!important;height:76px!important;margin:22px auto 22px!important;
+  }
+  .ask-workspace-shell .ask-welcome h1{
+    max-width:900px!important;
+    font-size:clamp(39px,3.15vw,54px)!important;
+    line-height:1.1!important;
+  }
+  .ask-workspace-shell .ask-welcome>p.ask-welcome-message{
+    max-width:760px!important;margin:17px auto 13px!important;
+    font-size:16px!important;line-height:1.8!important;
+  }
+  .ask-workspace-shell .ask-welcome-prompt{margin:0 auto 24px;font-size:14px}
+  .ask-workspace-shell .ask-shortcut-row{
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:12px!important;max-width:780px!important;
+  }
+  .ask-workspace-shell .ask-shortcut-row button{min-height:74px!important;padding:13px 16px!important}
+  .ask-workspace-shell .ask-shortcut-row button strong{font-size:13px!important}
+  .ask-workspace-shell .ask-composer{
+    min-height:64px!important;border-radius:999px!important;padding:9px 11px!important;
+  }
+  .ask-workspace-shell .ask-composer>textarea{
+    min-height:42px!important;max-height:160px!important;font-size:15px!important;
+  }
+}
+
+/* Compact laptop and tablet layout: keep app navigation, collapse chat history first. */
+@media(min-width:761px) and (max-width:1100px){
+  .ask-workspace-shell>.sidebar{
+    width:228px!important;min-width:228px!important;max-width:228px!important;
+    padding:22px 12px 16px!important;
+  }
+  .ask-workspace-shell .main-area{
+    width:calc(100% - 228px)!important;margin-left:228px!important;
+  }
+  .ask-workspace-shell .topbar{
+    flex-basis:58px!important;height:58px!important;min-height:58px!important;
+    padding-inline:15px!important;
+  }
+  .ask-workspace-shell .content.ask-clerkme-content{padding:8px 9px 10px!important}
+  .ask-workspace-shell .ask-workspace{
+    grid-template-columns:220px minmax(0,1fr);border-radius:15px!important;
+  }
+  .ask-workspace-shell .ask-conversation-header{min-height:56px;padding-inline:12px}
+  .ask-workspace-shell .ask-message-scroll:not(.is-welcome){padding-inline:14px!important}
+  .ask-workspace-shell .ask-welcome{width:min(100%,660px)!important;padding:20px 6px!important}
+  .ask-workspace-shell .ask-welcome h1{
+    font-size:clamp(32px,3.8vw,43px)!important;line-height:1.12!important;
+  }
+  .ask-workspace-shell .ask-welcome>p.ask-welcome-message{
+    max-width:570px!important;font-size:14px!important;line-height:1.7!important;
+  }
+  .ask-workspace-shell .ask-shortcut-row{
+    display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    gap:8px!important;max-width:590px!important;
+  }
+  .ask-workspace-shell .ask-shortcut-row button{min-height:64px!important;padding:10px 11px!important}
+  .ask-workspace-shell .ask-shortcut-row button strong{font-size:11.5px!important}
+  .ask-workspace-shell .ask-message-row.is-assistant .ask-message-text{
+    font-size:13.5px!important;line-height:1.72!important;
+  }
+  .ask-workspace-shell .ask-composer{min-height:60px!important}
+}
+
+/* Restore the five-destination mobile dock while Ask ClerkME is open. */
+@media(max-width:760px){
+  .ask-workspace-shell{
+    display:block!important;width:100%!important;height:100dvh!important;
+    min-height:0!important;padding:0!important;overflow:hidden!important;
+  }
+  .ask-workspace-shell>.sidebar{display:none!important}
+  .ask-workspace-shell .main-area{
+    display:flex!important;flex-direction:column!important;width:100%!important;
+    height:calc(100dvh - 76px - env(safe-area-inset-bottom))!important;
+    min-height:0!important;margin:0!important;overflow:hidden!important;
+  }
+  .ask-workspace-shell .topbar{
+    position:relative!important;top:auto!important;z-index:12!important;
+    flex:0 0 53px!important;height:53px!important;min-height:53px!important;
+    padding:0 12px!important;
+  }
+  .ask-workspace-shell .topbar .ask-home-brand .clerkme-brand-icon{width:30px!important;height:30px!important}
+  .ask-workspace-shell .topbar .ask-home-brand .clerkme-brand-copy strong{font-size:16px!important}
+  .ask-workspace-shell .breadcrumb{display:none!important}
+  .ask-workspace-shell .content.ask-clerkme-content{
+    flex:1 1 0!important;width:100%!important;height:auto!important;min-height:0!important;padding:0!important;
+  }
+  .ask-workspace-shell .ask-workspace{
+    grid-template-columns:minmax(0,1fr)!important;width:100%!important;height:100%!important;
+    min-height:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;
+  }
+  .ask-workspace-shell .ask-conversation{width:100%!important;height:100%!important;min-height:0!important}
+  .ask-workspace-shell .ask-mobile-home,
+  .ask-workspace-shell .ask-mobile-history{display:grid!important}
+  .ask-workspace-shell .mobile-dock{
+    position:fixed!important;inset:auto 0 0 0!important;z-index:80!important;
+    display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    align-items:stretch!important;gap:3px!important;width:100%!important;min-height:76px!important;
+    padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;
+    border-top:1px solid var(--clerkme-border,#e2e8f0)!important;
+    background:rgba(255,255,255,.97)!important;box-shadow:0 -8px 26px rgba(11,35,72,.09)!important;
+    backdrop-filter:blur(18px);
+  }
+  html[data-theme="dark"] .ask-workspace-shell .mobile-dock{
+    border-top-color:#30425b!important;background:rgba(19,31,49,.97)!important;
+    box-shadow:0 -8px 26px rgba(0,0,0,.28)!important;
+  }
+  .ask-workspace-shell .mobile-dock-item{
+    display:grid!important;align-content:center!important;justify-items:center!important;
+    gap:3px!important;min-width:0!important;min-height:48px!important;padding:4px 2px!important;
+    border:0!important;border-radius:11px!important;background:transparent!important;color:#52647c!important;
+  }
+  .ask-workspace-shell .mobile-dock-item>span{
+    display:grid!important;place-items:center!important;width:28px!important;height:27px!important;
+    font-size:21px!important;line-height:1!important;
+  }
+  .ask-workspace-shell .mobile-dock-item>span svg{width:21px!important;height:21px!important}
+  .ask-workspace-shell .mobile-dock-item>small{
+    color:inherit!important;font-size:9.5px!important;font-weight:750!important;line-height:1.1!important;white-space:nowrap!important;
+  }
+  .ask-workspace-shell .mobile-dock-item.active{background:#eaf0f8!important;color:#173d65!important}
+  html[data-theme="dark"] .ask-workspace-shell .mobile-dock-item{color:#b7c9de!important}
+  html[data-theme="dark"] .ask-workspace-shell .mobile-dock-item.active{background:#263f5b!important;color:#f0f5fc!important}
+  .ask-workspace-shell .mobile-more-scrim{z-index:81!important}
+  .ask-workspace-shell .mobile-more-panel{max-height:calc(75dvh - 8px)}
+}
+@media(prefers-reduced-motion:reduce){.ask-workspace-shell .ask-home-brand{transition:none!important}}
+@media(max-height:600px) and (max-width:760px){
+  .ask-workspace-shell .ask-welcome{padding:8px 4px!important}
+  .ask-workspace-shell .ask-welcome-orb{width:42px!important;height:42px!important;margin:6px auto 8px!important}
+  .ask-workspace-shell .ask-welcome h1{font-size:clamp(25px,5vw,31px)!important}
+  .ask-workspace-shell .ask-welcome>p.ask-welcome-message{margin:8px auto!important;font-size:12px!important}
+  .ask-workspace-shell .ask-welcome-prompt{margin-bottom:8px!important}
+  .ask-workspace-shell .ask-shortcut-row button{min-height:48px!important;padding:7px 8px!important}
+}
