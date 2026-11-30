@@ -2524,13 +2524,15 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
                   if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
                   pendingSpeechTurnRef.current = false;
                   setVoiceDiagnostics("Google Live did not return the opening greeting as spoken audio.");
-                  setVoiceNotice("ClerkME connected but did not speak. Please try again or use text chat.");
+                  setVoiceNotice("ClerkME connected but did not speak. You can still ask your question.");
+                  if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
                 }, 25000);
               } catch {
                 pendingSpeechTurnRef.current = false;
                 clearSpeechResponseTimer();
                 setVoiceDiagnostics("Google Live connected, but the opening greeting could not be sent.");
-                setVoiceNotice("ClerkME connected but could not start the greeting. Please try speaking or reconnect.");
+                setVoiceNotice("ClerkME connected but could not start the greeting. You can still ask your question.");
+                if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
               }
             }
             return;
