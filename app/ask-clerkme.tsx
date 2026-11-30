@@ -1525,6 +1525,144 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     }).catch(() => voiceDiagnosticStagesRef.current.delete(stage));
   };
 
+  const clearLiveSpeechTimers = () => {
+    if (liveSpeechRestartTimerRef.current !== null) window.clearTimeout(liveSpeechRestartTimerRef.current);
+    liveSpeechRestartTimerRef.current = null;
+    if (liveTextCommitTimerRef.current !== null) window.clearTimeout(liveTextCommitTimerRef.current);
+    liveTextCommitTimerRef.current = null;
+  };
+
+  const sendLiveTextTurn = (socket: WebSocket, transcript: string) => {
+    const text = transcript.trim();
+    if (text.length < 2) return false;
+    if (socket.readyState !== WebSocket.OPEN || !setupReadyRef.current) {
+      setVoiceNotice("The Live connection is not ready. Please reconnect and repeat your question.");
+      return false;
+    }
+    pendingSpeechTurnRef.current = true;
+    assistantAudioReceivedRef.current = false;
+    clearVoiceListeningHint();
+    clearSpeechResponseTimer();
+    try {
+      // The exact browser-recognised text shown to the student is the content
+      // sent to Gemini. No second speech recogniser interprets the same audio.
+      socket.send(JSON.stringify({
+        clientContent: {
+          turns: [{ role: "user", parts: [{ text }] }],
+          turnComplete: true
+        }
+      }));
+    } catch {
+      pendingSpeechTurnRef.current = false;
+      setVoiceNotice("ClerkME could not send the recognised words. Please try again.");
+      return false;
+    }
+    reportVoiceDiagnostic("client_text_turn_sent", "source=browser-speech-recognition; chars=" + text.length);
+    setVoiceDiagnostics("The recognised text was sent to Gemini Live.");
+    setVoiceNotice("ClerkME is responding to the words shown above…");
+    speechResponseTimerRef.current = window.setTimeout(() => {
+      speechResponseTimerRef.current = null;
+      if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
+      pendingSpeechTurnRef.current = false;
+      setVoiceDiagnostics("The recognised text was sent, but Google Live did not return a spoken response.");
+      setVoiceNotice("I received your words, but no spoken reply arrived. Please try again or use text chat.");
+      commitVoiceTranscript();
+      scheduleVoiceListeningHint();
+    }, 25000);
+    return true;
+  };
+
+  const startNativeLiveRecognition = () => {
+    if (!liveUsesNativeSpeechRef.current || !setupReadyRef.current || mutedRef.current || endingRef.current) return false;
+    if (liveRecognitionRef.current) return true;
+    const recognition = createBrowserSpeechRecognition();
+    if (!recognition) {
+      liveUsesNativeSpeechRef.current = false;
+      setNativeSpeechActive(false);
+      setVoiceNotice("This browser does not support continuous speech recognition. Use the text chat or browser voice typing.");
+      return false;
+    }
+
+    recognition.lang = navigator.language?.toLowerCase().startsWith("en-") ? navigator.language : "en-GB";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+    liveRecognitionRef.current = recognition;
+    setNativeSpeechActive(true);
+    setVoiceDiagnostics("Browser speech recognition is listening for your words.");
+    setVoiceNotice("Microphone on. Speak naturally; the words recognised by your browser will be sent to ClerkME.");
+    reportVoiceDiagnostic("client_mic_ready", "input=browser-speech-recognition");
+    recognition.onresult = event => {
+      if (endingRef.current || mutedRef.current || !setupReadyRef.current) return;
+      const finalParts: string[] = [];
+      const interimParts: string[] = [];
+      for (let index = event.resultIndex; index < event.results.length; index++) {
+        const result = event.results[index];
+        const words = (result[0]?.transcript || "").trim();
+        if (!words) continue;
+        if (result.isFinal) finalParts.push(words);
+        else interimParts.push(words);
+      }
+
+      if (finalParts.length) {
+        const finalText = finalParts.join(" ");
+        liveRecognitionTurnBufferRef.current = appendTranscript(liveRecognitionTurnBufferRef.current, finalText);
+        studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, finalText);
+        setVoiceTranscript(current => appendTranscript(current, "You: " + finalText));
+        setMicrophoneLevel(0.6);
+        setVoiceNotice("Recognised: " + liveRecognitionTurnBufferRef.current.slice(-160));
+        if (liveTextCommitTimerRef.current !== null) window.clearTimeout(liveTextCommitTimerRef.current);
+        liveTextCommitTimerRef.current = window.setTimeout(() => {
+          liveTextCommitTimerRef.current = null;
+          const transcript = liveRecognitionTurnBufferRef.current.trim();
+          liveRecognitionTurnBufferRef.current = "";
+          const activeSocket = socketRef.current;
+          if (!transcript || !activeSocket || !sendLiveTextTurn(activeSocket, transcript)) {
+            if (transcript) setVoiceNotice("Your recognised words are saved above, but could not be sent. Please repeat them.");
+          }
+        }, 1000);
+      } else if (interimParts.length) {
+        setVoiceNotice("Listening: " + interimParts.join(" ").slice(0, 140));
+        setMicrophoneLevel(0.28);
+      }
+    };
+    recognition.onerror = event => {
+      const code = event.error || "speech-recognition-error";
+      if (code === "no-speech" || code === "aborted") return;
+      liveUsesNativeSpeechRef.current = false;
+      setNativeSpeechActive(false);
+      setMicrophoneLevel(0);
+      setVoiceNotice(code === "not-allowed" || code === "service-not-allowed"
+        ? "Chrome blocked speech recognition. Allow microphone access for ClerkME, then end and restart Live Tutor."
+        : code === "network"
+          ? "Chrome's speech-recognition service could not connect. Check your internet connection, then restart Live Tutor."
+          : "Browser speech recognition stopped (" + code + "). End this session and restart Live Tutor.");
+    };
+    recognition.onend = () => {
+      if (liveRecognitionRef.current !== recognition) return;
+      liveRecognitionRef.current = null;
+      setMicrophoneLevel(0);
+      if (liveUsesNativeSpeechRef.current && !endingRef.current && setupReadyRef.current && !mutedRef.current) {
+        liveSpeechRestartTimerRef.current = window.setTimeout(() => {
+          liveSpeechRestartTimerRef.current = null;
+          startNativeLiveRecognition();
+        }, 300);
+      }
+    };
+    try {
+      recognition.start();
+      return true;
+    } catch (error) {
+      liveRecognitionRef.current = null;
+      liveUsesNativeSpeechRef.current = false;
+      setNativeSpeechActive(false);
+      setVoiceNotice(error instanceof Error
+        ? "Chrome could not start speech recognition: " + error.message
+        : "Chrome could not start speech recognition. Check microphone access and restart Live Tutor.");
+      return false;
+    }
+  };
+
   const clearPlayback = () => {
     outputSourcesRef.current.forEach(source => { try { source.stop(); } catch {} });
     outputSourcesRef.current.clear();
