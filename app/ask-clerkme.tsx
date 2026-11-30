@@ -2691,8 +2691,8 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     setVoiceMuted(next);
     setVoiceNotice(next ? "Your microphone is muted." : "Microphone on. Continue speaking naturally.");
     if (!next) {
-      if (liveUsesNativeSpeechRef.current) startNativeLiveRecognition();
-      else scheduleVoiceListeningHint();
+      if (liveUsesNativeSpeechRef.current && !pendingSpeechTurnRef.current) startNativeLiveRecognition();
+      else if (!liveUsesNativeSpeechRef.current) scheduleVoiceListeningHint();
     }
   };
 
