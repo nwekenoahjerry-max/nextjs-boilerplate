@@ -114,6 +114,34 @@ function pcm16ToWavBlob(pcm: Int16Array): Blob {
   return new Blob([buffer], { type: "audio/wav" });
 }
 
+function pcmToBase64(pcm: Int16Array): string {
+  const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength);
+  let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(bytes.length, offset + 0x8000)));
+  }
+  return window.btoa(binary);
+}
+
+async function audioBlobToPcm16(blob: Blob): Promise<Int16Array> {
+  if (!blob.size) throw new Error("The recording is empty. Please record your answer again.");
+  const context = new AudioContext({ latencyHint: "interactive" });
+  try {
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    if (!decoded.length || !decoded.numberOfChannels) {
+      throw new Error("The recording could not be decoded. Please record your answer again.");
+    }
+    const mono = new Float32Array(decoded.length);
+    for (let channel = 0; channel < decoded.numberOfChannels; channel++) {
+      const samples = decoded.getChannelData(channel);
+      for (let index = 0; index < samples.length; index++) mono[index] += samples[index] / decoded.numberOfChannels;
+    }
+    return resampleTo16k(mono, decoded.sampleRate);
+  } finally {
+    if (context.state !== "closed") await context.close();
+  }
+}
+
 function base64ToPcm(value: string): Int16Array {
   const binary = window.atob(value);
   const bytes = new Uint8Array(binary.length - (binary.length % 2));
@@ -1408,20 +1436,111 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     setVoiceTranscript("");
   };
 
-  // Capture a complete utterance locally, then submit one committed audio
-  // turn. This avoids the current Gemini 3.8 realtimeInput turn-stall issue.
+  // Live receives the original PCM. Whisper is only used for the transcript
+  // displayed to the student; its output never changes the model's audio input.
+  const sendLiveAudioTurn = (
+    socket: WebSocket,
+    utterance: Int16Array,
+    source: "live-auto" | "live-manual",
+    durationSeconds: number,
+    inputLevel: number
+  ) => {
+    if (socket.readyState !== WebSocket.OPEN || !setupReadyRef.current) {
+      setVoiceNotice("The Live connection is not ready. Reconnect and try speaking again.");
+      return false;
+    }
+    if (utterance.length < 4000) {
+      reportVoiceDiagnostic("client_audio_turn_rejected", `source=${source}; samples=${utterance.length}; reason=short_audio`);
+      setVoiceNotice("I did not capture enough speech. Please repeat your question.");
+      scheduleVoiceListeningHint();
+      return false;
+    }
+
+    const pendingAudio = pcmToBase64(utterance);
+    pendingSpeechTurnRef.current = true;
+    assistantAudioReceivedRef.current = false;
+    clearVoiceListeningHint();
+    clearSpeechResponseTimer();
+
+    try {
+      // Gemini 3.8 Live currently has a realtimeInput audio regression.
+      // Submit this completed utterance as a discrete PCM audio turn instead.
+      socket.send(JSON.stringify({
+        clientContent: {
+          turns: [{
+            role: "user",
+            parts: [{
+              inlineData: {
+                mimeType: "audio/pcm;rate=16000",
+                data: pendingAudio
+              }
+            }]
+          }],
+          turnComplete: true
+        }
+      }));
+    } catch {
+      pendingSpeechTurnRef.current = false;
+      clearSpeechResponseTimer();
+      setVoiceNotice("Your audio could not be sent. Check the connection and try again.");
+      scheduleVoiceListeningHint();
+      return false;
+    }
+
+    reportVoiceDiagnostic("client_audio_turn_sent", `source=${source}; samples=${utterance.length}; duration=${durationSeconds.toFixed(2)}s; inputLevel=${inputLevel.toFixed(3)}`);
+    setVoiceNotice("Your original audio was sent. ClerkME is preparing a spoken reply…");
+    setVoiceDiagnostics("Original microphone audio sent to Live. Generating the transcript separately.");
+
+    speechResponseTimerRef.current = window.setTimeout(() => {
+      speechResponseTimerRef.current = null;
+      if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
+      pendingSpeechTurnRef.current = false;
+      setVoiceDiagnostics("Your original audio was sent, but Google Live did not return a spoken response.");
+      setVoiceNotice("I received your audio, but no spoken reply arrived. Please try again or use text chat.");
+      commitVoiceTranscript();
+    }, 25000);
+
+    // Keep speech recognition independent: a Whisper error must not change
+    // the audio question already delivered to Gemini Live.
+    void transcribeCapturedAudio(pcm16ToWavBlob(utterance), {
+      source,
+      liveRequestId: liveRequestIdRef.current,
+      durationSeconds,
+      inputLevel
+    }).then(transcript => {
+      reportVoiceDiagnostic("client_speech_transcribed", `source=${source}; transcriptChars=${transcript.length}`);
+      const message = { id: makeId(), role: "user" as const, content: transcript, createdAt: stamp() };
+      if (endingRef.current) appendMessages(activeThreadIdRef.current, [message]);
+      else studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
+      setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
+    }).catch(() => {
+      const fallback = "[Original speech sent; transcript unavailable]";
+      const message = { id: makeId(), role: "user" as const, content: fallback, createdAt: stamp() };
+      if (endingRef.current) appendMessages(activeThreadIdRef.current, [message]);
+      else studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, fallback);
+      setVoiceTranscript(current => appendTranscript(current, "You: " + fallback));
+      setVoiceDiagnostics("Live received your original audio. The separate transcript could not be generated.");
+      if (!endingRef.current) {
+        setVoiceNotice("Your original audio was sent, but the transcript could not be generated. ClerkME can still respond to your speech.");
+      }
+    });
+
+    return true;
+  };
+
   const sendCapturedVoiceTurn = (socket: WebSocket) => {
     if (socket.readyState !== WebSocket.OPEN || !setupReadyRef.current) return false;
     const sampleCount = pendingAudioSamplesRef.current;
     const detectedSamples = detectedSpeechSamplesRef.current;
-    if (sampleCount < 1600 || detectedSamples < 1280) {
+    // Reject brief clicks/noise while retaining short spoken answers.
+    if (sampleCount < 4000 || detectedSamples < 2400) {
       reportVoiceDiagnostic("client_audio_turn_rejected", `samples=${sampleCount}; speechSamples=${detectedSamples}; duration=${(sampleCount / 16000).toFixed(2)}s`);
       clearPendingAudio();
       speechActiveRef.current = false;
       lastSpeechAtRef.current = 0;
       pendingSpeechTurnRef.current = false;
       clearSpeechResponseTimer();
-      setVoiceNotice("I heard a brief sound but not enough clear speech to send. Please repeat your answer and pause when finished.");
+      setVoiceNotice("I detected a brief sound, but not enough clear speech. Please repeat your answer.");
       scheduleVoiceListeningHint();
       return false;
     }
@@ -1439,66 +1558,11 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     }
     const inputLevel = Math.min(1, Math.sqrt(energy / utterance.length) * 45);
     const durationSeconds = sampleCount / 16000;
-    reportVoiceDiagnostic("client_audio_turn_sent", `samples=${sampleCount}; speechSamples=${detectedSamples}; duration=${durationSeconds.toFixed(2)}s; inputLevel=${inputLevel.toFixed(3)}`);
 
     clearPendingAudio();
     speechActiveRef.current = false;
     lastSpeechAtRef.current = 0;
-    pendingSpeechTurnRef.current = true;
-    assistantAudioReceivedRef.current = false;
-    clearVoiceListeningHint();
-    clearSpeechResponseTimer();
-    setVoiceNotice("I heard you. Transcribing your question…");
-    setVoiceDiagnostics("Speech detected; sending the captured audio for transcription.");
-
-    void (async () => {
-      try {
-        const transcript = await transcribeCapturedAudio(pcm16ToWavBlob(utterance), {
-          source: "live-auto",
-          liveRequestId: liveRequestIdRef.current,
-          durationSeconds,
-          inputLevel
-        });
-        if (endingRef.current) return;
-
-        if (!setupReadyRef.current || socketRef.current !== socket || socket.readyState !== WebSocket.OPEN) {
-          pendingSpeechTurnRef.current = false;
-          setVoiceNotice("Your words were transcribed, but the Live connection changed before they could be sent. Please try again.");
-          scheduleVoiceListeningHint();
-          return;
-        }
-
-        socket.send(JSON.stringify({
-          clientContent: {
-            turns: [{ role: "user", parts: [{ text: transcript }] }],
-            turnComplete: true
-          }
-        }));
-        reportVoiceDiagnostic("client_speech_transcribed", `transcriptChars=${transcript.length}`);
-        reportVoiceDiagnostic("client_text_turn_sent", "source=live-auto");
-        studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
-        setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
-        setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
-        setVoiceDiagnostics("Your spoken question was transcribed and sent to the Live conversation.");
-        speechResponseTimerRef.current = window.setTimeout(() => {
-          speechResponseTimerRef.current = null;
-          if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
-          pendingSpeechTurnRef.current = false;
-          setVoiceDiagnostics("Your spoken question was sent, but Google Live did not return a spoken response.");
-          setVoiceNotice("I sent your question, but no spoken reply arrived. Please try again or use text chat.");
-          commitVoiceTranscript();
-        }, 25000);
-      } catch (error) {
-        if (!endingRef.current && setupReadyRef.current && socketRef.current === socket) {
-          pendingSpeechTurnRef.current = false;
-          clearSpeechResponseTimer();
-          setVoiceNotice(error instanceof Error ? error.message : "I couldn't transcribe that. Check your microphone and try again.");
-          scheduleVoiceListeningHint();
-        }
-      }
-    })();
-
-    return true;
+    return sendLiveAudioTurn(socket, utterance, "live-auto", durationSeconds, inputLevel);
   };
 
   const stopLiveVoiceRecording = () => {
@@ -1615,44 +1679,19 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
 
       void (async () => {
         try {
-          const transcript = await transcribeCapturedAudio(recording, {
-            source: "live-manual",
-            liveRequestId: liveRequestIdRef.current,
-            durationSeconds,
-            inputLevel: peakInputLevel
-          });
-          if (attempt !== liveFallbackAttemptRef.current || endingRef.current) return;
-
           const socket = socketRef.current;
           if (!setupReadyRef.current || !socket || socket.readyState !== WebSocket.OPEN) {
-            setVoiceNotice("Your answer was transcribed, but the Live connection closed before it could be sent. Reconnect and try again.");
+            setVoiceNotice("The Live connection closed before your audio could be sent. Reconnect and try again.");
             return;
           }
-          socket.send(JSON.stringify({
-            clientContent: {
-              turns: [{ role: "user", parts: [{ text: transcript }] }],
-              turnComplete: true
-            }
-          }));
-          studentTranscriptRef.current = appendTranscript(studentTranscriptRef.current, transcript);
-          setVoiceTranscript(current => appendTranscript(current, "You: " + transcript));
-          assistantAudioReceivedRef.current = false;
-          pendingSpeechTurnRef.current = true;
-          clearVoiceListeningHint();
-          setVoiceNotice("I heard you. ClerkME is preparing a spoken reply…");
-          setVoiceDiagnostics("Recorded answer transcribed and sent to the Live conversation.");
-          clearSpeechResponseTimer();
-          speechResponseTimerRef.current = window.setTimeout(() => {
-            speechResponseTimerRef.current = null;
-            if (!pendingSpeechTurnRef.current || !setupReadyRef.current || endingRef.current) return;
-            pendingSpeechTurnRef.current = false;
-            setVoiceDiagnostics("The recorded answer was sent, but Google Live did not return a spoken response.");
-            setVoiceNotice("I sent your answer, but no spoken reply arrived. Please try again or use text chat.");
-            commitVoiceTranscript();
-          }, 25000);
+          const utterance = await audioBlobToPcm16(recording);
+          if (attempt !== liveFallbackAttemptRef.current || endingRef.current) return;
+          sendLiveAudioTurn(socket, utterance, "live-manual", durationSeconds, peakInputLevel);
         } catch (error) {
           if (attempt === liveFallbackAttemptRef.current && !endingRef.current) {
-            setVoiceNotice(error instanceof Error ? error.message : "ClerkME could not transcribe the recording. Please try again.");
+            setVoiceNotice(error instanceof Error
+              ? error.message
+              : "ClerkME could not decode the recording. Please try again or use text chat.");
           }
         } finally {
           if (attempt === liveFallbackAttemptRef.current) {
@@ -1860,7 +1899,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
           }
         }
         if (manualLiveCaptureRef.current || (!speechActiveRef.current && pendingSpeechTurnRef.current)) return;
-        const speechThreshold = Math.max(0.00065, Math.min(0.004, microphoneNoiseFloorRef.current * 1.15));
+        const speechThreshold = Math.max(0.0012, Math.min(0.007, microphoneNoiseFloorRef.current * 2.0));
         const speechDetected = rms >= speechThreshold;
         const pcm = resampleTo16k(samples, audioContext.sampleRate);
         if (!pcm.length) return;
