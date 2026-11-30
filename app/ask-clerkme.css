@@ -2801,3 +2801,10 @@
     transition:none;
   }
 }
+
+/* Ask ClerkME composer: expand for longer clinical questions. */
+.ask-workspace-shell .ask-clerkme-content .ask-composer textarea{
+  max-height:160px!important;
+  resize:none!important;
+  overflow-y:hidden;
+}
