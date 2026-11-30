@@ -17,6 +17,25 @@ function toBase64(bytes: Uint8Array) {
   return btoa(binary);
 }
 
+function pcm16WavRms(bytes: Uint8Array): number | null {
+  if (bytes.byteLength < 46) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const readTag = (offset: number, expected: string) =>
+    Array.from(bytes.subarray(offset, offset + expected.length))
+      .map(value => String.fromCharCode(value)).join("") === expected;
+  if (!readTag(0, "RIFF") || !readTag(8, "WAVE") ||
+      view.getUint16(20, true) !== 1 || view.getUint16(34, true) !== 16) return null;
+  const sampleBytes = Math.min(view.getUint32(40, true), bytes.byteLength - 44);
+  const sampleCount = Math.floor(sampleBytes / 2);
+  if (sampleCount < 1) return null;
+  let energy = 0;
+  for (let index = 0; index < sampleCount; index++) {
+    const sample = view.getInt16(44 + index * 2, true) / 32768;
+    energy += sample * sample;
+  }
+  return Math.sqrt(energy / sampleCount);
+}
+
 export const onRequestPost = async (context: AppContext) => {
   if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
   const user = await requireUser(context);
@@ -61,6 +80,25 @@ export const onRequestPost = async (context: AppContext) => {
 
   const startedAt = Date.now();
   const audioBytes = new Uint8Array(await audioFile.arrayBuffer());
+  const wavRms = mimeType === "audio/wav" ? pcm16WavRms(audioBytes) : null;
+  // Never ask Whisper to interpret an effectively silent recording: it can
+  // hallucinate short phrases from silence or low-level background noise.
+  // For ClerkME's PCM WAV turns, measure the samples on the server. For
+  // browser MediaRecorder voice notes, use the independently measured client
+  // microphone level because the file is compressed (WebM/MP4).
+  const lowSignal = wavRms !== null
+    ? wavRms < 0.00033
+    : inputLevel !== null && inputLevel < 0.015;
+  if (lowSignal) {
+    await writeLiveDiagnostic(context, {
+      requestId, route: "ask-clerkme", stage: "transcription_rejected_low_signal",
+      statusCode: 422, model: MODEL,
+      detail: `source=${source}; bytes=${audioBytes.byteLength}; mime=${mimeType}; inputLevel=${inputLevel === null ? "unknown" : inputLevel.toFixed(3)}; wavRms=${wavRms === null ? "not-applicable" : wavRms.toFixed(6)}`
+    });
+    return json({
+      error: "ClerkME received almost no microphone audio. Select the microphone you are speaking into, make sure it is unmuted, and record again."
+    }, 422);
+  }
   await writeLiveDiagnostic(context, {
     requestId, route: "ask-clerkme", stage: "transcription_received",
     model: MODEL,
