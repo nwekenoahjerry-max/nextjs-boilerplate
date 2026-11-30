@@ -2986,7 +2986,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
               {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is greeting you…" : "Preparing a secure connection…")}
             </div>
             <small className="ask-voice-caption-note">{nativeSpeechSupported
-              ? "The recognised words shown above are the exact text sent to ClerkME."
+              ? "Chrome’s speech service recognises your words. The exact text shown above is sent to ClerkME."
               : "ClerkME listens to your original audio. The text above is an automatic caption."}</small>
             {voiceNotice && <p className="ask-voice-notice" role="status">{voiceNotice}</p>}
             {voiceStatus === "connected" && !nativeSpeechSupported && <div className="ask-voice-fallback">
