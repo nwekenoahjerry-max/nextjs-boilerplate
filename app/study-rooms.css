@@ -1184,3 +1184,16 @@
   .study-rooms-rtk-controlbar rtk-leave-button{min-height:58px!important}
 }
 @media(prefers-reduced-motion:reduce){.study-rooms-minimize-button{transition:none!important}}
+
+.study-rooms-rtk-more-menu .study-rooms-reaction-control{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  width:100%!important;position:static!important;
+}
+.study-rooms-rtk-more-menu .study-rooms-reaction-picker{
+  position:static!important;right:auto!important;bottom:auto!important;
+  width:100%!important;max-width:100%!important;
+  grid-template-columns:repeat(6,minmax(30px,1fr))!important;
+  margin-top:5px!important;
+  border-color:rgba(170,194,220,.22)!important;
+}
+.study-rooms-rtk-more-menu .study-rooms-reaction-picker[hidden]{display:none!important}
