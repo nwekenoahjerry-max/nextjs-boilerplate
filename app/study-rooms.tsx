@@ -133,6 +133,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [joiningRoomId, setJoiningRoomId] = useState("");
   const [endingRoomId, setEndingRoomId] = useState("");
   const [inviteRoomId, setInviteRoomId] = useState("");
+  const [activeRoomId, setActiveRoomId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [meetingLoading, setMeetingLoading] = useState(false);
   const [meetingError, setMeetingError] = useState("");
@@ -182,6 +183,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.authToken !== "string") throw new Error(data.error || "ClerkME could not prepare your meeting access.");
+      setActiveRoomId(roomId);
       setJoinSession({
         authToken: data.authToken,
         meetingId: data.meetingId,
@@ -270,6 +272,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
           description: createDescription,
           roomType: createType,
           startsAt: new Date(createStart).toISOString(),
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos",
           durationMinutes: Number(createDuration),
           maxParticipants: Number(createCapacity)
         })
@@ -350,7 +353,29 @@ export default function StudyRooms({ userName }: { userName: string }) {
     meetingInstanceRef.current = null;
     meetingElementRef.current = null;
     setJoinSession(null);
+    setActiveRoomId("");
     void loadRooms();
+  };
+
+  const endCurrentRoom = async () => {
+    if (!activeRoomId) return;
+    if (!window.confirm("End this meeting for everyone? All participants will be disconnected.")) return;
+    setMeetingError("");
+    try {
+      const response = await fetch("/api/study-rooms/" + encodeURIComponent(activeRoomId), {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ action: "end" })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The meeting could not be ended.");
+      if (!data.participantsDisconnected) {
+        setNotice("The room was marked as ended, but ClerkME could not confirm that every live connection was closed.");
+      }
+      await leaveRoom();
+    } catch (err) {
+      setMeetingError(err instanceof Error ? err.message : "The meeting could not be ended.");
+    }
   };
 
   const now = Math.floor(Date.now() / 1000);
@@ -368,7 +393,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
               <h1>{joinSession.title}</h1>
               <p>{joinSession.role === "host" ? "You are the room host." : "You have joined this study room."} Keep patient-identifying information out of shared discussions.</p>
             </div>
-            <button type="button" className="study-rooms-secondary" onClick={leaveRoom}>Back to Study Rooms</button>
+            <div className="study-rooms-live-actions">
+              {joinSession.role === "host" && <button type="button" className="study-rooms-end-button" onClick={() => void endCurrentRoom()}>End for everyone</button>}
+              <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave meeting</button>
+            </div>
           </header>
           {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => { setJoinSession(null); setTimeout(() => setJoinSession(joinSession), 0); }}>Retry connection</button></div>}
           {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> Preparing your camera, microphone and meeting controls…</div>}
