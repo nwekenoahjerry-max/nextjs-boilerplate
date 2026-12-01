@@ -16,7 +16,7 @@ type Room = {
   timezone: string;
   max_participants: number;
   host_name: string;
-  member_role: "host" | "cohost" | "participant";
+  member_role: "host" | "participant";
   participant_count: number;
 };
 
@@ -24,7 +24,7 @@ type JoinSession = {
   authToken: string;
   meetingId: string;
   title: string;
-  role: "host" | "participant";
+  role: "host" | "cohost" | "participant";
   expiresAt: number;
 };
 
