@@ -163,3 +163,19 @@ export async function shareDriveRecording(
     body: JSON.stringify({ type: "user", role: "reader", emailAddress: email })
   });
 }
+
+export async function findDriveRecording(
+  env: Env,
+  connection: DriveConnection,
+  lectureId: string
+): Promise<DriveFile | null> {
+  const token = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
+  const query = "appProperties has { key='clerkmeLectureId' and value='" + lectureId.replace(/'/g, "\\'") + "' } and trashed = false";
+  const url = new URL("https://www.googleapis.com/drive/v3/files");
+  url.searchParams.set("q", query);
+  url.searchParams.set("pageSize", "5");
+  url.searchParams.set("orderBy", "createdTime desc");
+  url.searchParams.set("fields", "files(id,name,webViewLink,size)");
+  const result = await driveRequest<{ files?: DriveFile[] }>(token, url.toString());
+  return result.files?.[0] || null;
+}
