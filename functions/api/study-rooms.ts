@@ -1,0 +1,91 @@
+import { json, requireUser, isResponse, validSameOrigin, type AppContext } from "../_lib/auth";
+import { createRealtimeKitMeeting } from "../_lib/realtimekit";
+
+const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
+const makeToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+
+export const onRequestGet = async (context: AppContext) => {
+  const user = await requireUser(context);
+  if (isResponse(user)) return user;
+  const now = Math.floor(Date.now() / 1000);
+  await context.env.DB.prepare(
+    "UPDATE study_rooms SET status = 'ended', ended_at = COALESCE(ended_at, ends_at), updated_at = unixepoch() WHERE status IN ('scheduled','live') AND ends_at < ?"
+  ).bind(now - 1800).run();
+  const result = await context.env.DB.prepare(
+    "SELECT r.id, r.owner_id, r.title, r.description, r.room_type, r.visibility, r.status, r.starts_at, r.ends_at, r.timezone, r.max_participants, r.created_at, p.full_name AS host_name, m.role AS member_role, (SELECT COUNT(*) FROM study_room_members total WHERE total.room_id = r.id) AS participant_count FROM study_rooms r JOIN study_room_members m ON m.room_id = r.id JOIN student_profiles p ON p.id = r.owner_id WHERE m.user_id = ? ORDER BY CASE r.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, r.starts_at DESC LIMIT 60"
+  ).bind(user.id).all<Record<string, unknown>>();
+  return json({
+    rooms: result.results,
+    providerReady: Boolean(context.env.CLOUDFLARE_API_TOKEN?.trim())
+  });
+};
+
+export const onRequestPost = async (context: AppContext) => {
+  if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
+  const user = await requireUser(context);
+  if (isResponse(user)) return user;
+
+  let body: Record<string, unknown>;
+  try {
+    const parsed = await context.request.json();
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return json({ error: "Enter valid room details." }, 400);
+    body = parsed as Record<string, unknown>;
+  } catch {
+    return json({ error: "Enter valid room details." }, 400);
+  }
+
+  const title = clean(body.title, 90);
+  const description = clean(body.description, 300);
+  const allowedTypes = ["study_group", "lecture", "journal_club", "revision"];
+  const roomType = typeof body.roomType === "string" && allowedTypes.includes(body.roomType) ? body.roomType : "study_group";
+  const startsAtValue = typeof body.startsAt === "string" ? Date.parse(body.startsAt) : NaN;
+  const startsAtMs = Number.isFinite(startsAtValue) ? startsAtValue : Date.now() + 5 * 60 * 1000;
+  const durationMinutes = Number.isInteger(body.durationMinutes) ? Number(body.durationMinutes) : 60;
+  const maxParticipants = Number.isInteger(body.maxParticipants) ? Number(body.maxParticipants) : 25;
+  if (title.length < 3) return json({ error: "Give your room a title of at least three characters." }, 400);
+  if (startsAtMs < Date.now() - 60_000 || startsAtMs > Date.now() + 90 * 24 * 60 * 60 * 1000) {
+    return json({ error: "Choose a start time between now and the next 90 days." }, 400);
+  }
+  if (durationMinutes < 15 || durationMinutes > 240) return json({ error: "Room duration must be between 15 and 240 minutes." }, 400);
+  if (maxParticipants < 2 || maxParticipants > 100) return json({ error: "Choose a room capacity between 2 and 100 students." }, 400);
+
+  const id = crypto.randomUUID();
+  const inviteToken = makeToken();
+  const inviteHash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(inviteToken));
+  const tokenHash = Array.from(new Uint8Array(inviteHash), byte => byte.toString(16).padStart(2, "0")).join("");
+  const startsAt = Math.floor(startsAtMs / 1000);
+  const endsAt = startsAt + durationMinutes * 60;
+  const expiresAt = endsAt + 24 * 60 * 60;
+
+  try {
+    const meetingId = await createRealtimeKitMeeting(context.env, title);
+    await context.env.DB.prepare(
+      "INSERT INTO study_rooms (id, owner_id, realtimekit_meeting_id, title, description, room_type, status, starts_at, ends_at, timezone, max_participants) VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, 'Africa/Lagos', ?)"
+    ).bind(id, user.id, meetingId, title, description, roomType, startsAt, endsAt, maxParticipants).run();
+    await context.env.DB.prepare(
+      "INSERT INTO study_room_members (room_id, user_id, role) VALUES (?, ?, 'host')"
+    ).bind(id, user.id).run();
+    await context.env.DB.prepare(
+      "INSERT INTO study_room_invites (id, room_id, token_hash, created_by, max_uses, expires_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), id, tokenHash, user.id, maxParticipants - 1, expiresAt).run();
+
+    const origin = new URL(context.request.url).origin;
+    const inviteUrl = origin + "/?open=rooms&room=" + encodeURIComponent(id) + "&invite=" + inviteToken;
+    return json({
+      room: {
+        id, title, description, room_type: roomType, status: "scheduled",
+        starts_at: startsAt, ends_at: endsAt, timezone: "Africa/Lagos",
+        max_participants: maxParticipants, member_role: "host", host_name: user.name,
+        participant_count: 1
+      },
+      inviteUrl
+    }, 201);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Room creation failed.";
+    if (/CLOUDFLARE_API_TOKEN|secure RealtimeKit API credential/i.test(detail)) {
+      return json({ error: "Study Rooms has been provisioned but needs its server-side RealtimeKit API token before rooms can be created. Add CLOUDFLARE_API_TOKEN in Cloudflare Pages settings." }, 503);
+    }
+    console.error("[Study Rooms] Room creation failed.", { roomId: id, detail: detail.slice(0, 180) });
+    return json({ error: "ClerkME could not create this room. Please try again." }, 502);
+  }
+};
