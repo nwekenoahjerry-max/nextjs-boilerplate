@@ -234,7 +234,7 @@ function loadRealtimeKitAddons(): Promise<RealtimeKitAddonInstaller> {
         '  }',
         '  return registerAddons(addons, meeting);',
         '} };'
-      ].join("\\n");
+      ].join("\n");
     }
     let settled = false;
     const finish = (error?: Error) => {
