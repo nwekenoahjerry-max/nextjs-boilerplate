@@ -9,7 +9,7 @@ type LectureSession = {
   visibility: "invite" | "public"; status: "scheduled" | "live" | "ended" | "cancelled";
   starts_at: number; ends_at: number; timezone: string; max_participants: number;
   lecturer_name: string; member_role: "presenter" | "viewer";
-  participant_count: number; live_count: number;
+  participant_count: number; live_count: number; is_member: number | boolean;
 };
 type JoinSession = { authToken: string; meetingId: string; title: string; role: "presenter" | "viewer"; lectureId: string; expiresAt: number };
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
@@ -417,7 +417,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           } else if (state === "ended" || state === "kicked" || state === "rejected") {
             setMeetingState("ended"); setMeetingError(state === "ended" ? "The lecturer has ended this lecture." : "You are no longer in this lecture.");
           } else if (state === "disconnected" || state === "failed") {
-            setMeetingState("disconnected"); setMeetingError("Your connection was interrupted. Reconnect to rejoin the lecture.");
+            // Stop the timer while offline. A later roomJoined event resets this flag
+            // and starts a fresh active interval through the presence endpoint.
+            renderedState = "";
+            void fetch("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/leave", {
+              method: "POST", credentials: "same-origin", keepalive: true
+            });
+            setMeetingState("disconnected");
+            setMeetingError("Your connection was interrupted. Reconnect to rejoin the lecture.");
           }
         };
         if (meeting.self?.addListener) {
@@ -859,6 +866,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
 function LectureSessionCard({ session, onJoin, onInvite, busy }: { session: LectureSession; onJoin: () => void; onInvite: () => void; busy: boolean }) {
   const host = session.member_role === "presenter";
+  const alreadyJoined = Boolean(session.is_member);
+  const opensAt = session.starts_at - 10 * 60;
+  const waitingForWindow = session.status === "scheduled" && Date.now() / 1000 < opensAt;
+  const full = !host && !alreadyJoined && session.participant_count >= session.max_participants;
+  const closed = session.status === "ended" || session.status === "cancelled";
+  const disabled = busy || closed || waitingForWindow || full;
+  const actionLabel = busy ? "Preparing…"
+    : closed ? "Lecture closed"
+    : full ? "Class is full"
+    : waitingForWindow ? "Opens " + dateLabel(opensAt, session.timezone)
+    : session.status === "live" ? "Join live lecture →"
+    : host ? "Open lecture →" : "Join lecture →";
   return <article className="lecture-hall-session-card">
     <div className="lecture-hall-session-card-top"><span className={"lecture-hall-session-status status-" + session.status}>{session.status === "live" ? "● Live now" : session.status === "scheduled" ? "Upcoming" : session.status}</span><span className="lecture-hall-session-cap">{session.participant_count}/{session.max_participants} seats</span></div>
     <h3>{session.title}</h3>
@@ -866,8 +885,8 @@ function LectureSessionCard({ session, onJoin, onInvite, busy }: { session: Lect
     <p>{session.description || "Join the lecturer and classmates for a focused learning session."}</p>
     <div className="lecture-hall-session-meta"><span>◷ {dateLabel(session.starts_at, session.timezone)}</span><span>♧ {session.lecturer_name}</span></div>
     <div className="lecture-hall-session-actions">
-      <button type="button" className="lecture-hall-primary" onClick={onJoin} disabled={busy || session.status === "ended" || session.status === "cancelled"}>{busy ? "Preparing…" : session.status === "live" ? "Join live lecture →" : host ? "Open lecture →" : "Join lecture →"}</button>
-      {host && session.visibility === "invite" && <button type="button" className="lecture-hall-card-invite" onClick={onInvite}>Share invitation</button>}
+      <button type="button" className="lecture-hall-primary" onClick={onJoin} disabled={disabled} title={waitingForWindow ? "The room opens ten minutes before the scheduled start." : full ? "This lecture has reached its participant limit." : undefined}>{actionLabel}</button>
+      {host && session.visibility === "invite" && !closed && <button type="button" className="lecture-hall-card-invite" onClick={onInvite}>Share invitation</button>}
     </div>
   </article>;
 }
