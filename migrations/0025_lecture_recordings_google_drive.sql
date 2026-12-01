@@ -53,7 +53,7 @@ CREATE TABLE IF NOT EXISTS lecture_recording_jobs (
   file_size_bytes INTEGER NOT NULL,
   duration_seconds INTEGER,
   output_file_name TEXT,
-  status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','processing','retry','completed','failed')),
+  status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','processing','retry','sharing','completed','failed')),
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at INTEGER NOT NULL DEFAULT (unixepoch()),
   locked_until INTEGER,
@@ -63,3 +63,6 @@ CREATE TABLE IF NOT EXISTS lecture_recording_jobs (
 );
 CREATE INDEX IF NOT EXISTS idx_lecture_recording_jobs_ready
   ON lecture_recording_jobs(status, next_attempt_at, created_at);
+
+ALTER TABLE lecture_recording_access ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE lecture_recording_access ADD COLUMN next_attempt_at INTEGER NOT NULL DEFAULT 0;
