@@ -1,4 +1,5 @@
 import { json, requireUser, isResponse, validSameOrigin, type AppContext } from "../../_lib/auth";
+import { kickAllRealtimeKitParticipants } from "../../_lib/realtimekit";
 
 export const onRequestPatch = async (context: AppContext) => {
   if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
@@ -7,8 +8,8 @@ export const onRequestPatch = async (context: AppContext) => {
   const roomId = context.params.id || "";
   if (!/^[a-f0-9-]{36}$/i.test(roomId)) return json({ error: "This room could not be found." }, 404);
   const room = await context.env.DB.prepare(
-    "SELECT id, status FROM study_rooms WHERE id = ? AND owner_id = ? LIMIT 1"
-  ).bind(roomId, user.id).first<{ id: string; status: string }>();
+    "SELECT id, status, realtimekit_meeting_id FROM study_rooms WHERE id = ? AND owner_id = ? LIMIT 1"
+  ).bind(roomId, user.id).first<{ id: string; status: string; realtimekit_meeting_id: string }>();
   if (!room) return json({ error: "Only the room host can manage this room." }, 403);
   if (room.status === "ended" || room.status === "cancelled") return json({ error: "This room is already closed." }, 409);
   let body: Record<string, unknown>;
@@ -17,11 +18,22 @@ export const onRequestPatch = async (context: AppContext) => {
   const action = body.action;
   if (action !== "end" && action !== "cancel") return json({ error: "Unsupported room action." }, 400);
   const status = action === "end" ? "ended" : "cancelled";
+  let participantsDisconnected = false;
+  if (action === "end") {
+    try {
+      await kickAllRealtimeKitParticipants(context.env, room.realtimekit_meeting_id);
+      participantsDisconnected = true;
+    } catch (error) {
+      console.error("[Study Rooms] Could not force-end the live provider session.", {
+        roomId, detail: error instanceof Error ? error.message.slice(0, 180) : "Unknown provider error"
+      });
+    }
+  }
   await context.env.DB.prepare(
     "UPDATE study_rooms SET status = ?, ended_at = unixepoch(), updated_at = unixepoch() WHERE id = ? AND owner_id = ?"
   ).bind(status, roomId, user.id).run();
   await context.env.DB.prepare(
     "UPDATE study_room_invites SET revoked_at = unixepoch() WHERE room_id = ? AND revoked_at IS NULL"
   ).bind(roomId).run();
-  return json({ ok: true, status });
+  return json({ ok: true, status, participantsDisconnected });
 };
