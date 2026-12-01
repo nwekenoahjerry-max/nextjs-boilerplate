@@ -18,13 +18,14 @@ const loadFlashcardsPanel = () => import("./flashcards");
 const loadClinicalSimulation = () => import("./clinical-simulation");
 const loadAskClerkMePanel = () => import("./ask-clerkme");
 const loadStudyRooms = () => import("./study-rooms");
+const loadLectureHall = () => import("./lecture-hall");
 const loadMessagingHub = () => import("./messaging-hub");
 const loadUnitClerkingData = () => import("../lib/unit-clerking");
 
 const workspacePreloaders: Array<() => Promise<unknown>> = [
   loadMaterialsPanel, loadVideoLibraryPanel, loadClinicalGuides,
   loadFlashcardsPanel, loadLearningQuestionBank, loadMessagingHub,
-  loadClinicalSimulation, loadAdaptiveFlightGame, loadAskClerkMePanel, loadStudyRooms,
+  loadClinicalSimulation, loadAdaptiveFlightGame, loadAskClerkMePanel, loadStudyRooms, loadLectureHall,
   loadUnitClerkingData
 ];
 // Keep the fallback quiet and still; the workspace chunks are warmed together
@@ -40,6 +41,7 @@ const FlashcardsPanel = dynamic(loadFlashcardsPanel, { ssr: false, loading: defe
 const ClinicalSimulation = dynamic(loadClinicalSimulation, { ssr: false, loading: deferredPanel });
 const AskClerkMePanel = dynamic(loadAskClerkMePanel, { ssr: false, loading: deferredPanel });
 const StudyRoomsWorkspace = dynamic(loadStudyRooms, { ssr: false, loading: deferredPanel });
+const LectureHallWorkspace = dynamic(loadLectureHall, { ssr: false, loading: deferredPanel });
 import NotificationCenter from "../components/notification-center";
 
 import "./messaging-hub.css";
@@ -79,6 +81,7 @@ const navItems = [
   ["Question bank", "qbank", "list-checks"],
   ["Flight Academy", "game", "plane"],
   ["Study Rooms", "rooms", "video"],
+  ["Lecture Hall", "lecture-hall", "presentation"],
   ["Messages", "messages", "messages-square"],
   ["Account", "you", "user-round"],
 ];
@@ -97,6 +100,7 @@ const workspaceIconShapes: Record<string, ReactNode> = {
   "list-checks": <><path d="m3 6 2 2 3-3"/><path d="M11 6h10"/><path d="m3 12 2 2 3-3"/><path d="M11 12h10"/><path d="m3 18 2 2 3-3"/><path d="M11 18h10"/></>,
   plane: <><path d="m12 2 4 8 6 3v2l-7-1-2 8h-2l-2-8-7 1v-2l6-3z"/></>,
   video: <><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></>,
+  presentation: <><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v5M8 21h8M7 8l3 3 3-2 4 3"/></>,
   "user-round": <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
   "messages-square": <><path d="M20.5 11a7.5 7.5 0 0 1-7.5 7.5 7.4 7.4 0 0 1-3.7-.95L4 19l1.4-4A7.4 7.4 0 0 1 4 11a7.5 7.5 0 0 1 7.5-7.5h1.5A7.5 7.5 0 0 1 20.5 11Z"/><path d="M8 10h8M8 13.5h5"/><path d="M7 18.2 5.5 21l3.3-1.1"/></>,
   flame: <><path d="M12 22c4.1 0 7-2.8 7-6.7 0-3.1-1.7-5.3-4.7-8.3-.2 2.1-1.2 3.5-2.5 4.3C11.7 7.2 9.7 4.4 7 2c.3 4.2-3 6.8-3 11.7C4 18.4 7.2 22 12 22Z"/><path d="M12 22c-1.8-1.1-2.8-2.7-2.8-4.4 0-1.4.7-2.5 2-3.7.2 1.5 1 2.3 1.8 2.9.6.5 1 1.2 1 2 0 1.3-.7 2.4-2 3.2Z"/></>,
@@ -872,6 +876,9 @@ export default function Home() {
     } else if (openTarget === "rooms") {
       setActive("rooms");
       setVisitedSections(current => current.has("rooms") ? current : new Set(current).add("rooms"));
+    } else if (openTarget === "lecture-hall") {
+      setActive("lecture-hall");
+      setVisitedSections(current => current.has("lecture-hall") ? current : new Set(current).add("lecture-hall"));
     } else return;
     url.searchParams.delete("open");
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -1416,6 +1423,7 @@ export default function Home() {
           <div className="mobile-account-section-heading"><strong>Study & practise</strong><span>Resources built for your learning</span></div>
           <div className="mobile-account-tool-grid">
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("rooms")}><span className="mobile-account-tool-icon video"><WorkspaceIcon name="video"/></span><strong>Study Rooms</strong></button>
+            <button type="button" className="mobile-account-tool" onClick={()=>selectSection("lecture-hall")}><span className="mobile-account-tool-icon video"><WorkspaceIcon name="presentation"/></span><strong>Lecture Hall</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("study")}><span className="mobile-account-tool-icon questions"><WorkspaceIcon name="book-open"/></span><strong>Study home</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("materials")}><span className="mobile-account-tool-icon clinical"><WorkspaceIcon name="folder-open"/></span><strong>My materials</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("flashcards")}><span className="mobile-account-tool-icon questions"><WorkspaceIcon name="layers"/></span><strong>Flashcards</strong></button>
@@ -1447,7 +1455,7 @@ export default function Home() {
             <button type="button" className="avatar small-avatar account-avatar-button" onClick={() => { if (window.matchMedia("(max-width:760px)").matches) setMoreOpen(true); else selectSection("you"); }} aria-label="Open account settings">{authUser?.name?.[0] || "C"}</button>
           </div>
         </header>
-        {active !== "ask" && active !== "messages" && active !== "rooms" && (
+        {active !== "ask" && active !== "messages" && active !== "rooms" && active !== "lecture-hall" && (
           <button
             type="button"
             className="ask-clerkme-fab"
@@ -1459,7 +1467,7 @@ export default function Home() {
             <span className="ask-clerkme-fab-label">Ask ClerkME</span>
           </button>
         )}
-        <div className={active === "rooms" ? "content study-rooms-workspace-content-hidden" : active === "ask" ? "content ask-clerkme-content" : "content"}>
+        <div className={(active === "rooms" || active === "lecture-hall") ? "content study-rooms-workspace-content-hidden" : active === "ask" ? "content ask-clerkme-content" : "content"}>
           {active !== "ask" && active !== "messages" && active !== "rooms" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
 {active === "ask" && <AskClerkMePanel userKey={authUser.id} userName={authUser.name?.trim().split(/\s+/)[0] || ""} onBack={() => selectSection("overview")}/>} 
 {active === "overview" && <>
@@ -1766,6 +1774,14 @@ export default function Home() {
               userName={authUser?.name || "Medical student"}
               isActive={active === "rooms"}
               onReturnToWorkspace={() => selectSection("rooms")}
+            />
+          </div>
+        )}
+        {visitedSections.has("lecture-hall") && (
+          <div className={"content study-rooms-persistent-content lecture-hall-persistent-content" + (active === "lecture-hall" ? " is-active" : " is-background")}>
+            <LectureHallWorkspace
+              userName={authUser?.name || "Medical student"}
+              isActive={active === "lecture-hall"}
             />
           </div>
         )}
