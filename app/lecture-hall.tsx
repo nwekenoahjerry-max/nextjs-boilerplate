@@ -360,6 +360,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (request && typeof (request as Promise<void>).catch === "function") void (request as Promise<void>).catch(() => {});
       });
       content.querySelector("[data-leave]")?.addEventListener("click", () => void leaveLecture());
+      // Attendance begins only after RealtimeKit confirms that the user is in the room.
+      void fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/presence", {
+        method: "POST", headers: { "Accept": "application/json" }
+      }).then(() => loadSessions()).catch(error => {
+        setMeetingError(error instanceof Error ? error.message : "Your attendance could not be recorded.");
+      });
     };
 
     const initialise = async () => {
@@ -534,8 +540,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     const context = canvas.getContext("2d");
     if (context) {
       context.save();
-      const ratio = canvas.width / Math.max(1, bounds.width);
-      context.scale(ratio, ratio);
+      // The canvas context is already scaled for devicePixelRatio in resize().
+      // Applying scale again on every pointer move causes cumulative zoom.
       context.lineCap = "round"; context.lineJoin = "round"; context.lineWidth = stroke.width;
       context.strokeStyle = stroke.color; context.globalCompositeOperation = stroke.erase ? "destination-out" : "source-over";
       context.beginPath(); context.moveTo(previous[0] * bounds.width, previous[1] * bounds.height);
