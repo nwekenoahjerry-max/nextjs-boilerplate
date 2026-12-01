@@ -711,6 +711,54 @@ export default function StudyRooms({ userName }: { userName: string }) {
     }
   };
 
+
+  const loadCohostMembers = async () => {
+    if (!activeRoomId) return;
+    setLoadingCohosts(true);
+    setCohostNotice("");
+    try {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(activeRoomId) + "/cohosts", {
+        credentials: "same-origin", cache: "no-store",
+        headers: { "Accept": "application/json" }
+      }, 12_000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The co-host list could not be loaded.");
+      setCohostMembers(Array.isArray(data.members) ? data.members as StudyRoomCohost[] : []);
+    } catch (err) {
+      setCohostNotice(err instanceof Error ? err.message : "The co-host list could not be loaded.");
+    } finally {
+      setLoadingCohosts(false);
+    }
+  };
+
+  const toggleCohostPanel = async () => {
+    const nextOpen = !cohostPanelOpen;
+    setCohostPanelOpen(nextOpen);
+    if (nextOpen) await loadCohostMembers();
+  };
+
+  const updateCohostRole = async (member: StudyRoomCohost) => {
+    if (!activeRoomId || cohostBusyUserId) return;
+    const action = member.is_cohost ? "demote" : "promote";
+    setCohostBusyUserId(member.user_id);
+    setCohostNotice("");
+    try {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(activeRoomId) + "/cohosts", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ userId: member.user_id, action })
+      }, 12_000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The co-host role could not be updated.");
+      setCohostNotice(data.message || "The co-host role has been updated.");
+      await loadCohostMembers();
+    } catch (err) {
+      setCohostNotice(err instanceof Error ? err.message : "The co-host role could not be updated.");
+    } finally {
+      setCohostBusyUserId("");
+    }
+  };
+
   const now = clockNow;
   const searchTerm = roomSearch.trim().toLocaleLowerCase();
   const matchesSearch = (room: Room) => !searchTerm || [
