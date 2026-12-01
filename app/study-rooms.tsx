@@ -265,7 +265,12 @@ async function loadRealtimeKitComponents(): Promise<void> {
 
 function loadRealtimeKit(): Promise<RealtimeKitSDK> {
   if (typeof window === "undefined") return Promise.reject(new Error("Meetings are only available in a browser."));
-  if (window.RealtimeKitClient?.init && customElements.get("rtk-meeting")) {
+  if (
+    window.RealtimeKitClient?.init
+    && customElements.get("rtk-ui-provider")
+    && customElements.get("rtk-chat-toggle")
+    && customElements.get("rtk-more-toggle")
+  ) {
     return Promise.resolve(window.RealtimeKitClient);
   }
   if (realtimeKitLoadPromise) return realtimeKitLoadPromise;
@@ -713,7 +718,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
         };
         providerApi.meeting = meeting;
         providerApi.mode = "fill";
-        providerApi.showSetupScreen = true;
 
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = provider;
@@ -766,6 +770,9 @@ export default function StudyRooms({ userName }: { userName: string }) {
         }
 
         meetingMountRef.current?.replaceChildren(provider);
+        // Set this after the provider is connected, so its setup flow and
+        // state-update events are initialised before the student sees the UI.
+        providerApi.showSetupScreen = true;
 
         // Add-ons enhance the meeting, but must never block the core controls.
         void loadRealtimeKitAddons().then(async installer => {
