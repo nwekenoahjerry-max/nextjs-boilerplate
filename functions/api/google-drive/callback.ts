@@ -40,7 +40,7 @@ export const onRequestGet = async (context: AppContext) => {
   const profile = await profileResponse.json().catch(() => ({})) as { email?: string; verified_email?: boolean };
   if (!profileResponse.ok || !profile.email || profile.verified_email === false) return redirect(context.request, "error");
 
-  const previous = await getDriveConnection(context, user.id);
+  const previous = await getDriveConnection(context.env, user.id);
   const encrypted = tokenData.refresh_token
     ? await encryptDriveRefreshToken(context.env, tokenData.refresh_token)
     : previous?.refresh_token_encrypted || "";
