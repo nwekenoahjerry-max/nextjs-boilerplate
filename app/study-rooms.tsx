@@ -467,7 +467,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
         (element as HTMLElement & { meeting?: RealtimeKitMeeting; config?: unknown }).meeting = meeting;
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = element;
-        const syncPolls = () => setPolls(Array.isArray(meeting?.polls?.items) ? [...meeting.polls.items] : []);
+        const syncPolls = () => { const items = meeting?.polls?.items; setPolls(Array.isArray(items) ? [...items] : []); };
         syncPolls();
         pollsUpdateHandler = payload => {
           if (Array.isArray(payload?.polls)) setPolls([...payload.polls]);
