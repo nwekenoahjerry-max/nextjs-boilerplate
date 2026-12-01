@@ -16,12 +16,21 @@ export const onRequestPost = async (context: AppContext) => {
   const token = makeToken();
   const tokenHash = await sha256(token);
   const expiresAt = Math.min(room.ends_at + 24 * 60 * 60, Math.floor(Date.now() / 1000) + 30 * 24 * 60 * 60);
-  await context.env.DB.prepare(
-    "INSERT INTO study_room_invites (id, room_id, token_hash, created_by, max_uses, expires_at) VALUES (?, ?, ?, ?, ?, ?)"
-  ).bind(crypto.randomUUID(), roomId, tokenHash, user.id, Math.max(1, room.max_participants - 1), expiresAt).run();
-  const origin = new URL(context.request.url).origin;
-  return json({
-    inviteUrl: origin + "/?open=rooms&room=" + encodeURIComponent(roomId) + "&invite=" + token,
-    expiresAt: expiresAt * 1000
-  }, 201);
+  try {
+    await context.env.DB.prepare(
+      "INSERT INTO study_room_invites (id, room_id, token_hash, created_by, max_uses, expires_at) VALUES (?, ?, ?, ?, ?, ?)"
+    ).bind(crypto.randomUUID(), roomId, tokenHash, user.id, Math.max(1, room.max_participants - 1), expiresAt).run();
+    const origin = new URL(context.request.url).origin;
+    const inviteUrl = origin + "/?open=rooms&room=" + encodeURIComponent(roomId) + "&invite=" + token;
+    return json({ inviteUrl, expiresAt: expiresAt * 1000 }, 201);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : "Unknown database error.";
+    console.error("[Study Rooms] Invitation link creation failed.", {
+      roomId, userId: user.id, detail: detail.slice(0, 180)
+    });
+    return json({
+      error: "ClerkME could not save the invitation link. Refresh your rooms and retry. If it continues, contact ClerkME support.",
+      code: "INVITE_SAVE_FAILED"
+    }, 503);
+  }
 };

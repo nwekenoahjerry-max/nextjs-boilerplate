@@ -213,3 +213,23 @@
   .study-rooms-stat-row{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
 @media(prefers-reduced-motion:reduce){.study-rooms-room-card{transition:none}}
+
+
+/* Diagnostics and invitation link are always visible, not hidden in browser prompts. */
+.study-rooms-heading-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.study-rooms-connection-ok,.study-rooms-connection-error{display:grid;gap:4px;padding:13px 15px;border-radius:11px;font-size:12px;line-height:1.55}
+.study-rooms-connection-ok{background:#eef7f1;border:1px solid #cfe5d7;color:#235d40}
+.study-rooms-connection-error{background:#fff3ef;border:1px solid #f0d1c8;color:#973e33}
+.study-rooms-connection-ok strong,.study-rooms-connection-error strong{font-size:12px}
+.study-rooms-invite-modal{width:min(100%,620px)}
+.study-rooms-invite-url-label input{font-family:ui-monospace,SFMono-Regular,Consolas,monospace!important;font-size:11px!important;line-height:1.5!important;min-height:52px!important;user-select:all}
+.study-rooms-invite-help{font-size:11px;line-height:1.7;color:#64748b;margin:0 0 16px}
+.study-rooms-copy-fallback,.study-rooms-copy-success{font-size:11px;line-height:1.6;padding:10px 12px;border-radius:9px;margin:0 0 13px}
+.study-rooms-copy-fallback{color:#805a1e;background:#fff7e7;border:1px solid #f0ddb0}
+.study-rooms-copy-success{color:#235d40;background:#eef7f1;border:1px solid #cfe5d7}
+@media(max-width:760px){
+  .study-rooms-heading-actions{width:100%}
+  .study-rooms-heading-actions button{flex:1}
+  .study-rooms-invite-modal{padding:20px 16px}
+  .study-rooms-invite-url-label input{font-size:10px!important}
+}

@@ -2,6 +2,7 @@ import type { Env } from "./auth";
 
 const ACCOUNT_ID = "730b59c2c8256964921b5a031b614a29";
 export const REALTIMEKIT_APP_ID = "f18cde2f-ad58-4bcd-8f28-46b8c5848e3d";
+const REALTIMEKIT_API_TIMEOUT_MS = 15_000;
 
 type ProviderEnvelope<T> = {
   success?: boolean;
@@ -14,7 +15,11 @@ function providerError(payload: ProviderEnvelope<unknown>, status: number) {
   const detail = payload.errors?.map(item => item.message).filter(Boolean).join("; ")
     || payload.error?.message
     || "RealtimeKit request failed.";
-  return new Error("RealtimeKit (" + status + "): " + detail.slice(0, 220));
+  const providerCode = payload.errors?.map(item => item.code).find(code => typeof code === "number");
+  return new Error(
+    "RealtimeKit API request failed (HTTP " + status
+    + (providerCode ? ", code " + providerCode : "") + "): " + detail.slice(0, 180)
+  );
 }
 
 export async function realtimeKitRequest<T>(
@@ -24,24 +29,52 @@ export async function realtimeKitRequest<T>(
   body?: Record<string, unknown>
 ): Promise<T> {
   const apiToken = env.CLOUDFLARE_API_TOKEN?.trim();
-  if (!apiToken) throw new Error("Study Rooms is awaiting its secure RealtimeKit API credential. An administrator must add CLOUDFLARE_API_TOKEN in Cloudflare Pages settings.");
-  const response = await fetch(
-    "https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT_ID + "/realtime/kit/" + REALTIMEKIT_APP_ID + path,
-    {
-      method,
-      headers: {
-        "Authorization": "Bearer " + apiToken,
-        "Content-Type": "application/json",
-        "Accept": "application/json"
-      },
-      ...(body ? { body: JSON.stringify(body) } : {})
+  if (!apiToken) {
+    throw new Error("The CLOUDFLARE_API_TOKEN production secret is missing.");
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), REALTIMEKIT_API_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(
+      "https://api.cloudflare.com/client/v4/accounts/" + ACCOUNT_ID + "/realtime/kit/" + REALTIMEKIT_APP_ID + path,
+      {
+        method,
+        headers: {
+          "Authorization": "Bearer " + apiToken,
+          "Content-Type": "application/json",
+          "Accept": "application/json"
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+        signal: controller.signal
+      }
+    );
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error("RealtimeKit did not respond within 15 seconds. Check the Cloudflare API token and retry.");
     }
-  );
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
+
   const payload = await response.json().catch(() => ({})) as ProviderEnvelope<T>;
-  if (!response.ok || payload.success === false || !payload.data) {
+  if (!response.ok || payload.success === false || payload.data == null) {
     throw providerError(payload, response.status);
   }
   return payload.data;
+}
+
+export async function checkRealtimeKitConnection(env: Env): Promise<{ presets: string[] }> {
+  const presets = await realtimeKitRequest<Array<{ name?: string }>>(env, "/presets", "GET");
+  const names = presets.map(preset => String(preset.name || "")).filter(Boolean);
+  const required = ["group_call_host", "group_call_participant"];
+  const missing = required.filter(name => !names.includes(name));
+  if (missing.length) {
+    throw new Error("RealtimeKit is reachable, but required meeting presets are missing: " + missing.join(", ") + ".");
+  }
+  return { presets: required };
 }
 
 export async function createRealtimeKitMeeting(env: Env, title: string): Promise<string> {

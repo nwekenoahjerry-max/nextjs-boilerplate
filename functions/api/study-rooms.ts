@@ -85,10 +85,19 @@ export const onRequestPost = async (context: AppContext) => {
     }, 201);
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Room creation failed.";
-    if (/CLOUDFLARE_API_TOKEN|secure RealtimeKit API credential/i.test(detail)) {
-      return json({ error: "Study Rooms has been provisioned but needs its server-side RealtimeKit API token before rooms can be created. Add CLOUDFLARE_API_TOKEN in Cloudflare Pages settings." }, 503);
+    console.error("[Study Rooms] Room creation failed.", { roomId: id, stage: "create-meeting-or-save-room", detail: detail.slice(0, 220) });
+    if (/CLOUDFLARE_API_TOKEN.*missing|production secret is missing/i.test(detail)) {
+      return json({ error: "The secure RealtimeKit API token is missing from the production environment. Ask the ClerkME administrator to add CLOUDFLARE_API_TOKEN as a Pages secret, then redeploy.", code: "REALTIMEKIT_TOKEN_MISSING" }, 503);
     }
-    console.error("[Study Rooms] Room creation failed.", { roomId: id, detail: detail.slice(0, 180) });
-    return json({ error: "ClerkME could not create this room. Please try again." }, 502);
+    if (/RealtimeKit API request failed \(HTTP (401|403)/i.test(detail)) {
+      return json({ error: "Cloudflare rejected ClerkME's RealtimeKit API token. Check that it is valid and has Account → Realtime → Realtime Admin permission for the ClerkME account.", code: "REALTIMEKIT_TOKEN_REJECTED" }, 503);
+    }
+    if (/did not respond within 15 seconds|timed out/i.test(detail)) {
+      return json({ error: "Cloudflare RealtimeKit did not respond within 15 seconds. No room was confirmed as created. Please retry once your connection is stable.", code: "REALTIMEKIT_TIMEOUT" }, 504);
+    }
+    if (/RealtimeKit API request failed \(HTTP 429/i.test(detail)) {
+      return json({ error: "Cloudflare RealtimeKit is rate-limiting room creation. Please wait briefly and try again.", code: "REALTIMEKIT_RATE_LIMITED" }, 429);
+    }
+    return json({ error: "Room creation failed: " + detail.slice(0, 220), code: "STUDY_ROOM_CREATE_FAILED" }, 502);
   }
 };

@@ -67,61 +67,108 @@ function roomStatus(room: Room) {
   return "Scheduled";
 }
 
+const REALTIMEKIT_WEB_VERSION = "2.1.0";
+
+function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), timeoutMs);
+  return fetch(url, { ...options, signal: controller.signal })
+    .catch(error => {
+      if (controller.signal.aborted) {
+        throw new Error("The request timed out after " + Math.round(timeoutMs / 1000) + " seconds. Check your connection and retry.");
+      }
+      throw error;
+    })
+    .finally(() => window.clearTimeout(timeout));
+}
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeout = window.setTimeout(() => reject(new Error(message)), timeoutMs);
+    promise.then(value => {
+      window.clearTimeout(timeout);
+      resolve(value);
+    }).catch(error => {
+      window.clearTimeout(timeout);
+      reject(error);
+    });
+  });
+}
+
 function loadRealtimeKit(): Promise<RealtimeKitSDK> {
   if (typeof window === "undefined") return Promise.reject(new Error("Meetings are only available in a browser."));
   if (window.RealtimeKitClient?.init && customElements.get("rtk-meeting")) {
     return Promise.resolve(window.RealtimeKitClient);
   }
 
-  const loadScript = (id: string, src: string, module = false) => new Promise<void>((resolve, reject) => {
-    const existing = document.getElementById(id) as HTMLScriptElement | null;
-    if (existing?.dataset.loaded === "1") { resolve(); return; }
-    if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error("The meeting interface could not be loaded.")), { once: true });
-      return;
-    }
-    const script = document.createElement("script");
-    script.id = id;
-    if (module) script.type = "module";
-    script.src = src;
-    script.async = false;
-    script.onload = () => { script.dataset.loaded = "1"; resolve(); };
-    script.onerror = () => reject(new Error("ClerkME could not load the live meeting interface. Check your connection and retry."));
-    document.head.appendChild(script);
+  const waitForScript = (script: HTMLScriptElement, message: string) => new Promise<void>((resolve, reject) => {
+    if (script.dataset.loaded === "1") { resolve(); return; }
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      script.removeEventListener("load", onLoad);
+      script.removeEventListener("error", onError);
+      if (error) reject(error); else resolve();
+    };
+    const onLoad = () => { script.dataset.loaded = "1"; finish(); };
+    const onError = () => finish(new Error(message));
+    const timeout = window.setTimeout(() => finish(new Error(message + " The download timed out.")), 15_000);
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", onError, { once: true });
   });
 
-  const loadComponents = () => new Promise<void>((resolve, reject) => {
-    if (customElements.get("rtk-meeting")) { resolve(); return; }
-    const id = "clerkme-realtimekit-components";
-    const existing = document.getElementById(id) as HTMLScriptElement | null;
-    if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(new Error("The meeting controls could not be loaded.")), { once: true });
-      return;
+  const loadCore = async () => {
+    const id = "clerkme-realtimekit-core-v" + REALTIMEKIT_WEB_VERSION;
+    let script = document.getElementById(id) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = id;
+      script.src = "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@" + REALTIMEKIT_WEB_VERSION + "/dist/browser.js";
+      script.async = true;
+      script.crossOrigin = "anonymous";
+      document.head.appendChild(script);
     }
-    const script = document.createElement("script");
-    script.id = id;
-    script.type = "module";
-    script.textContent = [
-      'import { defineCustomElements } from "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@latest/loader/index.es2017.js";',
-      "defineCustomElements();"
-    ].join("\n");
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("ClerkME could not load the meeting controls. Check your connection and retry."));
-    document.head.appendChild(script);
-  });
+    await waitForScript(script, "The RealtimeKit video engine could not be loaded. Check your network or content blockers.");
+    if (!window.RealtimeKitClient?.init) {
+      throw new Error("The RealtimeKit video engine loaded but did not expose its initialisation API.");
+    }
+  };
 
-  return Promise.all([
-    loadComponents(),
-    loadScript("clerkme-realtimekit-core", "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@latest/dist/browser.js")
-  ]).then(async () => {
-    await customElements.whenDefined("rtk-meeting");
-    if (!window.RealtimeKitClient?.init) throw new Error("The live meeting service did not initialise. Please refresh and retry.");
-    return window.RealtimeKitClient;
-  });
+  const loadComponents = async () => {
+    if (customElements.get("rtk-meeting")) return;
+    const id = "clerkme-realtimekit-components-v" + REALTIMEKIT_WEB_VERSION;
+    let script = document.getElementById(id) as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = id;
+      script.type = "module";
+      script.textContent = [
+        'import { defineCustomElements } from "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@' + REALTIMEKIT_WEB_VERSION + '/loader/index.es2017.js";',
+        "defineCustomElements();"
+      ].join("\n");
+      document.head.appendChild(script);
+    }
+    await waitForScript(script, "The RealtimeKit meeting controls could not be loaded. Check your network or content blockers.");
+    await withTimeout(
+      customElements.whenDefined("rtk-meeting"),
+      5_000,
+      "The RealtimeKit meeting controls did not register after loading."
+    );
+  };
+
+  return withTimeout(
+    Promise.all([loadCore(), loadComponents()]).then(() => {
+      if (!window.RealtimeKitClient?.init || !customElements.get("rtk-meeting")) {
+        throw new Error("RealtimeKit did not finish initialising. Refresh ClerkME and retry.");
+      }
+      return window.RealtimeKitClient;
+    }),
+    18_000,
+    "RealtimeKit took too long to load. Check your connection, disable any script blocker for clerkme.com.ng, then retry."
+  );
 }
-
 export default function StudyRooms({ userName }: { userName: string }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
@@ -133,12 +180,20 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [joiningRoomId, setJoiningRoomId] = useState("");
   const [endingRoomId, setEndingRoomId] = useState("");
   const [inviteRoomId, setInviteRoomId] = useState("");
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [inviteLink, setInviteLink] = useState("");
+  const [inviteRoomTitle, setInviteRoomTitle] = useState("");
+  const [inviteCopied, setInviteCopied] = useState(false);
+  const [inviteCopyFallback, setInviteCopyFallback] = useState(false);
+  const [checkingConnection, setCheckingConnection] = useState(false);
+  const [connectionStatus, setConnectionStatus] = useState<{ ok: boolean; message: string; latencyMs?: number } | null>(null);
   const [activeRoomId, setActiveRoomId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [roomSearch, setRoomSearch] = useState("");
   const [roomStatusFilter, setRoomStatusFilter] = useState<"all" | "live" | "scheduled">("all");
   const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
+  const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
   const [createTitle, setCreateTitle] = useState("");
   const [createDescription, setCreateDescription] = useState("");
@@ -147,6 +202,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [createDuration, setCreateDuration] = useState("60");
   const [createCapacity, setCreateCapacity] = useState("25");
   const meetingMountRef = useRef<HTMLDivElement>(null);
+  const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
   const meetingElementRef = useRef<HTMLElement | null>(null);
 
@@ -154,10 +210,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/study-rooms", {
+      const response = await fetchWithTimeout("/api/study-rooms", {
         credentials: "same-origin", cache: "no-store",
         headers: { "Accept": "application/json" }
-      });
+      }, 12_000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Your study rooms could not be loaded.");
       setRooms(Array.isArray(data.rooms) ? data.rooms as Room[] : []);
@@ -176,6 +232,38 @@ export default function StudyRooms({ userName }: { userName: string }) {
     return () => window.clearInterval(interval);
   }, []);
 
+  const checkConnection = async () => {
+    if (checkingConnection) return;
+    setCheckingConnection(true);
+    setConnectionStatus(null);
+    try {
+      const response = await fetchWithTimeout("/api/study-rooms/health", {
+        credentials: "same-origin", cache: "no-store",
+        headers: { "Accept": "application/json" }
+      }, 18_000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.ok) {
+        setConnectionStatus({
+          ok: false,
+          message: typeof data.error === "string" ? data.error : "RealtimeKit connection check failed."
+        });
+        return;
+      }
+      setConnectionStatus({
+        ok: true,
+        message: typeof data.message === "string" ? data.message : "RealtimeKit is reachable.",
+        latencyMs: Number(data.latencyMs) || undefined
+      });
+    } catch (err) {
+      setConnectionStatus({
+        ok: false,
+        message: err instanceof Error ? err.message : "The connection check could not be completed."
+      });
+    } finally {
+      setCheckingConnection(false);
+    }
+  };
+
   const joinRoom = useCallback(async (roomId: string, inviteToken = "") => {
     if (joiningRoomId) return;
     setJoiningRoomId(roomId);
@@ -183,12 +271,12 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setMeetingError("");
     setNotice("");
     try {
-      const response = await fetch("/api/study-rooms/" + encodeURIComponent(roomId) + "/join", {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/join", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify(inviteToken ? { inviteToken } : {})
-      });
+      }, 20_000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.authToken !== "string") throw new Error(data.error || "ClerkME could not prepare your meeting access.");
       setActiveRoomId(roomId);
@@ -232,14 +320,27 @@ export default function StudyRooms({ userName }: { userName: string }) {
     const initialise = async () => {
       setMeetingLoading(true);
       setMeetingError("");
+      setMeetingStage("Loading the video and audio controls…");
       try {
         const sdk = await loadRealtimeKit();
         if (cancelled) return;
-        meeting = await sdk.init({ authToken: joinSession.authToken });
+        setMeetingStage("Authenticating your meeting access…");
+        const initPromise = sdk.init({ authToken: joinSession.authToken });
+        try {
+          meeting = await withTimeout(
+            initPromise,
+            20_000,
+            "RealtimeKit did not finish connecting within 20 seconds. Check your network and retry."
+          );
+        } catch (error) {
+          void initPromise.then(lateMeeting => lateMeeting.leave?.()).catch(() => {});
+          throw error;
+        }
         if (cancelled) {
           try { await meeting.leave?.(); } catch {}
           return;
         }
+        setMeetingStage("Opening your camera and microphone setup…");
         element = document.createElement("rtk-meeting");
         element.setAttribute("show-setup-screen", "true");
         element.setAttribute("mode", "fill");
@@ -248,9 +349,13 @@ export default function StudyRooms({ userName }: { userName: string }) {
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = element;
       } catch (err) {
-        setMeetingError(err instanceof Error ? err.message : "The live meeting could not be started.");
+        const message = err instanceof Error ? err.message : "The live meeting could not be started.";
+        setMeetingError(message + " Check that Chrome is allowed to use your camera and microphone.");
       } finally {
-        if (!cancelled) setMeetingLoading(false);
+        if (!cancelled) {
+          setMeetingLoading(false);
+          setMeetingStage("");
+        }
       }
     };
 
@@ -271,7 +376,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setError("");
     setNotice("");
     try {
-      const response = await fetch("/api/study-rooms", {
+      const response = await fetchWithTimeout("/api/study-rooms", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -284,19 +389,20 @@ export default function StudyRooms({ userName }: { userName: string }) {
           durationMinutes: Number(createDuration),
           maxParticipants: Number(createCapacity)
         })
-      });
+      }, 25_000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.room?.id) throw new Error(data.error || "Your study room could not be created.");
       setCreateOpen(false);
+      setInviteLink(typeof data.inviteUrl === "string" ? data.inviteUrl : "");
+      setInviteRoomTitle(data.room.title || createTitle);
+      setInviteCopied(false);
+      setInviteCopyFallback(false);
+      setInviteDialogOpen(Boolean(data.inviteUrl));
       setCreateTitle("");
       setCreateDescription("");
-      try {
-        await navigator.clipboard.writeText(data.inviteUrl);
-        setNotice("Your room is ready. The invitation link has been copied.");
-      } catch {
-        window.prompt("Copy this private invitation link:", data.inviteUrl);
-        setNotice("Your room is ready. Copy the invitation link to share it with classmates.");
-      }
+      setNotice(data.inviteUrl
+        ? "Your study room is ready. Its private invitation link is displayed below."
+        : "Your room was created, but ClerkME did not return an invitation link. Use Invite classmates to generate another.");
       await loadRooms();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Your study room could not be created.");
@@ -308,26 +414,41 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const copyInvite = async (room: Room) => {
     setInviteRoomId(room.id);
     setError("");
+    setNotice("");
     try {
-      const response = await fetch("/api/study-rooms/" + encodeURIComponent(room.id) + "/invite", {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(room.id) + "/invite", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: "{}"
-      });
+      }, 12_000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.inviteUrl !== "string") throw new Error(data.error || "The invitation link could not be created.");
-      try {
-        await navigator.clipboard.writeText(data.inviteUrl);
-        setNotice("Invitation link copied. Share it only with the students you want in this room.");
-      } catch {
-        window.prompt("Copy this private invitation link:", data.inviteUrl);
-        setNotice("Your invitation is ready to copy.");
-      }
+      setInviteLink(data.inviteUrl);
+      setInviteRoomTitle(room.title);
+      setInviteCopied(false);
+      setInviteCopyFallback(false);
+      setInviteDialogOpen(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : "The invitation link could not be created.");
     } finally {
       setInviteRoomId("");
+    }
+  };
+
+  const copyInviteLink = async () => {
+    if (!inviteLink) return;
+    setInviteCopyFallback(false);
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard access is unavailable.");
+      await navigator.clipboard.writeText(inviteLink);
+      setInviteCopied(true);
+      setNotice("Invitation link copied. Share it only with students you want in this room.");
+    } catch {
+      setInviteCopied(false);
+      setInviteCopyFallback(true);
+      inviteInputRef.current?.focus();
+      inviteInputRef.current?.select();
     }
   };
 
@@ -339,7 +460,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setEndingRoomId(room.id);
     setError("");
     try {
-      const response = await fetch("/api/study-rooms/" + encodeURIComponent(room.id), {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(room.id), {
         method: "PATCH",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -370,7 +491,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     if (!window.confirm("End this meeting for everyone? All participants will be disconnected.")) return;
     setMeetingError("");
     try {
-      const response = await fetch("/api/study-rooms/" + encodeURIComponent(activeRoomId), {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(activeRoomId), {
         method: "PATCH", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: JSON.stringify({ action: "end" })
@@ -419,7 +540,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
             </div>
           </header>
           {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => { setJoinSession(null); setTimeout(() => setJoinSession(joinSession), 0); }}>Retry connection</button></div>}
-          {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> Preparing your camera, microphone and meeting controls…</div>}
+          {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> {meetingStage || "Preparing the live meeting…"}</div>}
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
           </div>
@@ -450,8 +571,8 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
           {!providerReady && (
             <div className="study-rooms-setup-alert" role="status">
-              <strong>One final connection step is needed.</strong>
-              <span>The room workspace is ready, but the administrator must add the RealtimeKit API token to ClerkME's Cloudflare Pages secrets before live calls can be created.</span>
+              <strong>Live meeting credentials are not configured.</strong>
+              <span>Room scheduling and invitations are separate from the video service. Run the connection check below to confirm the production RealtimeKit secret and presets.</span>
             </div>
           )}
           {notice && <div className="study-rooms-notice" role="status">{notice}</div>}
@@ -473,8 +594,19 @@ export default function StudyRooms({ userName }: { userName: string }) {
           <section className="study-rooms-list-section" id="study-rooms-list">
             <div className="study-rooms-section-heading">
               <div><span className="study-rooms-eyebrow">YOUR COLLABORATION SPACE</span><h2>My study rooms</h2><p>Rooms you host or have been invited to join.</p></div>
-              <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
+              <div className="study-rooms-heading-actions">
+                <button type="button" className="study-rooms-secondary" onClick={() => void checkConnection()} disabled={checkingConnection}>
+                  {checkingConnection ? "Checking connection…" : "Test connection"}
+                </button>
+                <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
+              </div>
             </div>
+            {connectionStatus && (
+              <div className={connectionStatus.ok ? "study-rooms-connection-ok" : "study-rooms-connection-error"} role="status">
+                <strong>{connectionStatus.ok ? "RealtimeKit connection verified" : "RealtimeKit connection check failed"}</strong>
+                <span>{connectionStatus.message}{connectionStatus.latencyMs ? " Response: " + connectionStatus.latencyMs + " ms." : ""}</span>
+              </div>
+            )}
             <div className="study-rooms-filters">
               <label className="study-rooms-search" htmlFor="study-rooms-search">
                 <span aria-hidden="true">⌕</span>
@@ -563,6 +695,38 @@ export default function StudyRooms({ userName }: { userName: string }) {
           {error && <p className="study-rooms-form-error" role="alert">{error}</p>}
           <div className="study-rooms-modal-actions"><button type="button" className="study-rooms-secondary" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</button><button type="submit" className="study-rooms-primary" disabled={creating || !providerReady}>{creating ? "Creating room…" : "Create room & invite"}</button></div>
         </form>
+      </div>}
+
+      {inviteDialogOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setInviteDialogOpen(false); }}>
+        <section className="study-rooms-create-modal study-rooms-invite-modal" role="dialog" aria-modal="true" aria-labelledby="study-rooms-invite-title">
+          <div className="study-rooms-modal-heading">
+            <div>
+              <span className="study-rooms-eyebrow">PRIVATE ROOM INVITATION</span>
+              <h2 id="study-rooms-invite-title">Invite classmates</h2>
+              <p>{inviteRoomTitle || "Your study room"} · Share this link with the students you want to join.</p>
+            </div>
+            <button type="button" onClick={() => setInviteDialogOpen(false)} aria-label="Close invitation">×</button>
+          </div>
+          <label className="study-rooms-invite-url-label">
+            Invitation link
+            <input
+              ref={inviteInputRef}
+              type="text"
+              readOnly
+              value={inviteLink}
+              onFocus={event => event.currentTarget.select()}
+              onClick={event => event.currentTarget.select()}
+              aria-label="Private invitation link"
+            />
+          </label>
+          <p className="study-rooms-invite-help">Classmates must sign in to ClerkME before joining. Keep this link private; anyone who has it may request access until its use limit or expiry is reached.</p>
+          {inviteCopyFallback && <p className="study-rooms-copy-fallback" role="status">Your browser blocked automatic copying. The link is selected above — press Ctrl+C to copy it.</p>}
+          {inviteCopied && <p className="study-rooms-copy-success" role="status">Invitation link copied to your clipboard.</p>}
+          <div className="study-rooms-modal-actions">
+            <button type="button" className="study-rooms-secondary" onClick={() => setInviteDialogOpen(false)}>Close</button>
+            <button type="button" className="study-rooms-primary" onClick={() => void copyInviteLink()} disabled={!inviteLink}>Copy invitation link</button>
+          </div>
+        </section>
       </div>}
     </section>
   );
