@@ -742,14 +742,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           </div>
         </header>
 
-        <div className="lecture-hall-mobile-topbar">
-          <div>
-            <span className="lecture-hall-eyebrow">CLERKME · LIVE LEARNING</span>
-            <h1>Virtual Lecture Hall</h1>
-            <p>Live teaching, shared blackboards and class Q&amp;A.</p>
-          </div>
-          {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create lecture</button>}
-        </div>
 
         <div className="lecture-hall-stat-grid">
           <article><span className="lecture-hall-stat-icon">◉</span><div><strong>{live.length}</strong><span>Live now</span></div></article>
