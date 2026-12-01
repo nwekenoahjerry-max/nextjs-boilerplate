@@ -153,7 +153,7 @@ export async function shareDriveRecording(
   email: string,
   lectureTitle: string
 ): Promise<void> {
-  const token = await googleAccessToken(env, encryptedRefreshToken);
+  const token = accessToken;
   const url = new URL("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/permissions");
   url.searchParams.set("sendNotificationEmail", "true");
   url.searchParams.set("emailMessage", "Your ClerkME lecture recording is ready: " + lectureTitle.slice(0, 120));
