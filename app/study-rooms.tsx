@@ -16,7 +16,7 @@ type Room = {
   timezone: string;
   max_participants: number;
   host_name: string;
-  member_role: "host" | "participant";
+  member_role: "host" | "cohost" | "participant";
   participant_count: number;
 };
 
@@ -26,6 +26,13 @@ type JoinSession = {
   title: string;
   role: "host" | "participant";
   expiresAt: number;
+};
+
+type StudyRoomCohost = {
+  user_id: string;
+  full_name: string;
+  is_cohost: boolean;
+  joined_at: number | null;
 };
 
 type StudyRoomPoll = {
@@ -41,6 +48,7 @@ type RealtimeKitMeeting = {
   leave?: () => Promise<unknown> | unknown;
   self?: {
     id?: string;
+    userId?: string;
     enableScreenShare?: () => Promise<unknown>;
   };
   polls?: {
@@ -55,7 +63,7 @@ type RealtimeKitSDK = {
   init: (options: { authToken: string }) => Promise<RealtimeKitMeeting>;
 };
 type RealtimeKitAddonInstaller = {
-  install: (meeting: RealtimeKitMeeting, role: "host" | "participant") => Promise<unknown>;
+  install: (meeting: RealtimeKitMeeting, role: "host" | "cohost" | "participant") => Promise<unknown>;
 };
 
 declare global {
@@ -217,7 +225,7 @@ function loadRealtimeKitAddons(): Promise<RealtimeKitAddonInstaller> {
         'import MicHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/mic-host-control?target=es2022";',
         'import ChatHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/chat-host-control?target=es2022";',
         'window.ClerkMeRealtimeKitAddons = { install: async (meeting, role) => {',
-        '  const host = role === "host";',
+        '  const host = role !== "participant";',
         '  const addons = [];',
         '  addons.push(await HandRaise.init({ meeting, canRaiseHand: true, canManageRaisedHand: host }));',
         '  addons.push(await ReactionsManagerAddon.init({ meeting, canSendReactions: true, reactions: [',
@@ -227,7 +235,7 @@ function loadRealtimeKitAddons(): Promise<RealtimeKitAddonInstaller> {
         '    { emoji: "🎉", label: "Celebrate" }',
         '  ] }));',
         '  if (host) {',
-        '    const options = { meeting, hostPresets: ["group_call_host"], targetPresets: ["group_call_participant"], addActionInParticipantMenu: true };',
+        '    const options = { meeting, hostPresets: ["group_call_host", "group_call_cohost"], targetPresets: ["group_call_participant"], addActionInParticipantMenu: true };',
         '    addons.push(await CameraHostControl.init(options));',
         '    addons.push(await MicHostControl.init(options));',
         '    addons.push(await ChatHostControl.init(options));',
@@ -300,6 +308,11 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [pollOptionFour, setPollOptionFour] = useState("");
   const [creatingPoll, setCreatingPoll] = useState(false);
   const [votingPollId, setVotingPollId] = useState("");
+  const [cohostPanelOpen, setCohostPanelOpen] = useState(false);
+  const [cohostMembers, setCohostMembers] = useState<StudyRoomCohost[]>([]);
+  const [loadingCohosts, setLoadingCohosts] = useState(false);
+  const [cohostBusyUserId, setCohostBusyUserId] = useState("");
+  const [cohostNotice, setCohostNotice] = useState("");
   const [createTitle, setCreateTitle] = useState("");
   const [createDescription, setCreateDescription] = useState("");
   const [createType, setCreateType] = useState("study_group");
@@ -389,7 +402,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
         authToken: data.authToken,
         meetingId: data.meetingId,
         title: data.title || "ClerkME Study Room",
-        role: data.role === "host" ? "host" : "participant",
+        role: data.role === "host" ? "host" : data.role === "cohost" ? "cohost" : "participant",
         expiresAt: Number(data.expiresAt) || Date.now() + 60 * 60_000
       });
       setMeetingLoading(true);
@@ -744,7 +757,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
             </div>
             {polls.length ? <div className="study-rooms-poll-list">
               {polls.map(poll => {
-                const participantId = meetingInstanceRef.current?.self?.id;
+                const participantId = meetingInstanceRef.current?.self?.userId;
                 const hasVoted = Boolean(participantId && poll.voted?.includes(participantId));
                 const totalVotes = poll.options.reduce((total, option) => total + Number(option.count || 0), 0);
                 return <article className="study-rooms-poll-card" key={poll.id}>
