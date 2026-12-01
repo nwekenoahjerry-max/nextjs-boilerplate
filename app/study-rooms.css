@@ -825,9 +825,10 @@
 .study-rooms-rtk-more-menu{display:flex!important;flex-direction:column!important;gap:5px!important;min-width:190px!important}
 .study-rooms-rtk-controlbar rtk-more-toggle [slot="more-elements"]{display:flex!important;flex-direction:column!important;gap:6px!important}
 .study-rooms-rtk-provider rtk-participants-audio,
-.study-rooms-rtk-provider rtk-dialog-manager,
 .study-rooms-rtk-provider rtk-notifications{position:absolute!important;z-index:60!important;pointer-events:none!important}
-.study-rooms-rtk-provider rtk-dialog-manager{inset:0!important}
+.study-rooms-rtk-provider rtk-dialog-manager{
+  position:absolute!important;z-index:70!important;inset:0!important;pointer-events:auto!important;
+}
 .study-rooms-rtk-provider rtk-notifications{top:8px!important;right:8px!important}
 .study-rooms-rtk-provider rtk-participants-audio{width:0!important;height:0!important}
 .study-rooms-rtk-provider rtk-setup-screen,
