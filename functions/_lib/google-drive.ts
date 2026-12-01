@@ -46,7 +46,7 @@ export async function getDriveConnection(context: AppContext, userId: string): P
     "SELECT user_id, google_email, refresh_token_encrypted, folder_id FROM google_drive_connections WHERE user_id = ? LIMIT 1"
   ).bind(userId).first<DriveConnection>();
 }
-async function googleAccessToken(env: Env, encryptedRefreshToken: string): Promise<string> {
+export async function googleDriveAccessToken(env: Env, encryptedRefreshToken: string): Promise<string> {
   if (!env.GOOGLE_CLIENT_SECRET) throw new Error("Google Drive OAuth client secret is not configured.");
   const refreshToken = await decryptDriveRefreshToken(env, encryptedRefreshToken);
   const body = new URLSearchParams({
@@ -79,7 +79,7 @@ async function driveRequest<T>(accessToken: string, url: string, init: RequestIn
   return payload;
 }
 export async function createDriveFolder(env: Env, encryptedRefreshToken: string): Promise<string> {
-  const token = await googleAccessToken(env, encryptedRefreshToken);
+  const token = await googleDriveAccessToken(env, encryptedRefreshToken);
   const folder = await driveRequest<{ id?: string }>(
     token,
     "https://www.googleapis.com/drive/v3/files?fields=id",
@@ -101,7 +101,7 @@ export async function uploadRecordingToDrive(
   if (!Number.isSafeInteger(input.fileSize) || input.fileSize <= 0 || input.fileSize > 2_000_000_000) {
     throw new Error("The recording file size is unavailable or exceeds the current 2 GB transfer limit.");
   }
-  const token = await googleAccessToken(env, connection.refresh_token_encrypted);
+  const token = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
   const source = await fetch(input.downloadUrl, { headers: { Accept: "video/mp4" } });
   if (!source.ok || !source.body) throw new Error("The RealtimeKit recording could not be downloaded (HTTP " + source.status + ").");
   const metadata = {
@@ -148,8 +148,7 @@ export async function uploadRecordingToDrive(
   return uploaded;
 }
 export async function shareDriveRecording(
-  env: Env,
-  encryptedRefreshToken: string,
+  accessToken: string,
   fileId: string,
   email: string,
   lectureTitle: string
