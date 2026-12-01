@@ -41,8 +41,8 @@ async function decryptDriveRefreshToken(env: Env, value: string): Promise<string
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decodeBase64(ivPart) }, key, decodeBase64(cipherPart));
   return new TextDecoder().decode(plain);
 }
-export async function getDriveConnection(context: AppContext, userId: string): Promise<DriveConnection | null> {
-  return context.env.DB.prepare(
+export async function getDriveConnection(env: Env, userId: string): Promise<DriveConnection | null> {
+  return env.DB.prepare(
     "SELECT user_id, google_email, refresh_token_encrypted, folder_id FROM google_drive_connections WHERE user_id = ? LIMIT 1"
   ).bind(userId).first<DriveConnection>();
 }
