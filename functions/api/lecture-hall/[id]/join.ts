@@ -34,9 +34,13 @@ export const onRequestPost = async (context: AppContext) => {
   ).bind(id, user.id).first<{ participant_role: "presenter" | "viewer" }>();
 
   if (!isPresenter && !existing && session.visibility !== "public") {
-    if (!inviteToken || !/^[a-f0-9]{64}$/i.test(inviteToken) || await sha256(inviteToken.toLowerCase()) !== await context.env.DB.prepare(
+    const invite = inviteToken && /^[a-f0-9]{64}$/i.test(inviteToken)
+      ? await sha256(inviteToken.toLowerCase())
+      : "";
+    const stored = await context.env.DB.prepare(
       "SELECT invite_token_hash FROM lecture_sessions WHERE id = ? LIMIT 1"
-    ).bind(id).then(result => result?.invite_token_hash || "")) {
+    ).bind(id).first<{ invite_token_hash: string }>();
+    if (!invite || invite !== stored?.invite_token_hash) {
       return json({ error: "A valid lecture invitation is required to join this private session." }, 403);
     }
   }
