@@ -176,7 +176,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   useEffect(() => { void loadSessions(); }, [loadSessions]);
 
   const loadDriveStatus = useCallback(async () => {
-    if (!canCreate) return;
     setDriveLoading(true);
     try {
       const data = await fetchJson("/api/google-drive/status");
@@ -188,7 +187,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     } finally {
       setDriveLoading(false);
     }
-  }, [canCreate]);
+  }, []);
 
   useEffect(() => { void loadDriveStatus(); }, [loadDriveStatus]);
 
@@ -972,7 +971,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy || !driveConnected}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
                 {recordingStatus === "ready" && recordingUrl && <a className="lecture-hall-primary lecture-hall-recording-watch" href={recordingUrl} target="_blank" rel="noreferrer">Watch recording</a>}
-                {joinSession.role === "presenter" && !driveConnected && recordingStatus === "not_recorded" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Connect Drive</button>}
+                {joinSession.role === "presenter" && !driveConnected && recordingStatus !== "recording" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Connect Drive</button>}
               </div>
             </section>}
             <section className="lecture-hall-learning-tools">
