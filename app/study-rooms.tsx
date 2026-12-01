@@ -958,7 +958,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
                   <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave room</button>
                 </div>
               </div>
-            </div>
+            </div>}
           </div>
           <p className="study-rooms-privacy-note">Only share learning materials and fictional cases. Do not share identifiable patient information. Recording should only be started with participants' knowledge and consent.</p>
         </div>
