@@ -66,18 +66,14 @@ export const onRequestPost = async (context: AppContext) => {
     const inserted = await context.env.DB.prepare(`
       INSERT OR IGNORE INTO lecture_attendance
         (lecture_id, user_id, participant_role, first_joined_at, last_joined_at, active_since, join_count)
-      SELECT ?, ?, ?, ?, ?, ?, 1
+      SELECT ?, ?, ?, NULL, NULL, NULL, 0
       WHERE (SELECT COUNT(*) FROM lecture_attendance WHERE lecture_id = ?) < (
         SELECT max_participants FROM lecture_sessions WHERE id = ?
       )
-    `).bind(id, user.id, role, now, now, now, id, id).run() as { meta?: { changes?: number } };
+    `).bind(id, user.id, role, id, id).run() as { meta?: { changes?: number } };
     if (!inserted?.meta?.changes) {
       return json({ error: "This lecture has reached its 100-person capacity." }, 409);
     }
-  } else {
-    await context.env.DB.prepare(
-      "UPDATE lecture_attendance SET last_joined_at = ?, active_since = ?, join_count = join_count + 1 WHERE lecture_id = ? AND user_id = ?"
-    ).bind(now, now, id, user.id).run();
   }
 
   await context.env.DB.prepare(
