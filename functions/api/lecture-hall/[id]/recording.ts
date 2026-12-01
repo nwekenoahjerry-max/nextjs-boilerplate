@@ -63,7 +63,7 @@ export const onRequestPost = async (context: AppContext) => {
     if (["recording", "uploading", "sharing"].includes(session.recording_status)) {
       return json({ error: "A recording is already in progress or being delivered." }, 409);
     }
-    const drive = await getDriveConnection(context, user.id);
+    const drive = await getDriveConnection(context.env, user.id);
     if (!drive) return json({ error: "Connect your Google Drive before starting a lecture recording." }, 409);
     try {
       const recording = await startRealtimeKitRecording(context.env, session.realtimekit_meeting_id);
