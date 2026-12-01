@@ -698,3 +698,12 @@ html[data-theme="dark"] .lecture-hall-back{background:#22364e;border-color:#3248
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-participants-toggle,
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-pip-toggle{width:40px;min-width:40px}
 }
+
+.lecture-hall-controlbar .lecture-hall-control-item>rtk-pip-toggle{
+  display:flex;width:40px;height:36px;min-width:40px;min-height:36px;
+  align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.14);
+  border-radius:9px;background:rgba(255,255,255,.085);color:#fff;
+}
+.lecture-hall-controlbar .lecture-hall-control-item>rtk-pip-toggle:hover{
+  background:rgba(255,255,255,.16);
+}
