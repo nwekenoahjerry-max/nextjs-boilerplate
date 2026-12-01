@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import "./study-rooms.css";
 
 type Room = {
@@ -200,12 +200,13 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
   useEffect(() => {
     const url = new URL(window.location.href);
-    const openTarget = url.searchParams.get("open");
     const roomId = url.searchParams.get("room");
     const inviteToken = url.searchParams.get("invite") || "";
-    if (openTarget === "rooms" && roomId) {
+    if (roomId) {
       void joinRoom(roomId, inviteToken);
+      url.searchParams.delete("room");
       url.searchParams.delete("invite");
+      url.searchParams.delete("open");
       window.history.replaceState({}, "", url.pathname + url.search + url.hash);
     }
   // The invitation is processed once on mount; joinRoom is stable for the loaded workspace.
@@ -253,7 +254,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     };
   }, [joinSession]);
 
-  const createRoom = async (event: React.FormEvent<HTMLFormElement>) => {
+  const createRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (creating) return;
     setCreating(true);
@@ -382,7 +383,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
             <div className="study-rooms-hero-copy">
               <span className="study-rooms-eyebrow">LEARN TOGETHER · TEACH TOGETHER</span>
               <h1>Study Rooms</h1>
-              <p>Meet classmates, lead revision sessions, present lectures and work through clinical topics together — all inside ClerkME.</p>
+              <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Meet classmates, lead revision sessions, present lectures and work through clinical topics together — all inside ClerkME.</p>
               <div className="study-rooms-hero-actions">
                 <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
                 <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
