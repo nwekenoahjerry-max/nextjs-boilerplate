@@ -871,7 +871,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 }
 
 
-type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "people" | "pen" | "highlighter" | "eraser" | "clear";
+type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "people" | "pen" | "highlighter" | "eraser" | "clear" | "refresh";
 function LectureHallIcon({ name }: { name: LectureHallIconName }) {
   const artwork = {
     back: <><path d="M19 12H5M12 19l-7-7 7-7"/></>,
@@ -883,7 +883,8 @@ function LectureHallIcon({ name }: { name: LectureHallIconName }) {
     pen: <><path d="m4 20 4.5-1 10-10a2.12 2.12 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></>,
     highlighter: <><path d="m4 16 8-8 5 5-8 8H4z"/><path d="m12 8 3-3 5 5-3 3M3 21h18"/></>,
     eraser: <><path d="m7 21-5-5a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l8 8a2 2 0 0 1 0 3l-6 6z"/><path d="m9 9 8 8M14 21h7"/></>,
-    clear: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></>
+    clear: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></>,
+    refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></>
   };
   return <svg className="lecture-hall-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{artwork[name]}</svg>;
 }
