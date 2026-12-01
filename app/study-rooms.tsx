@@ -46,6 +46,13 @@ type RealtimeKitParticipant = { id: string; name?: string; userId?: string };
 type RealtimeKitMeeting = {
   join?: () => Promise<unknown>;
   leave?: () => Promise<unknown> | unknown;
+  meta?: {
+    socketState?: { state?: string } | string;
+    socketConnectionState?: { state?: string } | string;
+    on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void;
+    off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void;
+    removeListener?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void;
+  };
   self?: {
     id?: string;
     userId?: string;
@@ -463,6 +470,8 @@ export default function StudyRooms({ userName }: { userName: string }) {
     let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
     let uiStateHandler: ((event: Event) => void) | null = null;
+    let socketConnectionHandler: ((payload: { state?: string }) => void) | null = null;
+    let setupStatusElement: HTMLDivElement | null = null;
     let extrasCleanup: (() => void) | null = null;
     let renderedState = "";
 
@@ -479,21 +488,65 @@ export default function StudyRooms({ userName }: { userName: string }) {
       void loadRooms();
     };
 
+    const getSocketConnectionState = () => {
+      const meta = meeting?.meta;
+      const socketState = meta?.socketState;
+      const currentState = typeof socketState === "string"
+        ? socketState
+        : socketState?.state;
+      const alternateState = meta?.socketConnectionState;
+      return String(
+        currentState
+        || (typeof alternateState === "string" ? alternateState : alternateState?.state)
+        || "connecting"
+      ).toLowerCase();
+    };
+
+    const updateSetupStatus = () => {
+      if (!setupStatusElement) return;
+      const state = getSocketConnectionState();
+      setupStatusElement.dataset.state = state;
+      if (state === "connected") {
+        setupStatusElement.textContent = "Connected to the meeting service — ready to join";
+      } else if (state === "failed") {
+        setupStatusElement.textContent = "The meeting connection failed. Check your internet connection and reopen the room.";
+      } else if (state === "reconnecting" || state === "disconnected") {
+        setupStatusElement.textContent = "Reconnecting to the meeting service…";
+      } else {
+        setupStatusElement.textContent = "Connecting securely to the meeting service…";
+      }
+    };
+
     const renderSetupScreen = () => {
-      if (!meetingContent || renderedState === "setup") return;
+      // Do not mark the setup screen as rendered until the meeting exists.
+      // Previously this ran during DOM construction while the meeting was null.
+      // That left an unbound setup component and later state updates skipped
+      // the code that should have supplied the real meeting instance.
+      if (!meetingContent || !meeting) return;
+
+      let setupScreen = meetingContent.querySelector("rtk-setup-screen") as
+        (HTMLElement & { meeting?: RealtimeKitMeeting }) | null;
+      if (!setupStatusElement || setupStatusElement.parentElement !== meetingContent) {
+        setupStatusElement = document.createElement("div");
+        setupStatusElement.className = "study-rooms-setup-status";
+        setupStatusElement.setAttribute("role", "status");
+        setupStatusElement.setAttribute("aria-live", "polite");
+        meetingContent.prepend(setupStatusElement);
+      }
+
+      if (!setupScreen) {
+        setupScreen = document.createElement("rtk-setup-screen") as HTMLElement & {
+          meeting?: RealtimeKitMeeting;
+        };
+        setupScreen.meeting = meeting;
+        setupScreen.classList.add("study-rooms-setup-screen");
+        meetingContent.append(setupScreen);
+      } else if (setupScreen.meeting !== meeting) {
+        setupScreen.meeting = meeting;
+      }
+
       renderedState = "setup";
-      // The Web Components API marks the meeting property as required on
-      // rtk-setup-screen. Bind it explicitly as well as through the provider:
-      // this keeps the pre-join Join action connected when the screen is
-      // dynamically mounted inside ClerkME's custom split-UI container.
-      const setupScreen = document.createElement("rtk-setup-screen") as HTMLElement & {
-        meeting?: RealtimeKitMeeting;
-      };
-      if (meeting) setupScreen.meeting = meeting;
-      meetingContent.replaceChildren(setupScreen);
-      // Re-apply after connection so Stencil receives the meeting even if
-      // the custom element initialises its properties during connectedCallback.
-      if (meeting) setupScreen.meeting = meeting;
+      updateSetupStatus();
     };
 
     const renderWaitingScreen = () => {
@@ -861,7 +914,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
         meetingContent.style.minHeight = "0";
         meetingContent.style.display = "flex";
         meetingContent.style.flexDirection = "column";
-        renderSetupScreen();
+        // The setup screen is created only after meeting initialisation.
         provider.append(meetingContent);
 
         // Required support elements: remote audio, dialogs and notifications.
@@ -888,6 +941,9 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = provider;
+
+        socketConnectionHandler = () => updateSetupStatus();
+        meeting.meta?.on?.("socketConnectionUpdate", socketConnectionHandler);
 
         uiStateHandler = syncUiState;
         provider.addEventListener("rtkStatesUpdate", uiStateHandler);
@@ -939,6 +995,11 @@ export default function StudyRooms({ userName }: { userName: string }) {
         // The provider inputs are assigned before connection so its
         // connectedCallback sees the correct setup-first mode and meeting.
         meetingMountRef.current?.replaceChildren(provider);
+        // The provider is now connected and has created its scoped store.
+        // Explicitly mount the setup screen with the real meeting instance.
+        if (!meeting.self?.roomJoined && meeting.self?.roomState !== "waitlisted") {
+          renderSetupScreen();
+        }
 
       } catch (err) {
         const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
@@ -963,6 +1024,13 @@ export default function StudyRooms({ userName }: { userName: string }) {
       try {
         if (roomJoinedHandler) meeting?.self?.removeListener?.("roomJoined", roomJoinedHandler);
         if (roomLeftHandler) meeting?.self?.removeListener?.("roomLeft", roomLeftHandler);
+        if (socketConnectionHandler) {
+          if (meeting?.meta?.off) {
+            meeting.meta.off("socketConnectionUpdate", socketConnectionHandler);
+          } else {
+            meeting?.meta?.removeListener?.("socketConnectionUpdate", socketConnectionHandler);
+          }
+        }
         if (uiStateHandler && provider) provider.removeEventListener("rtkStatesUpdate", uiStateHandler);
       } catch {}
       try { void meeting?.leave?.(); } catch {}
