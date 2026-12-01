@@ -12,6 +12,8 @@ ClerkME does not store the lecture MP4 in its own application database or R2 mat
 6. The Worker grants view access to students who actually joined the lecture. It processes access grants in small batches and retries individual failures.
 7. ClerkME shows the Drive watch link only to the lecturer and attendees whose Drive permission was confirmed.
 
+**How the student receives it:** the lecturer remains the owner of one MP4 in the lecturer's Google Drive. Each attendee receives an email invitation and view-only permission; the video appears in that attendee's Google Drive under **Shared with me**. This does not create a second physical copy inside every attendee's My Drive. An attendee can add a shortcut to My Drive. Automatically copying independent files into each student's personal Drive would require each student to connect their own Google Drive account and grant ClerkME permission.
+
 RealtimeKit's temporary download URL is retained only while a transfer is pending; its recording guide states that these provider-side files are removed after seven days. The worker therefore needs to be deployed and its cron trigger enabled.
 
 ## Google Cloud setup
