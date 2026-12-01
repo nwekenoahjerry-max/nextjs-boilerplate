@@ -1459,7 +1459,7 @@ export default function Home() {
             <span className="ask-clerkme-fab-label">Ask ClerkME</span>
           </button>
         )}
-        <div className={active === "ask" ? "content ask-clerkme-content" : "content"}>
+        <div className={active === "rooms" ? "content study-rooms-workspace-content-hidden" : active === "ask" ? "content ask-clerkme-content" : "content"}>
           {active !== "ask" && active !== "messages" && active !== "rooms" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
 {active === "ask" && <AskClerkMePanel userKey={authUser.id} userName={authUser.name?.trim().split(/\s+/)[0] || ""} onBack={() => selectSection("overview")}/>} 
 {active === "overview" && <>
@@ -1758,9 +1758,17 @@ export default function Home() {
           {active === "game" && <><div className="page-intro"><div className="eyebrow">SUBJECT- AND MATERIAL-ADAPTIVE LEARNING</div><h1>Flight simulator</h1><p>Practise with questions from your selected subject and uploaded study materials.</p></div><AdaptiveFlightGame onOpenMaterials={()=>setActive("materials")}/></>}
           {active === "simulation" && <ClinicalSimulation/>}
           {(active === "qbank" || visitedSections.has("qbank")) && <div className="workspace-preserved-panel" hidden={active !== "qbank"}><LearningQuestionBank/></div>}
-          {active === "rooms" && <StudyRoomsWorkspace userName={authUser?.name || "Medical student"}/>}
           {active === "messages" && <MessagingEntryErrorBoundary><ClerkMeMessagingHub userId={authUser.id} initialSection={messagingInitialSection}/></MessagingEntryErrorBoundary>}
         </div>
+        {visitedSections.has("rooms") && (
+          <div className={"content study-rooms-persistent-content" + (active === "rooms" ? " is-active" : " is-background")}>
+            <StudyRoomsWorkspace
+              userName={authUser?.name || "Medical student"}
+              isActive={active === "rooms"}
+              onReturnToWorkspace={() => selectSection("rooms")}
+            />
+          </div>
+        )}
       </section>
       {showSignOutConfirm && (
         <div

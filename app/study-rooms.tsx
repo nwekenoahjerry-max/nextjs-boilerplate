@@ -315,7 +315,7 @@ function loadRealtimeKit(): Promise<RealtimeKitSDK> {
   return realtimeKitLoadPromise;
 }
 
-export default function StudyRooms({ userName }: { userName: string }) {
+export default function StudyRooms({ userName, isActive = true, onReturnToWorkspace }: { userName: string; isActive?: boolean; onReturnToWorkspace?: () => void }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [providerReady, setProviderReady] = useState(false);
@@ -340,6 +340,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
   const [meetingMinimized, setMeetingMinimized] = useState(false);
+  const wasWorkspaceActiveRef = useRef(isActive);
   const [meetingRetry, setMeetingRetry] = useState(0);
   const [meetingConnectionState, setMeetingConnectionState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingStage, setMeetingStage] = useState("");
@@ -359,6 +360,19 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
   const meetingElementRef = useRef<HTMLElement | null>(null);
+
+  // Keep the RealtimeKit provider mounted as the student navigates between
+  // ClerkME workspaces. Leaving Study Rooms minimises the existing session;
+  // returning to Study Rooms restores it without creating a new meeting.
+  useEffect(() => {
+    const wasActive = wasWorkspaceActiveRef.current;
+    if (wasActive && !isActive && joinSession) {
+      setMeetingMinimized(true);
+    } else if (!wasActive && isActive && meetingMinimized) {
+      setMeetingMinimized(false);
+    }
+    wasWorkspaceActiveRef.current = isActive;
+  }, [isActive, joinSession, meetingMinimized]);
 
   const loadRooms = useCallback(async () => {
     setLoading(true);
@@ -1491,7 +1505,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
 
   return (
-    <section className="study-rooms-workspace">
+    <section className={"study-rooms-workspace" + (!isActive ? (meetingMinimized ? " is-detached" : " is-inactive") : "")}>
       {joinSession ? (
         <div className={"study-rooms-live-shell" + (meetingMinimized ? " is-minimized" : "")}>
           {cohostPanelOpen && joinSession.role === "host" && <section className="study-rooms-cohost-panel" aria-label="Manage co-hosts">
@@ -1511,7 +1525,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
-            {meetingMinimized && <button type="button" className="study-rooms-mini-restore" onClick={() => setMeetingMinimized(false)} aria-label="Return to meeting">↗ Return to meeting</button>}
+            {meetingMinimized && <button type="button" className="study-rooms-mini-restore" onClick={() => { onReturnToWorkspace?.(); setMeetingMinimized(false); }} aria-label="Return to meeting">↗ Return to meeting</button>}
             {meetingLoading && <div className="study-rooms-meeting-loading-overlay" role="status"><span className="study-rooms-spinner"/><strong>{meetingStage || "Preparing your classroom…"}</strong><span>Connecting your meeting controls and media.</span></div>}
             {meetingError && <div className="study-rooms-meeting-status" role="alert">
               <div className="study-rooms-meeting-status-card">

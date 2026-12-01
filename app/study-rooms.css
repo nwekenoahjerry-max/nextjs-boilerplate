@@ -1197,3 +1197,59 @@
   border-color:rgba(170,194,220,.22)!important;
 }
 .study-rooms-rtk-more-menu .study-rooms-reaction-picker[hidden]{display:none!important}
+
+
+/* Persistent Study Room host: keep RealtimeKit mounted outside the active workspace. */
+.main-area .study-rooms-workspace-content-hidden{display:none!important}
+.main-area .study-rooms-persistent-content.is-active{
+  display:block!important;
+  width:100%!important;
+  max-width:1300px!important;
+  margin:0 auto!important;
+}
+.main-area .study-rooms-persistent-content.is-background{
+  display:block!important;
+  position:static!important;
+  width:0!important;
+  max-width:0!important;
+  height:0!important;
+  min-height:0!important;
+  margin:0!important;
+  padding:0!important;
+  overflow:visible!important;
+  animation:none!important;
+  transform:none!important;
+  pointer-events:none!important;
+}
+.study-rooms-workspace.is-inactive{display:none!important}
+.study-rooms-workspace.is-detached{
+  display:block!important;
+  position:static!important;
+  width:0!important;
+  max-width:0!important;
+  height:0!important;
+  min-height:0!important;
+  margin:0!important;
+  padding:0!important;
+  overflow:visible!important;
+  pointer-events:none!important;
+}
+.study-rooms-workspace.is-detached>.study-rooms-live-shell.is-minimized{
+  position:fixed!important;
+  top:auto!important;
+  right:14px!important;
+  bottom:calc(90px + env(safe-area-inset-bottom))!important;
+  left:auto!important;
+  z-index:10050!important;
+  pointer-events:auto!important;
+}
+.study-rooms-workspace.is-detached>.study-rooms-live-shell.is-minimized .study-rooms-mini-restore{
+  pointer-events:auto!important;
+}
+@media(max-width:760px){
+  .main-area .study-rooms-persistent-content.is-active{padding:30px 17px 35px!important}
+  .study-rooms-workspace.is-detached>.study-rooms-live-shell.is-minimized{
+    right:9px!important;
+    bottom:calc(88px + env(safe-area-inset-bottom))!important;
+  }
+}
