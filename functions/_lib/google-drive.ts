@@ -101,9 +101,10 @@ export async function createDriveFolder(env: Env, encryptedRefreshToken: string)
 export async function uploadRecordingToDrive(
   env: Env,
   connection: DriveConnection,
-  input: { downloadUrl: string; fileName: string; fileSize: number; lectureId: string }
+  input: { downloadUrl: string; fileName: string; fileSize: number; lectureId?: string; studyRoomId?: string }
 ): Promise<DriveFile> {
   if (!/^https:\/\//i.test(input.downloadUrl)) throw new Error("RealtimeKit returned an invalid recording download address.");
+  if (!input.lectureId && !input.studyRoomId) throw new Error("A lecture or study room ID is required to identify this recording.");
   if (!Number.isSafeInteger(input.fileSize) || input.fileSize <= 0 || input.fileSize > 2_000_000_000) {
     throw new Error("The recording file size is unavailable or exceeds the current 2 GB transfer limit.");
   }
@@ -114,7 +115,9 @@ export async function uploadRecordingToDrive(
     name: input.fileName,
     mimeType: "video/mp4",
     parents: connection.folder_id ? [connection.folder_id] : undefined,
-    appProperties: { clerkmeLectureId: input.lectureId }
+    appProperties: input.studyRoomId
+      ? { clerkmeStudyRoomId: input.studyRoomId }
+      : { clerkmeLectureId: input.lectureId || "" }
   };
   const initResponse = await fetch(
     "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink,size",
@@ -157,12 +160,13 @@ export async function shareDriveRecording(
   accessToken: string,
   fileId: string,
   email: string,
-  lectureTitle: string
+  lectureTitle: string,
+  recordingType: "lecture" | "study_room" = "lecture"
 ): Promise<void> {
   const token = accessToken;
   const url = new URL("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(fileId) + "/permissions");
   url.searchParams.set("sendNotificationEmail", "true");
-  url.searchParams.set("emailMessage", "Your ClerkME lecture recording is ready: " + lectureTitle.slice(0, 120));
+  url.searchParams.set("emailMessage", "Your ClerkME " + (recordingType === "study_room" ? "Study Room" : "lecture") + " recording is ready: " + lectureTitle.slice(0, 120));
   await driveRequest<{ id?: string }>(token, url.toString(), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -173,10 +177,12 @@ export async function shareDriveRecording(
 export async function findDriveRecording(
   env: Env,
   connection: DriveConnection,
-  lectureId: string
+  lectureId: string,
+  recordingType: "lecture" | "study_room" = "lecture"
 ): Promise<DriveFile | null> {
   const token = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
-  const query = "appProperties has { key='clerkmeLectureId' and value='" + lectureId.replace(/'/g, "\\'") + "' } and trashed = false";
+  const propertyKey = recordingType === "study_room" ? "clerkmeStudyRoomId" : "clerkmeLectureId";
+  const query = "appProperties has { key='" + propertyKey + "' and value='" + lectureId.replace(/'/g, "\\'") + "' } and trashed = false";
   const url = new URL("https://www.googleapis.com/drive/v3/files");
   url.searchParams.set("q", query);
   url.searchParams.set("pageSize", "5");
