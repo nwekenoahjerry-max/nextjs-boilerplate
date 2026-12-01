@@ -951,8 +951,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           const middleware = mode === "blur"
             ? await transformer.createBackgroundBlurVideoMiddleware(50)
             : await transformer.createStaticBackgroundVideoMiddleware(imageUrl as string);
-          // Build the replacement first. Only remove the active effect after the
-          // new middleware has been created successfully.
+          // Build the replacement first, then replace the previous camera effect.
+          // RealtimeKit's removeVideoMiddleware clears the active middleware chain.
+          await meeting.self.removeVideoMiddleware();
           await meeting.self.addVideoMiddleware(middleware);
           if (uploadedBackgroundObjectUrl && uploadedBackgroundObjectUrl !== imageUrl) {
             URL.revokeObjectURL(uploadedBackgroundObjectUrl);
@@ -1242,7 +1243,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (title) title.textContent = joinSession.title;
       content.querySelector("#clerkme-minimize-meeting")?.addEventListener("click", () => setMeetingMinimized(true));
 
-      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu");
+      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu") as HTMLDivElement | null;
+      const moreButton = content.querySelector("#clerkme-more-toggle") as HTMLButtonElement | null;
+      if (!moreMenu || !moreButton || !provider) {
+        console.error("[ClerkME Study Rooms] More menu controls were not mounted.");
+        setMeetingError("The meeting controls could not be loaded. Please leave and rejoin the room.");
+        return;
+      }
       const addMoreAction = (tag: string, label: string) => {
         if (!moreMenu) return;
         const action = document.createElement(tag);
@@ -1277,14 +1284,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       // Move the menu into the provider (not the clipped meeting-content box).
       // Its UI Kit children remain inside rtk-ui-provider, while the fixed panel
       // can expand above the toolbar without being clipped by the video stage.
-      const moreButton = content.querySelector("#clerkme-more-toggle") as HTMLButtonElement | null;
       const closeMoreMenu = (restoreFocus = false) => {
         moreMenu.hidden = true;
         moreButton?.setAttribute("aria-expanded", "false");
         moreButton?.classList.remove("is-active");
         document.removeEventListener("pointerdown", onMoreMenuOutsidePointer, true);
         document.removeEventListener("keydown", onMoreMenuKeyDown, true);
-        window.removeEventListener("resize", positionMoreMenu, { capture: true } as EventListenerOptions);
+        window.removeEventListener("resize", positionMoreMenu);
         window.removeEventListener("scroll", positionMoreMenu, true);
         if (restoreFocus) moreButton?.focus();
       };
@@ -1347,7 +1353,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         window.requestAnimationFrame(positionMoreMenu);
       };
       moreButton?.addEventListener("click", onMoreMenuButtonClick);
-      provider?.append(moreMenu);
+      provider.append(moreMenu);
       moreMenuCleanup = () => {
         document.removeEventListener("pointerdown", onMoreMenuOutsidePointer, true);
         document.removeEventListener("keydown", onMoreMenuKeyDown, true);
