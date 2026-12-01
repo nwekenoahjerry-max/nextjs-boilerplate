@@ -54,7 +54,7 @@ export const onRequestPost = async (context: AppContext) => {
   try {
     valid = await verifyRealtimeKitSignature(body, signature);
   } catch (error) {
-    console.error("[Lecture Hall] RealtimeKit signature verification failed.", error instanceof Error ? error.message : "Unknown error");
+    console.error("[RealtimeKit] Webhook signature verification failed.", error instanceof Error ? error.message : "Unknown error");
   }
   if (!valid) return new Response("Invalid RealtimeKit signature.", { status: 401 });
 
@@ -72,15 +72,25 @@ export const onRequestPost = async (context: AppContext) => {
   const status = recording?.status || "";
   if (!meetingId || !recordingId || !status) return new Response("Incomplete recording event.", { status: 400 });
 
-  const session = await context.env.DB.prepare(
+  const lecture = await context.env.DB.prepare(
     "SELECT id, recording_id FROM lecture_sessions WHERE realtimekit_meeting_id = ? LIMIT 1"
   ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
+  const room = lecture ? null : await context.env.DB.prepare(
+    "SELECT id, recording_id FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
+  ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
+
+  const session = lecture || room;
   if (!session) return new Response(null, { status: 200 });
   if (session.recording_id && session.recording_id !== recordingId) return new Response(null, { status: 200 });
 
+  const isStudyRoom = Boolean(room);
+  const sessionTable = isStudyRoom ? "study_rooms" : "lecture_sessions";
+  const jobTable = isStudyRoom ? "study_room_recording_jobs" : "lecture_recording_jobs";
+  const sessionIdColumn = isStudyRoom ? "room_id" : "lecture_id";
+
   if (status === "ERRORED") {
     await context.env.DB.prepare(
-      "UPDATE lecture_sessions SET recording_status = 'error', recording_error = 'RealtimeKit could not produce the recording.', updated_at = unixepoch() WHERE id = ?"
+      "UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = 'RealtimeKit could not produce the recording.', updated_at = unixepoch() WHERE id = ?"
     ).bind(session.id).run();
     return new Response(null, { status: 200 });
   }
@@ -94,7 +104,7 @@ export const onRequestPost = async (context: AppContext) => {
 
     const jobId = crypto.randomUUID();
     await context.env.DB.prepare(
-      "INSERT OR IGNORE INTO lecture_recording_jobs (id, recording_id, lecture_id, download_url, file_size_bytes, duration_seconds, output_file_name, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+      "INSERT OR IGNORE INTO " + jobTable + " (id, recording_id, " + sessionIdColumn + ", download_url, file_size_bytes, duration_seconds, output_file_name, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
     ).bind(
       jobId,
       recordingId,
@@ -111,7 +121,7 @@ export const onRequestPost = async (context: AppContext) => {
       ).bind(deliveryId, event.event).run();
     }
     await context.env.DB.prepare(
-      "UPDATE lecture_sessions SET recording_id = ?, recording_status = CASE WHEN recording_file_id IS NULL THEN 'uploading' ELSE 'sharing' END, recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
+      "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = CASE WHEN recording_file_id IS NULL THEN 'uploading' ELSE 'sharing' END, recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
     ).bind(recordingId, session.id).run();
     return new Response(null, { status: 202 });
   }
@@ -122,7 +132,7 @@ export const onRequestPost = async (context: AppContext) => {
     : status === "PAUSED" ? "paused"
     : "uploading";
   await context.env.DB.prepare(
-    "UPDATE lecture_sessions SET recording_id = ?, recording_status = ?, updated_at = unixepoch() WHERE id = ?"
+    "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = ?, updated_at = unixepoch() WHERE id = ?"
   ).bind(recordingId, mappedStatus, session.id).run();
   return new Response(null, { status: 200 });
 };
