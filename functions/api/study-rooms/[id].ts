@@ -1,4 +1,4 @@
-import { json, requireUser, isResponse, validSameOrigin, type AppContext } from "../../../_lib/auth";
+import { json, requireUser, isResponse, validSameOrigin, type AppContext } from "../../_lib/auth";
 
 export const onRequestPatch = async (context: AppContext) => {
   if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
