@@ -23,6 +23,8 @@ export interface Env {
   DB: D1Database;
   CHAT_ROOMS?: DurableObjectNamespaceLike;
   GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY?: string;
   RESEND_API_KEY?: string;
   CRON_TOKEN?: string;
   VAPID_PUBLIC_KEY?: string;

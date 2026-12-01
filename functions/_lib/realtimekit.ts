@@ -164,3 +164,33 @@ export async function kickAllRealtimeKitParticipants(env: Env, meetingId: string
   );
   return Number(data.kicked_participants_count || 0);
 }
+
+
+export type RealtimeKitRecording = {
+  id?: string;
+  status?: string;
+  download_url?: string;
+  download_url_expiry?: string;
+  file_size?: number;
+  output_file_name?: string;
+  recording_duration?: number;
+  meeting_id?: string;
+  session_id?: string;
+};
+
+export async function startRealtimeKitRecording(env: Env, meetingId: string): Promise<RealtimeKitRecording> {
+  return realtimeKitRequest<RealtimeKitRecording>(env, "/recordings", "POST", {
+    meeting_id: meetingId,
+    max_seconds: 14_400,
+    realtimekit_bucket_config: { enabled: true }
+  });
+}
+
+export async function stopRealtimeKitRecording(env: Env, recordingId: string): Promise<RealtimeKitRecording> {
+  return realtimeKitRequest<RealtimeKitRecording>(
+    env,
+    "/recordings/" + encodeURIComponent(recordingId),
+    "PUT",
+    { action: "stop" }
+  );
+}
