@@ -259,6 +259,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let content: HTMLDivElement | null = null;
     let setupButton: HTMLButtonElement | null = null;
     let setupBusy = false;
+    let renderedState: "setup" | "waiting" | "joined" | "ended" | "" = "";
     let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
     let stateHandler: ((event: Event) => void) | null = null;
@@ -270,6 +271,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     };
     const renderSetup = () => {
       if (!content || !meeting) return;
+      if (renderedState === "setup" && content.querySelector(".lecture-hall-device-setup")) return;
+      renderedState = "setup";
       content.replaceChildren();
       const wrap = document.createElement("section");
       wrap.className = "lecture-hall-device-setup";
@@ -331,15 +334,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       window.setTimeout(hideNative, 500);
     };
     const renderWaiting = () => {
-      if (!content) return;
+      if (!content || renderedState === "waiting") return;
+      renderedState = "waiting";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">◷</span><h2>Waiting for the lecturer</h2><p>Your request has been received. The lecturer will admit you when the stage is ready.</p></section>';
     };
     const renderEnded = () => {
-      if (!content) return;
+      if (!content || renderedState === "ended") return;
+      renderedState = "ended";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">✓</span><h2>This lecture has ended</h2><p>You can return to the Lecture Hall to review other sessions.</p></section>';
     };
     const renderJoined = () => {
-      if (!content || !provider) return;
+      if (!content || !provider || renderedState === "joined") return;
+      renderedState = "joined";
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
           '<div><span>CLERKME VIRTUAL LECTURE HALL</span><strong data-live-title></strong></div>',
