@@ -1597,3 +1597,57 @@
 @media(max-width:520px){
   .study-rooms-bottom-dock-actions .study-rooms-dock-button{min-width:calc(50% - 6px)!important;min-height:40px!important}
 }
+
+
+/* Automatic, account-scoped Study Room recording library. */
+.study-rooms-recording-access-note{
+  max-width:540px!important;margin:13px 0 0!important;
+  color:#60738c!important;font-size:11px!important;line-height:1.65!important;
+}
+.study-rooms-recordings-section{scroll-margin-top:24px!important}
+.study-rooms-recordings-count{
+  flex:0 0 auto!important;padding:7px 11px!important;border-radius:999px!important;
+  background:#eaf1fb!important;color:#173b69!important;font-size:10px!important;font-weight:800!important;
+}
+.study-rooms-recordings-grid{
+  display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important;
+}
+.study-rooms-recording-card{
+  min-width:0!important;display:flex!important;align-items:center!important;gap:12px!important;
+  padding:14px!important;border:1px solid #e2eaf3!important;border-radius:14px!important;
+  background:#fff!important;box-shadow:0 5px 18px rgba(20,50,85,.045)!important;
+}
+.study-rooms-recording-card-icon{
+  width:42px!important;height:42px!important;flex:0 0 42px!important;display:grid!important;
+  place-items:center!important;border-radius:12px!important;background:#102c50!important;
+  color:#fff!important;font-size:15px!important;
+}
+.study-rooms-recording-card-copy{
+  flex:1 1 auto!important;min-width:0!important;display:grid!important;gap:4px!important;
+}
+.study-rooms-recording-card-label{font-size:8px!important;letter-spacing:.09em!important;color:#71839a!important;font-weight:800!important}
+.study-rooms-recording-card-copy strong{
+  overflow:hidden!important;text-overflow:ellipsis!important;white-space:nowrap!important;
+  font-size:12px!important;color:#102b4d!important;font-weight:800!important;
+}
+.study-rooms-recording-card-copy small{font-size:9px!important;line-height:1.4!important;color:#728197!important}
+.study-rooms-recording-card-watch{
+  flex:0 0 auto!important;display:inline-flex!important;align-items:center!important;gap:5px!important;
+  padding:9px 11px!important;border-radius:9px!important;background:#eaf5f0!important;
+  color:#176a4c!important;font-size:10px!important;font-weight:800!important;text-decoration:none!important;
+}
+.study-rooms-recording-card-watch:hover{background:#dff0e8!important}
+.study-rooms-recordings-empty{
+  min-height:120px!important;display:flex!important;flex-direction:column!important;align-items:center!important;
+  justify-content:center!important;gap:7px!important;padding:22px!important;text-align:center!important;
+  border:1px dashed #cfdae8!important;border-radius:14px!important;background:#f9fbfe!important;
+}
+.study-rooms-recordings-empty>span{font-size:23px!important;color:#7a8da5!important}
+.study-rooms-recordings-empty strong{font-size:12px!important;color:#284766!important}
+.study-rooms-recordings-empty p{max-width:520px!important;margin:0!important;color:#718197!important;font-size:10px!important;line-height:1.6!important}
+@media(max-width:760px){
+  .study-rooms-recordings-grid{grid-template-columns:minmax(0,1fr)!important}
+  .study-rooms-recording-card{align-items:flex-start!important;flex-wrap:wrap!important}
+  .study-rooms-recording-card-copy{flex-basis:calc(100% - 58px)!important}
+  .study-rooms-recording-card-watch{margin-left:54px!important}
+}
