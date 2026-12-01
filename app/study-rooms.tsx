@@ -35,29 +35,43 @@ type StudyRoomCohost = {
   joined_at: number | null;
 };
 
+type RealtimeKitStore = {
+  get: (key: string) => { raised?: boolean; raisedOn?: number } | undefined;
+  getAll: () => Record<string, { raised?: boolean; raisedOn?: number } | undefined>;
+  set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => void;
+  subscribe: (key: string, callback: () => void) => void;
+  unsubscribe: (key: string, callback: () => void) => void;
+};
+type RealtimeKitParticipant = { id: string; name?: string; userId?: string };
 type RealtimeKitMeeting = {
   join?: () => Promise<unknown>;
   leave?: () => Promise<unknown> | unknown;
   self?: {
     id?: string;
     userId?: string;
+    name?: string;
     roomJoined?: boolean;
     roomState?: string;
     on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
+  stores?: {
+    create?: (name: string) => Promise<unknown>;
+    stores?: { get: (name: string) => RealtimeKitStore | undefined };
+  };
+  participants?: {
+    joined?: { get: (id: string) => RealtimeKitParticipant | undefined };
+    broadcastMessage?: (type: string, payload: unknown) => void;
+    on?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
+    off?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
+  };
 };
 type RealtimeKitSDK = {
   init: (options: { authToken: string }) => Promise<RealtimeKitMeeting>;
 };
-type RealtimeKitAddonInstaller = {
-  install: (meeting: RealtimeKitMeeting, role: "host" | "cohost" | "participant") => Promise<unknown>;
-};
-
 declare global {
   interface Window {
     RealtimeKitClient?: RealtimeKitSDK;
-    ClerkMeRealtimeKitAddons?: RealtimeKitAddonInstaller;
   }
 }
 
@@ -290,74 +304,6 @@ function loadRealtimeKit(): Promise<RealtimeKitSDK> {
   return realtimeKitLoadPromise;
 }
 
-let realtimeKitAddonPromise: Promise<RealtimeKitAddonInstaller> | null = null;
-
-function loadRealtimeKitAddons(): Promise<RealtimeKitAddonInstaller> {
-  if (typeof window === "undefined") return Promise.reject(new Error("Meeting add-ons are only available in a browser."));
-  if (window.ClerkMeRealtimeKitAddons?.install) return Promise.resolve(window.ClerkMeRealtimeKitAddons);
-  if (realtimeKitAddonPromise) return realtimeKitAddonPromise;
-
-  realtimeKitAddonPromise = new Promise<RealtimeKitAddonInstaller>((resolve, reject) => {
-    const id = "clerkme-realtimekit-ui-addons-v0.2.0";
-    let script = document.getElementById(id) as HTMLScriptElement | null;
-    const wasCreated = !script;
-    if (!script) {
-      script = document.createElement("script");
-      script.id = id;
-      script.type = "module";
-      script.textContent = [
-        'import { registerAddons } from "https://esm.sh/@cloudflare/realtimekit-ui@2.1.0?target=es2022";',
-        'import HandRaise from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/hand-raise?target=es2022";',
-        'import ReactionsManagerAddon from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/reactions-manager?target=es2022";',
-        'import CameraHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/camera-host-control?target=es2022";',
-        'import MicHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/mic-host-control?target=es2022";',
-        'import ChatHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/chat-host-control?target=es2022";',
-        'window.ClerkMeRealtimeKitAddons = { install: async (meeting, role) => {',
-        '  const host = role !== "participant";',
-        '  const addons = [];',
-        '  addons.push(await HandRaise.init({ meeting, canRaiseHand: true, canManageRaisedHand: host }));',
-        '  addons.push(await ReactionsManagerAddon.init({ meeting, canSendReactions: true, reactions: [',
-        '    { emoji: "👍", label: "Like" }, { emoji: "👏", label: "Applause" },',
-        '    { emoji: "❤️", label: "Heart" }, { emoji: "😂", label: "Laugh" },',
-        '    { emoji: "🔥", label: "Excellent" }, { emoji: "💡", label: "Insight" },',
-        '    { emoji: "🎉", label: "Celebrate" }',
-        '  ] }));',
-        '  if (host) {',
-        '    const options = { meeting, hostPresets: ["group_call_host", "group_call_cohost"], targetPresets: ["group_call_participant"], addActionInParticipantMenu: true };',
-        '    addons.push(await CameraHostControl.init(options));',
-        '    addons.push(await MicHostControl.init(options));',
-        '    addons.push(await ChatHostControl.init(options));',
-        '  }',
-        '  return registerAddons(addons, meeting);',
-        '} };'
-      ].join("\n");
-    }
-    let settled = false;
-    const finish = (error?: Error) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timeout);
-      script?.removeEventListener("load", onLoad);
-      script?.removeEventListener("error", onError);
-      if (error) reject(error);
-      else if (window.ClerkMeRealtimeKitAddons?.install) resolve(window.ClerkMeRealtimeKitAddons);
-      else reject(new Error("RealtimeKit add-ons loaded without registering their installer."));
-    };
-    const onLoad = () => finish();
-    const onError = () => finish(new Error("RealtimeKit add-ons could not be downloaded."));
-    const timeout = window.setTimeout(() => finish(new Error("RealtimeKit add-ons took too long to load.")), 12_000);
-    script?.addEventListener("load", onLoad, { once: true });
-    script?.addEventListener("error", onError, { once: true });
-    if (wasCreated && script) document.head.appendChild(script);
-    if (window.ClerkMeRealtimeKitAddons?.install) finish();
-  }).catch(error => {
-    realtimeKitAddonPromise = null;
-    throw error;
-  });
-
-  return realtimeKitAddonPromise;
-}
-
 export default function StudyRooms({ userName }: { userName: string }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
@@ -386,7 +332,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [meetingConnectionState, setMeetingConnectionState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
-  const [meetingEnhancementNotice, setMeetingEnhancementNotice] = useState("");
   const [cohostPanelOpen, setCohostPanelOpen] = useState(false);
   const [cohostMembers, setCohostMembers] = useState<StudyRoomCohost[]>([]);
   const [loadingCohosts, setLoadingCohosts] = useState(false);
@@ -518,6 +463,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
     let uiStateHandler: ((event: Event) => void) | null = null;
+    let extrasCleanup: (() => void) | null = null;
     let renderedState = "";
 
     const leaveToWorkspace = () => {
@@ -526,7 +472,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
       setCohostPanelOpen(false);
       setCohostMembers([]);
       setCohostNotice("");
-      setMeetingEnhancementNotice("");
       setMeetingError("");
       setMeetingLoading(false);
       setJoinSession(null);
@@ -550,6 +495,210 @@ export default function StudyRooms({ userName }: { userName: string }) {
       if (!meetingContent || renderedState === "ended") return;
       renderedState = "ended";
       meetingContent.replaceChildren(document.createElement("rtk-ended-screen"));
+    };
+
+    const mountStudyRoomExtras = (content: HTMLElement) => {
+      const stageWrap = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
+      const controlRight = content.querySelector(".study-rooms-rtk-control-right") as HTMLElement | null;
+      if (!stageWrap || !controlRight || !meeting?.self?.id) return;
+
+      const reactionOverlay = document.createElement("div");
+      reactionOverlay.className = "study-rooms-reaction-overlay";
+      reactionOverlay.setAttribute("aria-live", "polite");
+      reactionOverlay.setAttribute("aria-label", "Live reactions");
+      stageWrap.append(reactionOverlay);
+
+      const reactionControl = document.createElement("div");
+      reactionControl.className = "study-rooms-extra-control study-rooms-reaction-control";
+      const reactionButton = document.createElement("button");
+      reactionButton.type = "button";
+      reactionButton.className = "study-rooms-extra-button";
+      reactionButton.textContent = "☺ React";
+      reactionButton.setAttribute("aria-label", "Send a reaction");
+      reactionButton.setAttribute("aria-expanded", "false");
+      reactionButton.title = "Send a reaction";
+
+      const reactionPicker = document.createElement("div");
+      reactionPicker.className = "study-rooms-reaction-picker";
+      reactionPicker.hidden = true;
+      reactionPicker.setAttribute("role", "menu");
+      reactionPicker.setAttribute("aria-label", "Choose a reaction");
+      const reactionOptions = [
+        { emoji: "👍", label: "Like" },
+        { emoji: "❤️", label: "Love" },
+        { emoji: "😂", label: "Laugh" },
+        { emoji: "😮", label: "Surprised" },
+        { emoji: "👏", label: "Applause" },
+        { emoji: "🎉", label: "Celebrate" }
+      ];
+      const closeReactionPicker = () => {
+        reactionPicker.hidden = true;
+        reactionButton.setAttribute("aria-expanded", "false");
+      };
+      reactionButton.addEventListener("click", event => {
+        event.stopPropagation();
+        reactionPicker.hidden = !reactionPicker.hidden;
+        reactionButton.setAttribute("aria-expanded", String(!reactionPicker.hidden));
+      });
+      reactionOptions.forEach(option => {
+        const optionButton = document.createElement("button");
+        optionButton.type = "button";
+        optionButton.className = "study-rooms-reaction-option";
+        optionButton.textContent = option.emoji;
+        optionButton.title = option.label;
+        optionButton.setAttribute("aria-label", option.label);
+        optionButton.setAttribute("role", "menuitem");
+        optionButton.addEventListener("click", () => {
+          meeting?.participants?.broadcastMessage?.("reaction", {
+            emoji: option.emoji,
+            peerId: meeting?.self?.id
+          });
+          closeReactionPicker();
+        });
+        reactionPicker.append(optionButton);
+      });
+      reactionControl.append(reactionButton, reactionPicker);
+      controlRight.append(reactionControl);
+
+      const reactionTimers: number[] = [];
+      const reactionMessageHandler = (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => {
+        if (message?.type !== "reaction" || !message.payload?.emoji) return;
+        const peerId = message.payload.peerId || "";
+        const participant = peerId === meeting?.self?.id
+          ? meeting?.self
+          : meeting?.participants?.joined?.get(peerId);
+        const bubble = document.createElement("div");
+        bubble.className = "study-rooms-reaction-bubble";
+        const emoji = document.createElement("span");
+        emoji.textContent = message.payload.emoji;
+        bubble.append(emoji);
+        const firstName = participant?.name?.trim().split(/\s+/)[0];
+        if (firstName) {
+          const name = document.createElement("span");
+          name.className = "study-rooms-reaction-name";
+          name.textContent = firstName;
+          bubble.append(name);
+        }
+        reactionOverlay.append(bubble);
+        reactionTimers.push(window.setTimeout(() => bubble.remove(), 3_200));
+      };
+      meeting.participants?.on?.("broadcastedMessage", reactionMessageHandler);
+
+      const removeOutsideListener = (event: Event) => {
+        if (!reactionControl.contains(event.target as Node)) closeReactionPicker();
+      };
+      document.addEventListener("pointerdown", removeOutsideListener);
+
+      let handStore: RealtimeKitStore | undefined;
+      let handButton: HTMLButtonElement | null = null;
+      let raisedHandsButton: HTMLButtonElement | null = null;
+      let raisedHandsPanel: HTMLDivElement | null = null;
+      let handStoreUpdate: (() => void) | null = null;
+      let cancelledExtras = false;
+
+      const mountHandRaise = async () => {
+        try {
+          await meeting?.stores?.create?.("handRaise");
+          if (cancelledExtras || !meeting?.stores?.stores) return;
+          handStore = meeting.stores.stores.get("handRaise");
+          if (!handStore) return;
+
+          handButton = document.createElement("button");
+          handButton.type = "button";
+          handButton.className = "study-rooms-extra-button";
+          handButton.setAttribute("aria-label", "Raise your hand");
+          handButton.title = "Raise your hand";
+          const updateHandButton = () => {
+            const raised = Boolean(handStore?.get(meeting?.self?.id || "")?.raised);
+            if (!handButton) return;
+            handButton.textContent = raised ? "✋ Lower hand" : "✋ Raise hand";
+            handButton.classList.toggle("is-active", raised);
+            handButton.setAttribute("aria-pressed", String(raised));
+            handButton.setAttribute("aria-label", raised ? "Lower your hand" : "Raise your hand");
+            handButton.title = raised ? "Lower your hand" : "Raise your hand";
+          };
+          handButton.addEventListener("click", () => {
+            const selfId = meeting?.self?.id || "";
+            const raised = Boolean(handStore?.get(selfId)?.raised);
+            handStore?.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true);
+            updateHandButton();
+          });
+          controlRight?.append(handButton);
+
+          if (joinSession.role === "host" || joinSession.role === "cohost") {
+            raisedHandsButton = document.createElement("button");
+            raisedHandsButton.type = "button";
+            raisedHandsButton.className = "study-rooms-extra-button";
+            raisedHandsButton.textContent = "Hands";
+            raisedHandsButton.setAttribute("aria-expanded", "false");
+            raisedHandsButton.setAttribute("aria-label", "View raised hands");
+            raisedHandsPanel = document.createElement("div");
+            raisedHandsPanel.className = "study-rooms-raised-hands-panel";
+            raisedHandsPanel.hidden = true;
+            raisedHandsPanel.setAttribute("aria-label", "Students with raised hands");
+            raisedHandsButton.addEventListener("click", () => {
+              if (!raisedHandsPanel || !raisedHandsButton) return;
+              raisedHandsPanel.hidden = !raisedHandsPanel.hidden;
+              raisedHandsButton.setAttribute("aria-expanded", String(!raisedHandsPanel.hidden));
+            });
+            stageWrap.append(raisedHandsPanel);
+            controlRight.append(raisedHandsButton);
+          }
+
+          const updateHands = () => {
+            const all = handStore?.getAll?.() || {};
+            const raised = Object.entries(all)
+              .filter(([, value]) => Boolean(value?.raised))
+              .sort((a, b) => Number(a[1]?.raisedOn || 0) - Number(b[1]?.raisedOn || 0));
+            updateHandButton();
+            if (raisedHandsButton) {
+              raisedHandsButton.textContent = raised.length ? "Hands " + raised.length : "Hands";
+              raisedHandsButton.classList.toggle("is-active", raised.length > 0);
+            }
+            if (!raisedHandsPanel || raisedHandsPanel.hidden) return;
+            raisedHandsPanel.replaceChildren();
+            const heading = document.createElement("strong");
+            heading.textContent = raised.length ? "Raised hands (" + raised.length + ")" : "No raised hands";
+            raisedHandsPanel.append(heading);
+            raised.forEach(([participantId]) => {
+              const participant = participantId === meeting?.self?.id
+                ? meeting?.self
+                : meeting?.participants?.joined?.get(participantId);
+              const row = document.createElement("div");
+              row.className = "study-rooms-raised-hand-row";
+              const name = document.createElement("span");
+              name.textContent = participant?.name || "ClerkME student";
+              const lowerButton = document.createElement("button");
+              lowerButton.type = "button";
+              lowerButton.textContent = "Lower";
+              lowerButton.setAttribute("aria-label", "Lower hand for " + name.textContent);
+              lowerButton.addEventListener("click", () => {
+                handStore?.set(participantId, null, true, true);
+              });
+              row.append(name, lowerButton);
+              raisedHandsPanel?.append(row);
+            });
+          };
+          handStoreUpdate = updateHands;
+          handStore.subscribe("*", updateHands);
+          updateHands();
+        } catch (error) {
+          // Hand raising is an enhancement. It must never block the call.
+          console.warn("[ClerkME Study Rooms] Hand-raise feature could not initialise.", error);
+        }
+      };
+      void mountHandRaise();
+
+      extrasCleanup = () => {
+        cancelledExtras = true;
+        document.removeEventListener("pointerdown", removeOutsideListener);
+        meeting?.participants?.off?.("broadcastedMessage", reactionMessageHandler);
+        reactionTimers.forEach(timer => window.clearTimeout(timer));
+        if (handStore && handStoreUpdate) handStore.unsubscribe("*", handStoreUpdate);
+        reactionControl.remove();
+        reactionOverlay.remove();
+        raisedHandsPanel?.remove();
+      };
     };
 
     const renderJoinedScreen = () => {
@@ -615,6 +764,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
       const sidebar = content.querySelector("rtk-sidebar") as HTMLElement | null;
       if (sidebar) sidebar.style.display = "none";
+      mountStudyRoomExtras(content);
     };
 
     const syncUiState = (event: Event) => {
@@ -774,16 +924,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
         // state-update events are initialised before the student sees the UI.
         providerApi.showSetupScreen = true;
 
-        // Add-ons enhance the meeting, but must never block the core controls.
-        void loadRealtimeKitAddons().then(async installer => {
-          const config = await installer.install(meeting as RealtimeKitMeeting, joinSession.role);
-          if (cancelled || !provider) return;
-          (provider as HTMLElement & { config?: unknown }).config = config;
-          setMeetingEnhancementNotice("");
-        }).catch(error => {
-          console.warn("[ClerkME Study Rooms] Optional meeting add-ons unavailable.", error);
-          if (!cancelled) setMeetingEnhancementNotice("A few optional classroom extras are unavailable. Your meeting, camera, microphone, chat, screen sharing and polls remain available.");
-        });
       } catch (err) {
         const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
         console.error("[ClerkME Study Rooms] Meeting initialisation failed.", detail);
@@ -803,6 +943,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     void initialise();
     return () => {
       cancelled = true;
+      try { extrasCleanup?.(); } catch {}
       try {
         if (roomJoinedHandler) meeting?.self?.removeListener?.("roomJoined", roomJoinedHandler);
         if (roomLeftHandler) meeting?.self?.removeListener?.("roomLeft", roomLeftHandler);
@@ -935,7 +1076,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setCohostPanelOpen(false);
     setCohostMembers([]);
     setCohostNotice("");
-    setMeetingEnhancementNotice("");
     setJoinSession(null);
     setActiveRoomId("");
     void loadRooms();
@@ -1075,7 +1215,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
               </article>)}
             </div> : <div className="study-rooms-poll-empty"><strong>No classmates have joined yet</strong><span>Share your invitation link first. Students will appear here after their first successful join.</span></div>}
           </section>}
-          {meetingEnhancementNotice && <div className="study-rooms-enhancement-note" role="status">{meetingEnhancementNotice}</div>}
 
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
