@@ -325,7 +325,6 @@ function loadRealtimeKit(): Promise<RealtimeKitSDK> {
     window.RealtimeKitClient?.init
     && customElements.get("rtk-ui-provider")
     && customElements.get("rtk-chat-toggle")
-    && customElements.get("rtk-more-toggle")
   ) {
     return Promise.resolve(window.RealtimeKitClient);
   }
