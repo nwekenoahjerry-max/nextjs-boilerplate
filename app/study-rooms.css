@@ -1046,3 +1046,26 @@
     width:calc(100% - 28px)!important;font-size:11px!important;
   }
 }
+
+
+/*
+ * RealtimeKit dialog manager renders no visible UI until a dialog is active.
+ * It uses native <dialog>.showModal() for its actual dialogs, which places
+ * them in the browser top layer. Keep the manager host out of the meeting's
+ * hit-testing area: the previous full-screen absolute box (inset:0 and
+ * pointer-events:auto) sat above the setup screen and swallowed every tap,
+ * including camera/mic selectors and ClerkME's Join button.
+ */
+.study-rooms-rtk-provider rtk-dialog-manager{
+  position:absolute!important;
+  top:0!important;
+  right:0!important;
+  left:auto!important;
+  bottom:auto!important;
+  width:0!important;
+  height:0!important;
+  min-width:0!important;
+  min-height:0!important;
+  overflow:visible!important;
+  z-index:70!important;
+}
