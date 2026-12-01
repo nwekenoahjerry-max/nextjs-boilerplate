@@ -59,8 +59,12 @@ type RealtimeKitMeeting = {
     name?: string;
     roomJoined?: boolean;
     roomState?: string;
-    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    permissions?: { canEditDisplayName?: boolean };
+    setName?: (name: string) => Promise<unknown> | unknown;
+    addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
   stores?: {
     create?: (name: string) => Promise<unknown>;
@@ -472,6 +476,13 @@ export default function StudyRooms({ userName }: { userName: string }) {
     let uiStateHandler: ((event: Event) => void) | null = null;
     let socketConnectionHandler: ((payload: { state?: string }) => void) | null = null;
     let setupStatusElement: HTMLDivElement | null = null;
+    let setupJoinButton: HTMLButtonElement | null = null;
+    let setupJoinFeedbackElement: HTMLDivElement | null = null;
+    let setupJoinBusy = false;
+    let nativeJoinHideTimer = 0;
+    let nativeJoinHideAttempts = 0;
+    let pendingClientError = "";
+    let clientErrorHandler: ((event: Event) => void) | null = null;
     let extrasCleanup: (() => void) | null = null;
     let renderedState = "";
 
@@ -509,11 +520,39 @@ export default function StudyRooms({ userName }: { userName: string }) {
       if (state === "connected") {
         setupStatusElement.textContent = "Connected to the meeting service — ready to join";
       } else if (state === "failed") {
-        setupStatusElement.textContent = "The meeting connection failed. Check your internet connection and reopen the room.";
+        setupStatusElement.textContent = "The meeting connection failed. You can retry Join to receive the exact error.";
       } else if (state === "reconnecting" || state === "disconnected") {
         setupStatusElement.textContent = "Reconnecting to the meeting service…";
       } else {
-        setupStatusElement.textContent = "Connecting securely to the meeting service…";
+        setupStatusElement.textContent = "Establishing the meeting connection… You can still try joining below.";
+      }
+    };
+
+    const showSetupJoinFeedback = (message: string) => {
+      if (!setupJoinFeedbackElement) {
+        pendingClientError = message;
+        return;
+      }
+      setupJoinFeedbackElement.textContent = message;
+      setupJoinFeedbackElement.hidden = !message;
+    };
+
+    const hideNativeSetupJoinButton = (setupScreen: HTMLElement) => {
+      const shadow = setupScreen.shadowRoot;
+      if (shadow) {
+        let style = shadow.querySelector<HTMLStyleElement>("style[data-clerkme-hide-native-join]");
+        if (!style) {
+          style = document.createElement("style");
+          style.dataset.clerkmeHideNativeJoin = "true";
+          style.textContent = "rtk-button { display: none !important; }";
+          shadow.append(style);
+        }
+        if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
+        return;
+      }
+      if (nativeJoinHideAttempts < 30) {
+        nativeJoinHideAttempts += 1;
+        nativeJoinHideTimer = window.setTimeout(() => hideNativeSetupJoinButton(setupScreen), 80);
       }
     };
 
@@ -543,6 +582,107 @@ export default function StudyRooms({ userName }: { userName: string }) {
         meetingContent.append(setupScreen);
       } else if (setupScreen.meeting !== meeting) {
         setupScreen.meeting = meeting;
+      }
+
+      // The built-in RealtimeKit Join control silently disables itself until
+      // socketState is exactly "connected". On some browser/network starts that
+      // state remains unset, so the blue control looks tappable but does nothing.
+      // Replace it with a ClerkME control that calls meeting.join() directly and
+      // always reports the SDK's real response or error.
+      hideNativeSetupJoinButton(setupScreen);
+
+      if (!setupJoinButton || setupJoinButton.parentElement !== meetingContent) {
+        setupJoinButton = document.createElement("button");
+        setupJoinButton.type = "button";
+        setupJoinButton.className = "study-rooms-setup-join-button";
+        setupJoinButton.textContent = "Join meeting";
+        setupJoinButton.addEventListener("click", async () => {
+          if (!meeting || setupJoinBusy || renderedState !== "setup") return;
+          setupJoinBusy = true;
+          setupJoinButton!.disabled = true;
+          setupJoinButton!.textContent = "Joining…";
+          showSetupJoinFeedback("");
+          const requestedName = setupScreen?.shadowRoot?.querySelector<HTMLInputElement>("input")?.value?.trim();
+          const displayName = requestedName || meeting.self?.name?.trim() || userName.trim() || "ClerkME student";
+
+          try {
+            try {
+              const nameUpdate = meeting.self?.setName?.(displayName);
+              if (nameUpdate && typeof (nameUpdate as Promise<unknown>).then === "function") {
+                void Promise.resolve(nameUpdate).catch(nameError => {
+                  console.warn("[ClerkME Study Rooms] Display name could not be updated before joining.", nameError);
+                });
+              }
+            } catch (nameError) {
+              console.warn("[ClerkME Study Rooms] Display name could not be updated before joining.", nameError);
+            }
+
+            if (typeof meeting.join !== "function") {
+              throw new Error("The meeting SDK did not provide a join method.");
+            }
+
+            const joinPromise = Promise.resolve(meeting.join());
+            await withTimeout(
+              joinPromise,
+              30_000,
+              "RealtimeKit did not confirm the join request within 30 seconds. Connection state: " + getSocketConnectionState() + "."
+            );
+
+            const roomState = String(meeting.self?.roomState || "").toLowerCase();
+            if (meeting.self?.roomJoined || roomState === "joined") {
+              renderJoinedScreen();
+              setMeetingConnectionState("joined");
+              setMeetingError("");
+              setMeetingLoading(false);
+              setMeetingStage("");
+            } else if (roomState === "waitlisted" || roomState === "waiting") {
+              renderWaitingScreen();
+              setMeetingConnectionState("waiting");
+              setMeetingLoading(false);
+              setMeetingStage("");
+            } else {
+              throw new Error(
+                "The join request returned, but RealtimeKit has not confirmed entry. Current room state: "
+                + (roomState || "not reported")
+                + "; connection state: " + getSocketConnectionState() + "."
+              );
+            }
+          } catch (joinError) {
+            const errorInfo = joinError && typeof joinError === "object" ? joinError as Record<string, unknown> : {};
+            const code = String(errorInfo.code || errorInfo.errorCode || "");
+            const raw = joinError instanceof Error
+              ? joinError.message
+              : String(errorInfo.message || errorInfo.reason || joinError || "Unknown join error.");
+            const safeMessage = (raw + (code ? " (code " + code + ")" : ""))
+              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
+              .slice(0, 220);
+            console.error("[ClerkME Study Rooms] Explicit join request failed.", {
+              roomState: meeting?.self?.roomState || "unknown",
+              socketState: getSocketConnectionState(),
+              detail: safeMessage
+            });
+            showSetupJoinFeedback("Could not join the room: " + safeMessage);
+          } finally {
+            setupJoinBusy = false;
+            if (renderedState === "setup" && setupJoinButton) {
+              setupJoinButton.disabled = false;
+              setupJoinButton.textContent = "Try joining again";
+            }
+          }
+        });
+        meetingContent.append(setupJoinButton);
+      }
+
+      if (!setupJoinFeedbackElement || setupJoinFeedbackElement.parentElement !== meetingContent) {
+        setupJoinFeedbackElement = document.createElement("div");
+        setupJoinFeedbackElement.className = "study-rooms-setup-join-feedback";
+        setupJoinFeedbackElement.setAttribute("role", "alert");
+        setupJoinFeedbackElement.hidden = true;
+        meetingContent.append(setupJoinFeedbackElement);
+      }
+      if (pendingClientError) {
+        showSetupJoinFeedback(pendingClientError);
+        pendingClientError = "";
       }
 
       renderedState = "setup";
@@ -942,8 +1082,27 @@ export default function StudyRooms({ userName }: { userName: string }) {
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = provider;
 
-        socketConnectionHandler = () => updateSetupStatus();
+        socketConnectionHandler = payload => {
+          updateSetupStatus();
+          if (payload?.state === "failed") {
+            showSetupJoinFeedback("RealtimeKit could not establish the meeting connection. Tap Join again to retrieve the specific SDK response.");
+          }
+        };
         meeting.meta?.on?.("socketConnectionUpdate", socketConnectionHandler);
+
+        clientErrorHandler = event => {
+          const detail = (event as CustomEvent<unknown>).detail;
+          const info = detail && typeof detail === "object" ? detail as Record<string, unknown> : {};
+          const nested = info.error && typeof info.error === "object" ? info.error as Record<string, unknown> : {};
+          const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a client connection error.");
+          const code = String(info.code || nested.code || "");
+          const safe = (message + (code ? " (code " + code + ")" : ""))
+            .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
+            .slice(0, 220);
+          console.error("[ClerkME Study Rooms] RealtimeKit ClientError.", { code, message: safe });
+          showSetupJoinFeedback(safe);
+        };
+        window.addEventListener("ClientError", clientErrorHandler);
 
         uiStateHandler = syncUiState;
         provider.addEventListener("rtkStatesUpdate", uiStateHandler);
@@ -978,8 +1137,13 @@ export default function StudyRooms({ userName }: { userName: string }) {
             setMeetingError("The meeting connection failed. Check your internet connection and reconnect.");
           }
         };
-        meeting.self?.on?.("roomJoined", roomJoinedHandler);
-        meeting.self?.on?.("roomLeft", roomLeftHandler);
+        if (meeting.self?.addListener) {
+          meeting.self.addListener("roomJoined", roomJoinedHandler);
+          meeting.self.addListener("roomLeft", roomLeftHandler);
+        } else {
+          meeting.self?.on?.("roomJoined", roomJoinedHandler);
+          meeting.self?.on?.("roomLeft", roomLeftHandler);
+        }
 
         if (meeting.self?.roomJoined || meeting.self?.roomState === "joined") {
           renderJoinedScreen();
@@ -1020,17 +1184,22 @@ export default function StudyRooms({ userName }: { userName: string }) {
     void initialise();
     return () => {
       cancelled = true;
+      if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       try { extrasCleanup?.(); } catch {}
       try {
-        if (roomJoinedHandler) meeting?.self?.removeListener?.("roomJoined", roomJoinedHandler);
-        if (roomLeftHandler) meeting?.self?.removeListener?.("roomLeft", roomLeftHandler);
-        if (socketConnectionHandler) {
-          if (meeting?.meta?.off) {
-            meeting.meta.off("socketConnectionUpdate", socketConnectionHandler);
-          } else {
-            meeting?.meta?.removeListener?.("socketConnectionUpdate", socketConnectionHandler);
-          }
+        if (roomJoinedHandler) {
+          if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
+          else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
         }
+        if (roomLeftHandler) {
+          if (meeting?.self?.removeListener) meeting.self.removeListener("roomLeft", roomLeftHandler);
+          else meeting?.self?.off?.("roomLeft", roomLeftHandler);
+        }
+        if (socketConnectionHandler) {
+          if (meeting?.meta?.off) meeting.meta.off("socketConnectionUpdate", socketConnectionHandler);
+          else meeting?.meta?.removeListener?.("socketConnectionUpdate", socketConnectionHandler);
+        }
+        if (clientErrorHandler) window.removeEventListener("ClientError", clientErrorHandler);
         if (uiStateHandler && provider) provider.removeEventListener("rtkStatesUpdate", uiStateHandler);
       } catch {}
       try { void meeting?.leave?.(); } catch {}
