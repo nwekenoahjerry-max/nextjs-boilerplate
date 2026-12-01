@@ -17,13 +17,14 @@ const loadLearningQuestionBank = () => import("./learning-question-bank");
 const loadFlashcardsPanel = () => import("./flashcards");
 const loadClinicalSimulation = () => import("./clinical-simulation");
 const loadAskClerkMePanel = () => import("./ask-clerkme");
+const loadStudyRooms = () => import("./study-rooms");
 const loadMessagingHub = () => import("./messaging-hub");
 const loadUnitClerkingData = () => import("../lib/unit-clerking");
 
 const workspacePreloaders: Array<() => Promise<unknown>> = [
   loadMaterialsPanel, loadVideoLibraryPanel, loadClinicalGuides,
   loadFlashcardsPanel, loadLearningQuestionBank, loadMessagingHub,
-  loadClinicalSimulation, loadAdaptiveFlightGame, loadAskClerkMePanel,
+  loadClinicalSimulation, loadAdaptiveFlightGame, loadAskClerkMePanel, loadStudyRooms,
   loadUnitClerkingData
 ];
 // Keep the fallback quiet and still; the workspace chunks are warmed together
@@ -38,6 +39,7 @@ const LearningQuestionBank = dynamic(loadLearningQuestionBank, { ssr: false, loa
 const FlashcardsPanel = dynamic(loadFlashcardsPanel, { ssr: false, loading: deferredPanel });
 const ClinicalSimulation = dynamic(loadClinicalSimulation, { ssr: false, loading: deferredPanel });
 const AskClerkMePanel = dynamic(loadAskClerkMePanel, { ssr: false, loading: deferredPanel });
+const StudyRoomsWorkspace = dynamic(loadStudyRooms, { ssr: false, loading: deferredPanel });
 import NotificationCenter from "../components/notification-center";
 
 import "./messaging-hub.css";
@@ -76,6 +78,7 @@ const navItems = [
   ["OSCE & Viva", "osce", "clipboard-list"],
   ["Question bank", "qbank", "list-checks"],
   ["Flight Academy", "game", "plane"],
+  ["Study Rooms", "rooms", "video"],
   ["Messages", "messages", "messages-square"],
   ["Account", "you", "user-round"],
 ];
@@ -93,6 +96,7 @@ const workspaceIconShapes: Record<string, ReactNode> = {
   "clipboard-list": <><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4.5V3h6v1.5"/><path d="M8 10h8M8 14h8M8 18h5"/></>,
   "list-checks": <><path d="m3 6 2 2 3-3"/><path d="M11 6h10"/><path d="m3 12 2 2 3-3"/><path d="M11 12h10"/><path d="m3 18 2 2 3-3"/><path d="M11 18h10"/></>,
   plane: <><path d="m12 2 4 8 6 3v2l-7-1-2 8h-2l-2-8-7 1v-2l6-3z"/></>,
+  video: <><rect x="3" y="5" width="13" height="14" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></>,
   "user-round": <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>,
   "messages-square": <><path d="M20.5 11a7.5 7.5 0 0 1-7.5 7.5 7.4 7.4 0 0 1-3.7-.95L4 19l1.4-4A7.4 7.4 0 0 1 4 11a7.5 7.5 0 0 1 7.5-7.5h1.5A7.5 7.5 0 0 1 20.5 11Z"/><path d="M8 10h8M8 13.5h5"/><path d="M7 18.2 5.5 21l3.3-1.1"/></>,
   flame: <><path d="M12 22c4.1 0 7-2.8 7-6.7 0-3.1-1.7-5.3-4.7-8.3-.2 2.1-1.2 3.5-2.5 4.3C11.7 7.2 9.7 4.4 7 2c.3 4.2-3 6.8-3 11.7C4 18.4 7.2 22 12 22Z"/><path d="M12 22c-1.8-1.1-2.8-2.7-2.8-4.4 0-1.4.7-2.5 2-3.7.2 1.5 1 2.3 1.8 2.9.6.5 1 1.2 1 2 0 1.3-.7 2.4-2 3.2Z"/></>,
@@ -865,6 +869,9 @@ export default function Home() {
     } else if (openTarget === "messages" || openTarget === "connections") {
       setActive("messages");
       setMessagingInitialSection(openTarget === "connections" ? "connections" : "chats");
+    } else if (openTarget === "rooms") {
+      setActive("rooms");
+      setVisitedSections(current => current.has("rooms") ? current : new Set(current).add("rooms"));
     } else return;
     url.searchParams.delete("open");
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -1344,17 +1351,23 @@ export default function Home() {
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
           ))}
+          <div className="nav-section-label nav-section-spaced">COLLABORATION</div>
+          {navItems.slice(12, 13).map(([label, id, icon]) => (
+            <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
+              <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
+            </button>
+          ))}
           <button type="button" className={active === "ask" ? "nav-item active ask-nav-item" : "nav-item ask-nav-item"} onClick={() => selectSection("ask")} aria-label="Ask ClerkME" title="Ask ClerkME" aria-current={active === "ask" ? "page" : undefined}>
             <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
           </button>
           <div className="nav-section-label nav-section-spaced">MESSAGES</div>
-          {navItems.slice(12, 13).map(([label, id, icon]) => (
+          {navItems.slice(13, 14).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/>{id === "messages" && unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><span className="nav-label">{label}</span>
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">ACCOUNT</div>
-          {navItems.slice(13).map(([label, id, icon]) => (
+          {navItems.slice(14).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1402,6 +1415,7 @@ export default function Home() {
           </div>
           <div className="mobile-account-section-heading"><strong>Study & practise</strong><span>Resources built for your learning</span></div>
           <div className="mobile-account-tool-grid">
+            <button type="button" className="mobile-account-tool" onClick={()=>selectSection("rooms")}><span className="mobile-account-tool-icon video"><WorkspaceIcon name="video"/></span><strong>Study Rooms</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("study")}><span className="mobile-account-tool-icon questions"><WorkspaceIcon name="book-open"/></span><strong>Study home</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("materials")}><span className="mobile-account-tool-icon clinical"><WorkspaceIcon name="folder-open"/></span><strong>My materials</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("flashcards")}><span className="mobile-account-tool-icon questions"><WorkspaceIcon name="layers"/></span><strong>Flashcards</strong></button>
@@ -1544,6 +1558,12 @@ export default function Home() {
     <div className="home-progress-copy"><strong>{streakData.bestStreak}</strong><span>Best streak</span></div>
   </article>
 </div>
+
+<section className="home-study-rooms-promo" aria-label="Study with classmates">
+  <div className="home-study-rooms-promo-icon"><WorkspaceIcon name="video"/></div>
+  <div className="home-study-rooms-promo-copy"><span>NEW · COLLABORATIVE LEARNING</span><h2>Meet, present and revise together.</h2><p>Create a private room, invite classmates and share your lecture or screen in a live session.</p></div>
+  <button type="button" onClick={() => selectSection("rooms")}>Open Study Rooms <span aria-hidden="true">→</span></button>
+</section>
 
 <section className={"home-resume-card" + (resumeStudy ? "" : " is-empty")} aria-label="Continue learning">
   <span className="home-resume-icon" aria-hidden="true"><WorkspaceIcon name={resumeStudy ? (resumeStudy.tab === "questions" ? "list-checks" : "book-open") : "folder-open"}/></span>
@@ -1738,6 +1758,7 @@ export default function Home() {
           {active === "game" && <><div className="page-intro"><div className="eyebrow">SUBJECT- AND MATERIAL-ADAPTIVE LEARNING</div><h1>Flight simulator</h1><p>Practise with questions from your selected subject and uploaded study materials.</p></div><AdaptiveFlightGame onOpenMaterials={()=>setActive("materials")}/></>}
           {active === "simulation" && <ClinicalSimulation/>}
           {(active === "qbank" || visitedSections.has("qbank")) && <div className="workspace-preserved-panel" hidden={active !== "qbank"}><LearningQuestionBank/></div>}
+          {active === "rooms" && <StudyRoomsWorkspace userName={authUser?.name || "Medical student"}/>}
           {active === "messages" && <MessagingEntryErrorBoundary><ClerkMeMessagingHub userId={authUser.id} initialSection={messagingInitialSection}/></MessagingEntryErrorBoundary>}
         </div>
       </section>
