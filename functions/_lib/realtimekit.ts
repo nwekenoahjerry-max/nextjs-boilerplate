@@ -69,7 +69,7 @@ export async function realtimeKitRequest<T>(
 export async function checkRealtimeKitConnection(env: Env): Promise<{ presets: string[] }> {
   const presets = await realtimeKitRequest<Array<{ name?: string }>>(env, "/presets", "GET");
   const names = presets.map(preset => String(preset.name || "")).filter(Boolean);
-  const required = ["group_call_host", "group_call_participant"];
+  const required = ["group_call_host", "group_call_cohost", "group_call_participant"];
   const missing = required.filter(name => !names.includes(name));
   if (missing.length) {
     throw new Error("RealtimeKit is reachable, but required meeting presets are missing: " + missing.join(", ") + ".");
