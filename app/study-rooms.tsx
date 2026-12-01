@@ -607,7 +607,12 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
           try {
             try {
-              await Promise.resolve(meeting.self?.setName?.(displayName));
+              const nameUpdate = meeting.self?.setName?.(displayName);
+              if (nameUpdate && typeof (nameUpdate as Promise<unknown>).then === "function") {
+                void Promise.resolve(nameUpdate).catch(nameError => {
+                  console.warn("[ClerkME Study Rooms] Display name could not be updated before joining.", nameError);
+                });
+              }
             } catch (nameError) {
               console.warn("[ClerkME Study Rooms] Display name could not be updated before joining.", nameError);
             }
@@ -643,8 +648,14 @@ export default function StudyRooms({ userName }: { userName: string }) {
               );
             }
           } catch (joinError) {
-            const raw = joinError instanceof Error ? joinError.message : String(joinError || "Unknown join error.");
-            const safeMessage = raw.replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]").slice(0, 220);
+            const errorInfo = joinError && typeof joinError === "object" ? joinError as Record<string, unknown> : {};
+            const code = String(errorInfo.code || errorInfo.errorCode || "");
+            const raw = joinError instanceof Error
+              ? joinError.message
+              : String(errorInfo.message || errorInfo.reason || joinError || "Unknown join error.");
+            const safeMessage = (raw + (code ? " (code " + code + ")" : ""))
+              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
+              .slice(0, 220);
             console.error("[ClerkME Study Rooms] Explicit join request failed.", {
               roomState: meeting?.self?.roomState || "unknown",
               socketState: getSocketConnectionState(),
