@@ -77,6 +77,42 @@ export async function checkRealtimeKitConnection(env: Env): Promise<{ presets: s
   return { presets: required };
 }
 
+export async function checkRealtimeKitWebinarPresets(env: Env): Promise<{ presets: string[] }> {
+  const presets = await realtimeKitRequest<Array<{ name?: string }>>(env, "/presets", "GET");
+  const names = presets.map(preset => String(preset.name || "")).filter(Boolean);
+  const required = ["webinar_presenter", "webinar_viewer"];
+  const missing = required.filter(name => !names.includes(name));
+  if (missing.length) {
+    throw new Error("RealtimeKit is reachable, but the Lecture Hall webinar presets are missing: " + missing.join(", ") + ".");
+  }
+  return { presets: required };
+}
+
+export async function createRealtimeKitWebinarParticipantToken(
+  env: Env,
+  meetingId: string,
+  options: { userId: string; name: string; isPresenter: boolean; expiresAt: number }
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const expires = Math.max(now + 60, options.expiresAt);
+  const data = await realtimeKitRequest<{ token?: string }>(
+    env,
+    "/meetings/" + encodeURIComponent(meetingId) + "/participants",
+    "POST",
+    {
+      custom_participant_id: options.userId,
+      name: options.name.slice(0, 100),
+      preset_name: options.isPresenter ? "webinar_presenter" : "webinar_viewer",
+      token: {
+        not_before: new Date((now - 30) * 1000).toISOString(),
+        expires_on: new Date(expires * 1000).toISOString()
+      }
+    }
+  );
+  if (!data.token) throw new Error("RealtimeKit did not return a webinar participant access token.");
+  return data.token;
+}
+
 export async function createRealtimeKitMeeting(env: Env, title: string): Promise<string> {
   const data = await realtimeKitRequest<{ id?: string }>(
     env,
