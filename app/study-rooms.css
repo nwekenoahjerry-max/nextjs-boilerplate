@@ -1398,3 +1398,57 @@
   .study-rooms-rtk-stage-wrap rtk-stage{min-height:0!important}
   .study-rooms-background-options .study-rooms-background-choice{min-height:54px!important}
 }
+
+
+/* The slotted contents fill the RealtimeKit Shadow-DOM popover sized at runtime. */
+.study-rooms-rtk-more-menu{
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  max-height:none!important;
+  overflow:visible!important;
+  box-sizing:border-box!important;
+  gap:9px!important;
+  padding:8px!important;
+}
+.study-rooms-rtk-more-menu>rtk-settings-toggle,
+.study-rooms-rtk-more-menu>rtk-pip-toggle,
+.study-rooms-rtk-more-menu>rtk-mute-all-button,
+.study-rooms-rtk-more-menu>rtk-recording-toggle,
+.study-rooms-rtk-more-menu>rtk-screen-share-toggle,
+.study-rooms-rtk-more-menu>rtk-polls-toggle,
+.study-rooms-rtk-more-menu>rtk-participants-toggle{
+  display:flex!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:100%!important;
+  min-height:43px!important;
+  justify-content:flex-start!important;
+  border-radius:10px!important;
+}
+.study-rooms-rtk-more-menu .study-rooms-menu-panel{width:100%!important;box-sizing:border-box!important}
+.study-rooms-rtk-more-menu .study-rooms-background-panel{min-width:0!important;width:100%!important}
+.study-rooms-rtk-more-menu .study-rooms-extra-button,
+.study-rooms-rtk-more-menu .study-rooms-layout-choice,
+.study-rooms-rtk-more-menu .study-rooms-background-choice{touch-action:manipulation!important}
+.study-rooms-rtk-stage-wrap rtk-stage rtk-grid{
+  display:block!important;
+  flex:1 1 auto!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+}
+@media(max-width:850px){
+  .study-rooms-rtk-more-menu{gap:8px!important;padding:6px!important}
+  .study-rooms-rtk-more-menu>rtk-settings-toggle,
+  .study-rooms-rtk-more-menu>rtk-pip-toggle,
+  .study-rooms-rtk-more-menu>rtk-mute-all-button,
+  .study-rooms-rtk-more-menu>rtk-recording-toggle,
+  .study-rooms-rtk-more-menu>rtk-screen-share-toggle,
+  .study-rooms-rtk-more-menu>rtk-polls-toggle,
+  .study-rooms-rtk-more-menu>rtk-participants-toggle{min-height:46px!important}
+}
