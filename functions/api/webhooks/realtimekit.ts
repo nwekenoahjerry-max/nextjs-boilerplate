@@ -1,5 +1,11 @@
 import type { AppContext } from "../../_lib/auth";
 
+function toArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(value.byteLength);
+  copy.set(value);
+  return copy.buffer;
+}
+
 type RecordingEvent = {
   event?: string;
   recording?: {
@@ -30,12 +36,12 @@ async function verifyRealtimeKitSignature(body: ArrayBuffer, signature: string):
     .replace(/\s+/g, "");
   const binary = atob(base64Key);
   const keyBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
-  const key = await crypto.subtle.importKey("spki", keyBytes, {
+  const key = await crypto.subtle.importKey("spki", toArrayBuffer(keyBytes), {
     name: "RSASSA-PKCS1-v1_5",
     hash: "SHA-256"
   }, false, ["verify"]);
   const signatureBytes = Uint8Array.from(atob(signature), character => character.charCodeAt(0));
-  return crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, signatureBytes, body);
+  return crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, toArrayBuffer(signatureBytes), body);
 }
 
 export const onRequestPost = async (context: AppContext) => {
