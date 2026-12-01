@@ -319,7 +319,7 @@ function loadRealtimeKitVideoBackgroundModule(): Promise<RealtimeKitVideoBackgro
   return realtimeKitVideoBackgroundModulePromise;
 }
 
-function loadRealtimeKit(): Promise<RealtimeKitSDK> {
+export function loadRealtimeKit(): Promise<RealtimeKitSDK> {
   if (typeof window === "undefined") return Promise.reject(new Error("Meetings are only available in a browser."));
   if (
     window.RealtimeKitClient?.init
