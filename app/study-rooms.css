@@ -339,3 +339,20 @@
  .study-rooms-poll-list{grid-template-columns:1fr}
  .study-rooms-poll-form-options{grid-template-columns:1fr}
 }
+
+
+/* Co-host management panel */
+.study-rooms-cohost-panel{display:grid;gap:13px;padding:18px 20px;border:1px solid #dfe7f0;border-radius:15px;background:#fff;box-shadow:0 8px 28px rgba(16,45,90,.05)}
+.study-rooms-cohost-list{display:grid;gap:8px}
+.study-rooms-cohost-list article{display:flex;align-items:center;gap:11px;padding:10px 11px;border:1px solid #e7edf4;border-radius:11px;background:#fafcfe}
+.study-rooms-cohost-avatar{width:34px;height:34px;flex:0 0 34px;display:grid;place-items:center;border-radius:50%;background:#eaf0f7;color:#193c65;font:800 12px Manrope,sans-serif}
+.study-rooms-cohost-person{min-width:0;flex:1;display:grid;gap:3px}
+.study-rooms-cohost-person strong{font:700 11px Manrope,sans-serif;color:#263f5e;overflow-wrap:anywhere}
+.study-rooms-cohost-person span{font-size:9px;color:#718096}
+.study-rooms-cohost-list article>button{min-height:34px;padding:7px 11px;font-size:9px}
+.study-rooms-cohost-notice{margin:0;padding:10px 12px;border-radius:9px;background:#f0f5fa;color:#365675;font-size:10px;line-height:1.6}
+@media(max-width:760px){
+ .study-rooms-cohost-panel{padding:14px}
+ .study-rooms-cohost-list article{align-items:flex-start;flex-wrap:wrap}
+ .study-rooms-cohost-list article>button{margin-left:45px}
+}
