@@ -70,7 +70,7 @@ export const onRequestPost = async (context: AppContext) => {
 
   if (action === "start") {
     if (room.status !== "live") return json({ error: "Join the live study room before starting its recording." }, 409);
-    if (["recording", "uploading", "sharing"].includes(room.recording_status)) {
+    if (["recording", "paused", "uploading", "sharing"].includes(room.recording_status)) {
       return json({ error: "A recording is already running or being delivered." }, 409);
     }
     const drive = await getDriveConnection(context.env, user.id);
@@ -88,7 +88,7 @@ export const onRequestPost = async (context: AppContext) => {
     }
   }
 
-  if (!room.recording_id || room.recording_status !== "recording") {
+  if (!room.recording_id || !["recording", "paused"].includes(room.recording_status)) {
     return json({ error: "There is no active recording to stop." }, 409);
   }
   try {
