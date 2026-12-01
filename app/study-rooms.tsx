@@ -43,6 +43,14 @@ type RealtimeKitStore = {
   unsubscribe: (key: string, callback: () => void) => void;
 };
 type RealtimeKitParticipant = { id: string; name?: string; userId?: string };
+type RealtimeKitVideoBackgroundProcessor = {
+  createStaticBackgroundVideoMiddleware: (imageUrl: string) => Promise<unknown>;
+  createBackgroundBlurVideoMiddleware: (blurStrength?: number) => Promise<unknown>;
+};
+type RealtimeKitVideoBackgroundModule = {
+  isSupported: () => boolean;
+  init: (options: { meeting: RealtimeKitMeeting }) => Promise<RealtimeKitVideoBackgroundProcessor>;
+};
 type RealtimeKitMeeting = {
   join?: () => Promise<unknown>;
   leave?: () => Promise<unknown> | unknown;
@@ -61,6 +69,9 @@ type RealtimeKitMeeting = {
     roomState?: string;
     permissions?: { canEditDisplayName?: boolean };
     setName?: (name: string) => Promise<unknown> | unknown;
+    setVideoMiddlewareGlobalConfig?: (config: { disablePerFrameCanvasRendering?: boolean }) => Promise<unknown> | unknown;
+    addVideoMiddleware?: (middleware: unknown) => Promise<unknown> | unknown;
+    removeVideoMiddleware?: () => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
@@ -83,6 +94,7 @@ type RealtimeKitSDK = {
 declare global {
   interface Window {
     RealtimeKitClient?: RealtimeKitSDK;
+    RealtimeKitVideoBackgroundTransformer?: RealtimeKitVideoBackgroundModule;
   }
 }
 
@@ -286,6 +298,76 @@ async function loadRealtimeKitComponents(): Promise<void> {
     }
   }
   throw lastError instanceof Error ? lastError : new Error("RealtimeKit meeting components are temporarily unavailable.");
+}
+
+let realtimeKitVideoBackgroundModulePromise: Promise<RealtimeKitVideoBackgroundModule> | null = null;
+
+function loadRealtimeKitVideoBackgroundModule(): Promise<RealtimeKitVideoBackgroundModule> {
+  if (typeof window === "undefined") {
+    return Promise.reject(new Error("Video background effects are only available in a browser."));
+  }
+  if (window.RealtimeKitVideoBackgroundTransformer) {
+    return Promise.resolve(window.RealtimeKitVideoBackgroundTransformer);
+  }
+  if (realtimeKitVideoBackgroundModulePromise) return realtimeKitVideoBackgroundModulePromise;
+
+  realtimeKitVideoBackgroundModulePromise = (async () => {
+    const sources = [
+      "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-virtual-background@0.0.3/+esm",
+      "https://esm.sh/@cloudflare/realtimekit-virtual-background@0.0.3"
+    ];
+    let lastError: unknown;
+    for (const source of sources) {
+      const scriptId = "clerkme-video-background-module-" + (source.includes("jsdelivr") ? "jsdelivr" : "esm");
+      try {
+        await new Promise<void>((resolve, reject) => {
+          document.getElementById(scriptId)?.remove();
+          const script = document.createElement("script");
+          script.id = scriptId;
+          script.type = "module";
+          script.textContent = [
+            "import VideoBackgroundTransformer from " + JSON.stringify(source) + ";",
+            "window.RealtimeKitVideoBackgroundTransformer = VideoBackgroundTransformer;"
+          ].join("\n");
+          let settled = false;
+          const finish = (error?: Error) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timeout);
+            script.removeEventListener("load", onLoad);
+            script.removeEventListener("error", onError);
+            if (error) {
+              script.remove();
+              reject(error);
+            } else {
+              resolve();
+            }
+          };
+          const onLoad = () => finish();
+          const onError = () => finish(new Error("The video-effects module could not be downloaded."));
+          const timeout = window.setTimeout(
+            () => finish(new Error("The video-effects module took too long to load.")),
+            18_000
+          );
+          script.addEventListener("load", onLoad, { once: true });
+          script.addEventListener("error", onError, { once: true });
+          document.head.appendChild(script);
+        });
+        if (window.RealtimeKitVideoBackgroundTransformer) {
+          return window.RealtimeKitVideoBackgroundTransformer;
+        }
+        throw new Error("The video-effects module loaded without exposing its transformer.");
+      } catch (error) {
+        lastError = error;
+        document.getElementById(scriptId)?.remove();
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error("Video background effects are temporarily unavailable.");
+  })().catch(error => {
+    realtimeKitVideoBackgroundModulePromise = null;
+    throw error;
+  });
+  return realtimeKitVideoBackgroundModulePromise;
 }
 
 function loadRealtimeKit(): Promise<RealtimeKitSDK> {
@@ -497,6 +579,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let setupJoinBusy = false;
     let nativeJoinHideTimer = 0;
     let nativeJoinHideAttempts = 0;
+    let gridResizeObserver: ResizeObserver | null = null;
+    let videoBackgroundTransformer: RealtimeKitVideoBackgroundProcessor | null = null;
+    let videoBackgroundTransformerPromise: Promise<RealtimeKitVideoBackgroundProcessor> | null = null;
+    let uploadedBackgroundObjectUrl: string | null = null;
     let pendingClientError = "";
     let clientErrorHandler: ((event: Event) => void) | null = null;
     let extrasCleanup: (() => void) | null = null;
@@ -783,6 +869,197 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       reactionControl.append(reactionButton, reactionPicker);
       moreMenu.append(reactionControl);
 
+      const makeMenuButton = (label: string, className = "study-rooms-extra-button") => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = className;
+        button.textContent = label;
+        return button;
+      };
+
+      // A Zoom-style view selector. Auto uses portrait speaker tiles on phones
+      // and widescreen tiles when the meeting stage is landscape.
+      const layoutControl = document.createElement("div");
+      layoutControl.className = "study-rooms-menu-panel";
+      const layoutHeading = document.createElement("strong");
+      layoutHeading.className = "study-rooms-menu-panel-title";
+      layoutHeading.textContent = "Video layout";
+      const layoutChoices = document.createElement("div");
+      layoutChoices.className = "study-rooms-layout-choices";
+      const layoutButtons = [
+        { value: "auto" as const, label: "Auto" },
+        { value: "portrait" as const, label: "Portrait" },
+        { value: "widescreen" as const, label: "Widescreen" }
+      ].map(option => {
+        const button = makeMenuButton(option.label, "study-rooms-layout-choice");
+        button.setAttribute("aria-pressed", String(videoLayoutMode === option.value));
+        button.addEventListener("click", () => {
+          videoLayoutMode = option.value;
+          layoutButtons.forEach((item, index) => item.setAttribute("aria-pressed", String(index === layoutButtons.indexOf(item))));
+          updateParticipantGridLayout();
+        });
+        return button;
+      });
+      layoutChoices.append(...layoutButtons);
+      layoutControl.append(layoutHeading, layoutChoices);
+      moreMenu.append(layoutControl);
+
+      // Backgrounds are processed by Cloudflare's official RealtimeKit video
+      // middleware. The support check is per browser/device; failures never
+      // affect the meeting's camera, microphone, or connection.
+      const backgroundControl = document.createElement("div");
+      backgroundControl.className = "study-rooms-menu-panel";
+      const backgroundHeading = document.createElement("strong");
+      backgroundHeading.className = "study-rooms-menu-panel-title";
+      backgroundHeading.textContent = "Background & effects";
+      const backgroundToggle = makeMenuButton("▧ Background & effects");
+      backgroundToggle.setAttribute("aria-expanded", "false");
+      const backgroundPanel = document.createElement("div");
+      backgroundPanel.className = "study-rooms-background-panel";
+      backgroundPanel.hidden = true;
+      const backgroundStatus = document.createElement("p");
+      backgroundStatus.className = "study-rooms-background-status";
+      backgroundStatus.setAttribute("role", "status");
+      backgroundStatus.textContent = "Choose a background for your camera.";
+      const backgroundOptions = document.createElement("div");
+      backgroundOptions.className = "study-rooms-background-options";
+      const backgroundBusyNotice = (message: string) => {
+        backgroundStatus.textContent = message;
+      };
+      let backgroundBusy = false;
+      const getVideoBackgroundTransformer = async () => {
+        if (videoBackgroundTransformer) return videoBackgroundTransformer;
+        if (!meeting?.self) throw new Error("Your camera session is not ready yet.");
+        if (!videoBackgroundTransformerPromise) {
+          videoBackgroundTransformerPromise = (async () => {
+            const module = await loadRealtimeKitVideoBackgroundModule();
+            if (!module.isSupported()) {
+              throw new Error("This browser or device does not support virtual backgrounds. Your meeting will continue normally.");
+            }
+            await meeting.self?.setVideoMiddlewareGlobalConfig?.({
+              disablePerFrameCanvasRendering: true
+            });
+            return module.init({ meeting });
+          })().catch(error => {
+            videoBackgroundTransformerPromise = null;
+            throw error;
+          });
+        }
+        videoBackgroundTransformer = await videoBackgroundTransformerPromise;
+        return videoBackgroundTransformer;
+      };
+      const applyBackgroundEffect = async (mode: "none" | "blur" | "image", imageUrl?: string) => {
+        if (backgroundBusy) return;
+        if (!meeting?.self?.addVideoMiddleware || !meeting.self.removeVideoMiddleware) {
+          backgroundBusyNotice("Background effects are unavailable in this meeting session.");
+          return;
+        }
+        backgroundBusy = true;
+        backgroundButtons.forEach(button => { button.disabled = true; });
+        try {
+          if (mode === "none") {
+            await meeting.self.removeVideoMiddleware();
+            if (uploadedBackgroundObjectUrl) {
+              URL.revokeObjectURL(uploadedBackgroundObjectUrl);
+              uploadedBackgroundObjectUrl = null;
+            }
+            backgroundBusyNotice("Original camera background restored.");
+            return;
+          }
+          if (mode === "image" && !imageUrl) throw new Error("Choose an image file first.");
+          backgroundBusyNotice("Preparing camera effect…");
+          const transformer = await getVideoBackgroundTransformer();
+          const middleware = mode === "blur"
+            ? await transformer.createBackgroundBlurVideoMiddleware(45)
+            : await transformer.createStaticBackgroundVideoMiddleware(imageUrl as string);
+          await meeting.self.removeVideoMiddleware();
+          await meeting.self.addVideoMiddleware(middleware);
+          if (uploadedBackgroundObjectUrl && uploadedBackgroundObjectUrl !== imageUrl) {
+            URL.revokeObjectURL(uploadedBackgroundObjectUrl);
+          }
+          uploadedBackgroundObjectUrl = imageUrl?.startsWith("blob:") ? imageUrl : null;
+          backgroundBusyNotice(mode === "blur" ? "Background blur is on." : "Virtual background applied.");
+        } catch (error) {
+          const message = error instanceof Error ? error.message : "The camera effect could not be applied.";
+          backgroundBusyNotice(message);
+        } finally {
+          backgroundBusy = false;
+          backgroundButtons.forEach(button => { button.disabled = false; });
+        }
+      };
+      const backgroundButtons: HTMLButtonElement[] = [];
+      const addBackgroundChoice = (label: string, tone: string, mode: "none" | "blur" | "image", imageUrl?: string) => {
+        const button = makeMenuButton(label, "study-rooms-background-choice");
+        button.dataset.tone = tone;
+        button.addEventListener("click", () => void applyBackgroundEffect(mode, imageUrl));
+        backgroundButtons.push(button);
+        backgroundOptions.append(button);
+      };
+      addBackgroundChoice("None", "none", "none");
+      addBackgroundChoice("Blur", "blur", "blur");
+      addBackgroundChoice("Office", "office", "image", "/study-room-backgrounds/office.svg");
+      addBackgroundChoice("Library", "library", "image", "/study-room-backgrounds/library.svg");
+      addBackgroundChoice("Study lounge", "lounge", "image", "/study-room-backgrounds/study-lounge.svg");
+
+      const uploadBackgroundInput = document.createElement("input");
+      uploadBackgroundInput.type = "file";
+      uploadBackgroundInput.accept = "image/png,image/jpeg,image/webp";
+      uploadBackgroundInput.hidden = true;
+      const uploadBackgroundButton = makeMenuButton("＋ Upload your background");
+      uploadBackgroundButton.addEventListener("click", () => uploadBackgroundInput.click());
+      backgroundButtons.push(uploadBackgroundButton);
+      uploadBackgroundInput.addEventListener("change", () => {
+        const file = uploadBackgroundInput.files?.[0];
+        uploadBackgroundInput.value = "";
+        if (!file) return;
+        if (file.size > 5 * 1024 * 1024) {
+          backgroundBusyNotice("Choose an image smaller than 5 MB.");
+          return;
+        }
+        const objectUrl = URL.createObjectURL(file);
+        void applyBackgroundEffect("image", objectUrl).then(() => {
+          if (backgroundStatus.textContent?.startsWith("This browser") || backgroundStatus.textContent?.includes("could not")) {
+            if (uploadedBackgroundObjectUrl !== objectUrl) URL.revokeObjectURL(objectUrl);
+          }
+        });
+      });
+      backgroundPanel.append(backgroundStatus, backgroundOptions, uploadBackgroundButton, uploadBackgroundInput);
+      backgroundToggle.addEventListener("click", () => {
+        backgroundPanel.hidden = !backgroundPanel.hidden;
+        backgroundToggle.setAttribute("aria-expanded", String(!backgroundPanel.hidden));
+      });
+      backgroundControl.append(backgroundHeading, backgroundToggle, backgroundPanel);
+      moreMenu.append(backgroundControl);
+
+      // Keep meeting details available from More, including a one-tap meeting ID copy.
+      const meetingInfoControl = document.createElement("div");
+      meetingInfoControl.className = "study-rooms-menu-panel";
+      const meetingInfoToggle = makeMenuButton("ⓘ Meeting information");
+      meetingInfoToggle.setAttribute("aria-expanded", "false");
+      const meetingInfoPanel = document.createElement("div");
+      meetingInfoPanel.className = "study-rooms-meeting-info-panel";
+      meetingInfoPanel.hidden = true;
+      const meetingInfoTitle = document.createElement("strong");
+      meetingInfoTitle.textContent = joinSession.title;
+      const meetingInfoId = document.createElement("code");
+      meetingInfoId.textContent = joinSession.meetingId;
+      const copyMeetingId = makeMenuButton("Copy meeting ID");
+      copyMeetingId.addEventListener("click", async () => {
+        try {
+          await navigator.clipboard.writeText(joinSession.meetingId);
+          copyMeetingId.textContent = "Copied";
+        } catch {
+          window.prompt("Copy this meeting ID:", joinSession.meetingId);
+        }
+      });
+      meetingInfoPanel.append(meetingInfoTitle, meetingInfoId, copyMeetingId);
+      meetingInfoToggle.addEventListener("click", () => {
+        meetingInfoPanel.hidden = !meetingInfoPanel.hidden;
+        meetingInfoToggle.setAttribute("aria-expanded", String(!meetingInfoPanel.hidden));
+      });
+      meetingInfoControl.append(meetingInfoToggle, meetingInfoPanel);
+      moreMenu.append(meetingInfoControl);
+
       const reactionTimers: number[] = [];
       const reactionMessageHandler = (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => {
         if (message?.type !== "reaction" || !message.payload?.emoji) return;
@@ -914,6 +1191,16 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
       extrasCleanup = () => {
         cancelledExtras = true;
+        gridResizeObserver?.disconnect();
+        backgroundButtons.forEach(button => { button.disabled = true; });
+        if (uploadedBackgroundObjectUrl) {
+          URL.revokeObjectURL(uploadedBackgroundObjectUrl);
+          uploadedBackgroundObjectUrl = null;
+        }
+        try { void meeting?.self?.removeVideoMiddleware?.(); } catch {}
+        backgroundControl.remove();
+        layoutControl.remove();
+        meetingInfoControl.remove();
         document.removeEventListener("pointerdown", removeOutsideListener);
         meeting?.participants?.off?.("broadcastedMessage", reactionMessageHandler);
         reactionTimers.forEach(timer => window.clearTimeout(timer));
@@ -949,7 +1236,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         '</main>',
         '<nav class="study-rooms-rtk-controlbar" aria-label="Meeting controls">',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-left">',
-            '<rtk-settings-toggle title="Settings" aria-label="Settings"></rtk-settings-toggle>',
             '<rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
@@ -979,12 +1265,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         action.setAttribute("aria-label", label);
         moreMenu.append(action);
       };
+      addMoreAction("rtk-settings-toggle", "Settings");
       addMoreAction("rtk-pip-toggle", "Picture in picture");
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
       if (joinSession.role === "host") addMoreAction("rtk-recording-toggle", "Record meeting");
 
       const responsiveMoreSelectors = [
-        "rtk-settings-toggle",
         "rtk-screen-share-toggle",
         "rtk-polls-toggle",
         "rtk-participants-toggle"
@@ -1013,6 +1299,34 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       responsiveToolbarCleanup = () => window.removeEventListener("resize", onToolbarResize);
 
       meetingContent.replaceChildren(content);
+
+      // RealtimeKit defaults participant tiles to 16:9. In a portrait meeting
+      // stage this leaves a large unused area above and below a single speaker.
+      // Use a portrait tile in portrait view and a widescreen tile in landscape.
+      const participantGrid = content.querySelector("rtk-grid") as (HTMLElement & {
+        aspectRatio?: string;
+        gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
+        size?: "sm" | "md" | "lg" | "xl";
+        gap?: number;
+      }) | null;
+      let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
+      const updateParticipantGridLayout = () => {
+        if (!participantGrid || !stageWrap) return;
+        const bounds = stageWrap.getBoundingClientRect();
+        if (!bounds.width || !bounds.height) return;
+        const autoPortrait = bounds.height > bounds.width * 1.08 && bounds.width <= 900;
+        const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
+        participantGrid.aspectRatio = portrait ? "9:16" : "16:9";
+        participantGrid.gridSize = { spotlight: "lg", mixed: "lg" };
+        participantGrid.size = "lg";
+        participantGrid.gap = portrait ? 6 : 10;
+      };
+      gridResizeObserver?.disconnect();
+      if (stageWrap && typeof ResizeObserver !== "undefined") {
+        gridResizeObserver = new ResizeObserver(updateParticipantGridLayout);
+        gridResizeObserver.observe(stageWrap);
+      }
+      updateParticipantGridLayout();
 
       // Fullscreen must target the complete ClerkME meeting surface.
       const fullscreenToggle = content.querySelector("rtk-fullscreen-toggle") as (HTMLElement & { targetElement?: HTMLElement }) | null;
@@ -1239,6 +1553,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       try { extrasCleanup?.(); } catch {}
       try { responsiveToolbarCleanup?.(); } catch {}
+      try { gridResizeObserver?.disconnect(); } catch {}
+      if (uploadedBackgroundObjectUrl) {
+        try { URL.revokeObjectURL(uploadedBackgroundObjectUrl); } catch {}
+        uploadedBackgroundObjectUrl = null;
+      }
+      try { void meeting?.self?.removeVideoMiddleware?.(); } catch {}
       try {
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
