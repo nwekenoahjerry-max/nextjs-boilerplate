@@ -12,6 +12,12 @@ ClerkME does not store the lecture MP4 in its own application database or R2 mat
 6. The Worker grants view access to students who actually joined the lecture. It processes access grants in small batches and retries individual failures.
 7. ClerkME shows the Drive watch link only to the lecturer and attendees whose Drive permission was confirmed.
 
+### Study Room recordings
+
+The same pipeline also supports Study Rooms. The room host acts as the lecturer and owns the recording; co-hosts do not control recording. The host connects Google Drive once, then starts or stops recording from the Study Room dock. Participants see a recording indicator while capture is active. When the room recording finishes, the signed RealtimeKit webhook queues a separate Study Room delivery job. The Worker uploads the MP4 to the host's existing ClerkME Drive folder and shares view-only access only with members whose `study_room_members.joined_at` is populated. The host's file remains the single original; each participant receives a Drive invitation and a ClerkME watch link only after the permission grant is confirmed.
+
+Study Rooms use their own `study_room_recording_jobs` and `study_room_recording_access` tables and their own recording status columns on `study_rooms`. This keeps room attendance and sharing isolated from Lecture Hall attendance. The same Google Drive connection, OAuth flow, RealtimeKit webhook and scheduled Worker are reused.
+
 **How the student receives it:** the lecturer remains the owner of one MP4 in the lecturer's Google Drive. Each attendee receives an email invitation and view-only permission; the video appears in that attendee's Google Drive under **Shared with me**. This does not create a second physical copy inside every attendee's My Drive. An attendee can add a shortcut to My Drive. Automatically copying independent files into each student's personal Drive would require each student to connect their own Google Drive account and grant ClerkME permission.
 
 RealtimeKit's temporary download URL is retained only while a transfer is pending; its recording guide states that these provider-side files are removed after seven days. The worker therefore needs to be deployed and its cron trigger enabled.

@@ -8,11 +8,12 @@ export const onRequestGet = async (context: AppContext) => {
   if (!context.env.GOOGLE_CLIENT_ID || !context.env.GOOGLE_CLIENT_SECRET || !context.env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY) {
     return new Response("Google Drive connection is not configured yet. Complete the Google OAuth and encryption settings first.", { status: 503 });
   }
+  const returnTo = new URL(context.request.url).searchParams.get("returnTo") === "rooms" ? "rooms" : "lecture-hall";
   const state = randomState();
   await context.env.DB.prepare("DELETE FROM google_drive_oauth_states WHERE expires_at < unixepoch()").run();
   await context.env.DB.prepare(
-    "INSERT INTO google_drive_oauth_states (state_hash, user_id, expires_at, created_at) VALUES (?, ?, unixepoch() + 600, unixepoch())"
-  ).bind(await sha256(state), user.id).run();
+    "INSERT INTO google_drive_oauth_states (state_hash, user_id, return_to, expires_at, created_at) VALUES (?, ?, ?, unixepoch() + 600, unixepoch())"
+  ).bind(await sha256(state), user.id, returnTo).run();
 
   const redirectUri = new URL("/api/google-drive/callback", context.request.url).toString();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
