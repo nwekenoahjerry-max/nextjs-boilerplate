@@ -40,6 +40,9 @@ export const onRequestPost = async (context: AppContext) => {
   const roomType = typeof body.roomType === "string" && allowedTypes.includes(body.roomType) ? body.roomType : "study_group";
   const startsAtValue = typeof body.startsAt === "string" ? Date.parse(body.startsAt) : NaN;
   const startsAtMs = Number.isFinite(startsAtValue) ? startsAtValue : Date.now() + 5 * 60 * 1000;
+  const timezone = clean(body.timezone, 64) || "Africa/Lagos";
+  try { new Intl.DateTimeFormat("en-GB", { timeZone: timezone }).format(new Date(startsAtMs)); }
+  catch { return json({ error: "Choose a valid time zone for this room." }, 400); }
   const durationMinutes = Number.isInteger(body.durationMinutes) ? Number(body.durationMinutes) : 60;
   const maxParticipants = Number.isInteger(body.maxParticipants) ? Number(body.maxParticipants) : 25;
   if (title.length < 3) return json({ error: "Give your room a title of at least three characters." }, 400);
@@ -60,8 +63,8 @@ export const onRequestPost = async (context: AppContext) => {
   try {
     const meetingId = await createRealtimeKitMeeting(context.env, title);
     await context.env.DB.prepare(
-      "INSERT INTO study_rooms (id, owner_id, realtimekit_meeting_id, title, description, room_type, status, starts_at, ends_at, timezone, max_participants) VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, 'Africa/Lagos', ?)"
-    ).bind(id, user.id, meetingId, title, description, roomType, startsAt, endsAt, maxParticipants).run();
+      "INSERT INTO study_rooms (id, owner_id, realtimekit_meeting_id, title, description, room_type, status, starts_at, ends_at, timezone, max_participants) VALUES (?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?)"
+    ).bind(id, user.id, meetingId, title, description, roomType, startsAt, endsAt, timezone, maxParticipants).run();
     await context.env.DB.prepare(
       "INSERT INTO study_room_members (room_id, user_id, role) VALUES (?, ?, 'host')"
     ).bind(id, user.id).run();
@@ -74,7 +77,7 @@ export const onRequestPost = async (context: AppContext) => {
     return json({
       room: {
         id, title, description, room_type: roomType, status: "scheduled",
-        starts_at: startsAt, ends_at: endsAt, timezone: "Africa/Lagos",
+        starts_at: startsAt, ends_at: endsAt, timezone,
         max_participants: maxParticipants, member_role: "host", host_name: user.name,
         participant_count: 1
       },
