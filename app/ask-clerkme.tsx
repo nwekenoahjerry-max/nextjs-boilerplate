@@ -657,7 +657,6 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
   const [voiceMuted, setVoiceMuted] = useState(false);
   const [voiceElapsed, setVoiceElapsed] = useState(0);
   const [voiceTranscript, setVoiceTranscript] = useState("");
-  const [nativeSpeechSupported, setNativeSpeechSupported] = useState(false);
   const [nativeSpeechActive, setNativeSpeechActive] = useState(false);
   const [dictating, setDictating] = useState(false);
   const [dictationProcessing, setDictationProcessing] = useState(false);
@@ -677,10 +676,6 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     // hydration-safe welcome line for each visit (without random SSR output).
     setWelcomeMessageIndex(Math.floor(Math.random() * WELCOME_MESSAGES.length));
   }, [userKey]);
-
-  useEffect(() => {
-    setNativeSpeechSupported(Boolean(getBrowserSpeechRecognitionConstructor()));
-  }, []);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -2099,8 +2094,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     setVoiceMode(mode);
     setVoiceReconnecting(false);
     setVoiceNotice("");
-    const nativeSpeechAvailable = Boolean(getBrowserSpeechRecognitionConstructor());
-    if ((!nativeSpeechAvailable && !navigator.mediaDevices?.getUserMedia) || typeof WebSocket === "undefined" || typeof AudioContext === "undefined") {
+    if (!navigator.mediaDevices?.getUserMedia || typeof WebSocket === "undefined" || typeof AudioContext === "undefined") {
       const message = "Live voice needs a modern browser with microphone access. You can continue with text chat.";
       setVoiceNotice(message);
       setNotice(message);
@@ -2110,7 +2104,8 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     const attempt = ++callAttemptRef.current;
     endingRef.current = false;
     setupReadyRef.current = false;
-    liveUsesNativeSpeechRef.current = nativeSpeechAvailable;
+    // Live Tutor uses the selected getUserMedia microphone stream. The browser SpeechRecognition API remains reserved for voice typing because it can silently ignore the selected input.
+    liveUsesNativeSpeechRef.current = false;
     setNativeSpeechActive(false);
     liveRecognitionTurnBufferRef.current = "";
     clearLiveSpeechTimers();
@@ -2149,15 +2144,6 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
     setVoiceStatus("connecting");
 
     try {
-      if (nativeSpeechAvailable) {
-        // Chrome handles microphone capture and speech recognition directly.
-        // No MediaRecorder, custom PCM buffers or Whisper upload are needed.
-        const audioContext = new AudioContext({ latencyHint: "interactive" });
-        audioContextRef.current = audioContext;
-        await audioContext.resume();
-        setVoiceDiagnostics("Audio output is ready; Chrome will recognise your spoken words.");
-        setVoiceNotice("Allow Chrome to use your microphone. Your recognised words will be shown before ClerkME responds.");
-      } else {
         const audioConstraints: MediaTrackConstraints = {
           echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1
         };
@@ -2304,7 +2290,6 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
         processor.connect(silentGain);
         silentGain.connect(audioContext.destination);
   
-      }
 
       const response = await fetch("/api/learning/assistant", {
         method: "POST",
@@ -2884,7 +2869,7 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
                     <span><AskIcon name="clipboard-check" size={16}/></span>
                     <span><strong>Viva exam</strong><small>Practise with a clinical examiner</small></span>
                   </button>
-                  {audioInputs.length > 1 && !nativeSpeechSupported && <label className="ask-add-menu-input"><span>Microphone input</span><select value={selectedAudioInput} disabled={dictating || microphoneSwitching || dictationProcessing} onChange={event => setSelectedAudioInput(event.target.value)} aria-label="Choose microphone input"><option value="">Default</option>{audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}</select></label>}
+                  {audioInputs.length > 1 && <label className="ask-add-menu-input"><span>Microphone input</span><select value={selectedAudioInput} disabled={dictating || microphoneSwitching || dictationProcessing} onChange={event => setSelectedAudioInput(event.target.value)} aria-label="Choose microphone input"><option value="">Default</option>{audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}</select></label>}
                 </div>
               </details>
               <input ref={fileInputRef} type="file" accept={STUDY_FILE_ACCEPT} hidden onChange={event => void pickFile(event.target.files?.[0])}/>
@@ -2950,48 +2935,32 @@ export default function AskClerkMePanel({ userKey, userName = "", onBack }: { us
             {voiceStatus === "connected" && <span className="ask-voice-timer">{formatClock(voiceElapsed)}</span>}
             {voiceStatus === "connected" && (
               <div className="ask-voice-mic-check">
-                {nativeSpeechSupported ? (
-                  <>
-                    <div className="ask-voice-mic-heading">
-                      <label>Voice input</label>
-                      <strong>Chrome speech recognition</strong>
-                    </div>
-                    <div className="ask-voice-meter" role="meter" aria-label="Speech activity" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}>
-                      <span style={{ width: Math.round(microphoneLevel * 100) + "%" }}/>
-                    </div>
-                    <small>Using the default microphone selected by your browser. Speak clearly and pause between questions.</small>
-                  </>
-                ) : (
-                  <>
-                    <div className="ask-voice-mic-heading">
-                      <label htmlFor="ask-voice-mic-select">Microphone input</label>
-                      <select
-                        id="ask-voice-mic-select"
-                        value={selectedAudioInput}
-                        disabled={microphoneSwitching || liveFallbackRecording || liveFallbackProcessing || audioInputs.length === 0}
-                        onChange={event => void switchVoiceInput(event.target.value)}
-                        aria-label="Choose a microphone"
-                      >
-                        <option value="">Default microphone</option>
-                        {audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}
-                      </select>
-                    </div>
-                    <div className="ask-voice-meter" role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}>
-                      <span style={{ width: Math.round(microphoneLevel * 100) + "%" }}/>
-                    </div>
-                    <small>{microphoneSwitching ? "Changing microphone…" : microphoneLevel > 0.05 ? "Microphone signal detected" : "Speak to check the microphone"}</small>
-                  </>
-                )}
-              </div>
+                <>
+                  <div className="ask-voice-mic-heading">
+                    <label htmlFor="ask-voice-mic-select">Microphone input</label>
+                    <select
+                      id="ask-voice-mic-select"
+                      value={selectedAudioInput}
+                      disabled={microphoneSwitching || liveFallbackRecording || liveFallbackProcessing || audioInputs.length === 0}
+                      onChange={event => void switchVoiceInput(event.target.value)}
+                      aria-label="Choose a microphone"
+                    >
+                      <option value="">Default microphone</option>
+                      {audioInputs.map(input => <option key={input.deviceId} value={input.deviceId}>{input.label}</option>)}
+                    </select>
+                  </div>
+                  <div className="ask-voice-meter" role="meter" aria-label="Microphone input level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(microphoneLevel * 100)}>
+                    <span style={{ width: Math.round(microphoneLevel * 100) + "%" }}/>
+                  </div>
+                  <small>{microphoneSwitching ? "Changing microphone…" : microphoneLevel > 0.05 ? "Microphone signal detected" : "Speak to check the microphone"}</small>
+                </>              </div>
             )}
             <div className="ask-voice-transcript" aria-live="polite">
               {voiceTranscript || (voiceStatus === "connected" ? "ClerkME is greeting you…" : "Preparing a secure connection…")}
             </div>
-            <small className="ask-voice-caption-note">{nativeSpeechSupported
-              ? "Chrome’s speech service recognises your words. The exact text shown above is sent to ClerkME."
-              : "ClerkME listens to your original audio. The text above is an automatic caption."}</small>
+            <small className="ask-voice-caption-note">ClerkME listens to your selected microphone and sends your original audio to the Live tutor. The transcript is a separate automatic caption.</small>
             {voiceNotice && <p className="ask-voice-notice" role="status">{voiceNotice}</p>}
-            {voiceStatus === "connected" && !nativeSpeechSupported && <div className="ask-voice-fallback">
+            {voiceStatus === "connected" && <div className="ask-voice-fallback">
               <button type="button" className={liveFallbackRecording ? "is-recording" : ""} onClick={() => liveFallbackRecording ? stopLiveVoiceRecording() : startLiveVoiceRecording()} disabled={liveFallbackProcessing} aria-label={liveFallbackRecording ? "Stop and send recorded answer" : liveFallbackProcessing ? "Preparing recorded answer" : "Record a voice answer"}>
                 <AskIcon name={liveFallbackRecording ? "x" : "mic"} size={15}/>
                 <span>{liveFallbackRecording ? "Stop & send" : liveFallbackProcessing ? "Preparing…" : "Record a voice answer"}</span>
