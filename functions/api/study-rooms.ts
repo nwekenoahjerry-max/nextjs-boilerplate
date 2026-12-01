@@ -12,7 +12,7 @@ export const onRequestGet = async (context: AppContext) => {
     "UPDATE study_rooms SET status = 'ended', ended_at = COALESCE(ended_at, ends_at), updated_at = unixepoch() WHERE status IN ('scheduled','live') AND ends_at < ?"
   ).bind(now - 1800).run();
   const result = await context.env.DB.prepare(
-    "SELECT r.id, r.owner_id, r.title, r.description, r.room_type, r.visibility, r.status, r.starts_at, r.ends_at, r.timezone, r.max_participants, r.created_at, p.full_name AS host_name, m.role AS member_role, (SELECT COUNT(*) FROM study_room_members total WHERE total.room_id = r.id) AS participant_count FROM study_rooms r JOIN study_room_members m ON m.room_id = r.id JOIN student_profiles p ON p.id = r.owner_id WHERE m.user_id = ? ORDER BY CASE r.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, r.starts_at DESC LIMIT 60"
+    "SELECT r.id, r.owner_id, r.title, r.description, r.room_type, r.visibility, r.status, r.starts_at, r.ends_at, r.timezone, r.max_participants, r.created_at, r.recording_status, r.recording_file_name, CASE WHEN r.owner_id = m.user_id OR EXISTS (SELECT 1 FROM study_room_recording_access ra WHERE ra.room_id = r.id AND ra.user_id = m.user_id AND ra.status = 'shared') THEN r.recording_web_view_link ELSE NULL END AS recording_url, p.full_name AS host_name, m.role AS member_role, (SELECT COUNT(*) FROM study_room_members total WHERE total.room_id = r.id) AS participant_count FROM study_rooms r JOIN study_room_members m ON m.room_id = r.id JOIN student_profiles p ON p.id = r.owner_id WHERE m.user_id = ? ORDER BY CASE r.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, r.starts_at DESC LIMIT 60"
   ).bind(user.id).all<Record<string, unknown>>();
   return json({
     rooms: result.results,
