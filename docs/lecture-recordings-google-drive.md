@@ -29,7 +29,7 @@ Use the existing Google OAuth **Web application** client already associated with
 5. In the OAuth consent configuration, make sure the app requests \`openid\`, \`email\` and \`https://www.googleapis.com/auth/drive.file\`. ClerkME requests the narrow \`drive.file\` scope rather than access to a lecturer's entire Drive.
 6. Copy the OAuth client **secret**. Do not put it in source code, a browser variable, a GitHub commit or a message.
 
-If the OAuth consent screen is still in Testing, add the lecturer Google accounts that will test this feature as test users. For a public rollout, complete the Google OAuth app publishing/verification steps that Google requires for the project.
+For a short development test, the OAuth consent screen can remain in Testing and the lecturer Google account can be added as a test user. **Do not leave a production lecturer account on a Testing-only OAuth app:** Google's current OAuth rules limit refresh tokens issued to external apps in Testing to seven days when the app requests scopes beyond basic profile/email. Publish the app to Production before relying on long-lived Drive connections. The `drive.file` scope is the narrow, non-sensitive Drive scope and is recommended by Google; follow the basic OAuth app verification steps presented in Google Cloud Console. See [Google's refresh-token lifetime guidance](https://developers.google.com/identity/protocols/oauth2) and [Drive scope guidance](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
 
 ## Cloudflare Pages production secrets
 
