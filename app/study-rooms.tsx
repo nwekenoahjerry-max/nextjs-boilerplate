@@ -35,28 +35,16 @@ type StudyRoomCohost = {
   joined_at: number | null;
 };
 
-type StudyRoomPoll = {
-  id: string;
-  question: string;
-  options: Array<{ text: string; count: number }>;
-  anonymous?: boolean;
-  hideVotes?: boolean;
-  voted?: string[];
-};
-
 type RealtimeKitMeeting = {
+  join?: () => Promise<unknown>;
   leave?: () => Promise<unknown> | unknown;
   self?: {
     id?: string;
     userId?: string;
-    enableScreenShare?: () => Promise<unknown>;
-  };
-  polls?: {
-    items?: StudyRoomPoll[];
-    create?: (question: string, options: string[], anonymous: boolean, hideVotes?: boolean) => Promise<unknown>;
-    vote?: (pollId: string, optionIndex: number) => Promise<unknown>;
-    on?: (event: "pollsUpdate", handler: (payload: { polls: StudyRoomPoll[]; newPoll: boolean }) => void) => void;
-    off?: (event: "pollsUpdate", handler: (payload: { polls: StudyRoomPoll[]; newPoll: boolean }) => void) => void;
+    roomJoined?: boolean;
+    roomState?: string;
+    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
 };
 type RealtimeKitSDK = {
@@ -380,21 +368,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
   const [meetingRetry, setMeetingRetry] = useState(0);
-  const [isMeetingFullscreen, setIsMeetingFullscreen] = useState(false);
+  const [meetingConnectionState, setMeetingConnectionState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
   const [meetingEnhancementNotice, setMeetingEnhancementNotice] = useState("");
-  const [screenShareBusy, setScreenShareBusy] = useState(false);
-  const [pollPanelOpen, setPollPanelOpen] = useState(false);
-  const [pollDialogOpen, setPollDialogOpen] = useState(false);
-  const [polls, setPolls] = useState<StudyRoomPoll[]>([]);
-  const [pollQuestion, setPollQuestion] = useState("");
-  const [pollOptionOne, setPollOptionOne] = useState("");
-  const [pollOptionTwo, setPollOptionTwo] = useState("");
-  const [pollOptionThree, setPollOptionThree] = useState("");
-  const [pollOptionFour, setPollOptionFour] = useState("");
-  const [creatingPoll, setCreatingPoll] = useState(false);
-  const [votingPollId, setVotingPollId] = useState("");
   const [cohostPanelOpen, setCohostPanelOpen] = useState(false);
   const [cohostMembers, setCohostMembers] = useState<StudyRoomCohost[]>([]);
   const [loadingCohosts, setLoadingCohosts] = useState(false);
@@ -406,7 +383,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [createStart, setCreateStart] = useState(() => localDateTimeInput(new Date(Date.now() + 5 * 60_000)));
   const [createDuration, setCreateDuration] = useState("60");
   const [createCapacity, setCreateCapacity] = useState("25");
-  const meetingShellRef = useRef<HTMLDivElement>(null);
   const meetingMountRef = useRef<HTMLDivElement>(null);
   const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
@@ -436,12 +412,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
   useEffect(() => {
     const interval = window.setInterval(() => setClockNow(Math.floor(Date.now() / 1000)), 30_000);
     return () => window.clearInterval(interval);
-  }, []);
-
-  useEffect(() => {
-    const syncFullscreen = () => setIsMeetingFullscreen(document.fullscreenElement === meetingShellRef.current);
-    document.addEventListener("fullscreenchange", syncFullscreen);
-    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
 
   const checkConnection = async () => {
@@ -528,22 +498,24 @@ export default function StudyRooms({ userName }: { userName: string }) {
     let cancelled = false;
     let meeting: RealtimeKitMeeting | null = null;
     let element: HTMLElement | null = null;
-    let pollsUpdateHandler: ((payload: { polls: StudyRoomPoll[]; newPoll: boolean }) => void) | null = null;
+    let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
+    let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
 
     const initialise = async () => {
       setMeetingLoading(true);
+      setMeetingConnectionState("loading");
       setMeetingError("");
       setMeetingStage("Connecting to your classroom…");
       try {
         const sdk = await loadRealtimeKit();
         if (cancelled) return;
-        setMeetingStage("Authenticating your meeting access…");
+        setMeetingStage("Preparing your meeting…");
         const initPromise = sdk.init({ authToken: joinSession.authToken });
         try {
           meeting = await withTimeout(
             initPromise,
-            20_000,
-            "RealtimeKit did not finish connecting within 20 seconds. Check your network and retry."
+            25_000,
+            "RealtimeKit did not finish connecting within 25 seconds."
           );
         } catch (error) {
           void initPromise.then(lateMeeting => lateMeeting.leave?.()).catch(() => {});
@@ -553,35 +525,70 @@ export default function StudyRooms({ userName }: { userName: string }) {
           try { await meeting.leave?.(); } catch {}
           return;
         }
+
         setMeetingStage("Opening your camera and microphone setup…");
         element = document.createElement("rtk-meeting");
         element.setAttribute("show-setup-screen", "true");
         element.setAttribute("mode", "fill");
-        meetingMountRef.current?.replaceChildren(element);
+
+        // Set component inputs before connecting it to the DOM. This avoids the
+        // custom element rendering once with no meeting object during startup.
         (element as HTMLElement & { meeting?: RealtimeKitMeeting; config?: unknown }).meeting = meeting;
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = element;
-        const syncPolls = () => { const items = meeting?.polls?.items; setPolls(Array.isArray(items) ? [...items] : []); };
-        syncPolls();
-        pollsUpdateHandler = payload => {
-          if (Array.isArray(payload?.polls)) setPolls([...payload.polls]);
-          else syncPolls();
+
+        roomJoinedHandler = () => {
+          if (cancelled) return;
+          setMeetingConnectionState("joined");
+          setMeetingError("");
+          setMeetingLoading(false);
+          setMeetingStage("");
         };
-        meeting.polls?.on?.("pollsUpdate", pollsUpdateHandler);
+        roomLeftHandler = payload => {
+          if (cancelled) return;
+          const state = String(payload?.state || meeting?.self?.roomState || "");
+          if (state === "disconnected") {
+            setMeetingConnectionState("disconnected");
+            setMeetingError("Your connection was interrupted. Reconnect to rejoin the study room.");
+          } else if (state === "ended") {
+            setMeetingConnectionState("ended");
+            setMeetingError("The host has ended this study room.");
+          } else if (state === "kicked") {
+            setMeetingConnectionState("ended");
+            setMeetingError("You are no longer in this study room. Contact the host if you think this was a mistake.");
+          }
+        };
+        meeting.self?.on?.("roomJoined", roomJoinedHandler);
+        meeting.self?.on?.("roomLeft", roomLeftHandler);
+
+        if (meeting.self?.roomJoined || meeting.self?.roomState === "joined") {
+          setMeetingConnectionState("joined");
+        } else if (meeting.self?.roomState === "waitlisted") {
+          setMeetingConnectionState("waiting");
+        } else {
+          setMeetingConnectionState("setup");
+        }
+
+        meetingMountRef.current?.replaceChildren(element);
+
+        // Optional reactions/hand-raise/host add-ons must never block the
+        // default meeting UI or its native bottom control bar.
         void loadRealtimeKitAddons().then(async installer => {
           const config = await installer.install(meeting as RealtimeKitMeeting, joinSession.role);
           if (cancelled || !element) return;
           (element as HTMLElement & { config?: unknown }).config = config;
           setMeetingEnhancementNotice("");
-        }).catch(() => {
-          if (!cancelled) setMeetingEnhancementNotice("The core meeting is available, but the optional hand-raise, reactions and host-control extras did not load. Standard camera, microphone, screen sharing, chat and polls remain in the meeting controls.");
+        }).catch(error => {
+          console.warn("[ClerkME Study Rooms] Optional meeting add-ons unavailable.", error);
+          if (!cancelled) setMeetingEnhancementNotice("A few optional classroom extras are unavailable. Your meeting, camera, microphone, chat, screen sharing and polls remain available.");
         });
       } catch (err) {
         const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
         console.error("[ClerkME Study Rooms] Meeting initialisation failed.", detail);
         const deviceIssue = /NotAllowedError|NotFoundError|NotReadableError|Permission|camera|microphone|getUserMedia|device/i.test(detail);
+        setMeetingConnectionState("error");
         setMeetingError(deviceIssue
-          ? "Your classroom could not access a camera or microphone. Check this site's device permissions in Chrome, then reconnect."
+          ? "ClerkME couldn't access a camera or microphone. Check this site's device permissions in Chrome, then reconnect."
           : "We couldn't finish opening the classroom. Your room is still available — reconnect to try again.");
       } finally {
         if (!cancelled) {
@@ -594,7 +601,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
     void initialise();
     return () => {
       cancelled = true;
-      try { if (pollsUpdateHandler) meeting?.polls?.off?.("pollsUpdate", pollsUpdateHandler); } catch {}
+      try {
+        if (roomJoinedHandler) meeting?.self?.removeListener?.("roomJoined", roomJoinedHandler);
+        if (roomLeftHandler) meeting?.self?.removeListener?.("roomLeft", roomLeftHandler);
+      } catch {}
       try { void meeting?.leave?.(); } catch {}
       if (meetingInstanceRef.current === meeting) meetingInstanceRef.current = null;
       if (meetingElementRef.current === element) meetingElementRef.current = null;
@@ -602,19 +612,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
     };
   }, [joinSession, meetingRetry]);
 
-  const toggleMeetingFullscreen = async () => {
-    const shell = meetingShellRef.current;
-    if (!shell) return;
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen();
-      } else if (shell.requestFullscreen) {
-        await shell.requestFullscreen();
-      }
-    } catch {
-      setMeetingEnhancementNotice("Your browser kept the room in its expanded view. You can use your browser's full-screen shortcut for an immersive display.");
-    }
-  };
 
   const createRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -658,21 +655,22 @@ export default function StudyRooms({ userName }: { userName: string }) {
     }
   };
 
-  const copyInvite = async (room: Room) => {
-    setInviteRoomId(room.id);
+  const createRoomInvite = async (roomId: string, roomTitle: string) => {
+    if (!roomId || inviteRoomId) return;
+    setInviteRoomId(roomId);
     setError("");
     setNotice("");
     try {
-      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(room.id) + "/invite", {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/invite", {
         method: "POST",
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
         body: "{}"
-      }, 12_000);
+      }, 15_000);
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.inviteUrl !== "string") throw new Error(data.error || "The invitation link could not be created.");
       setInviteLink(data.inviteUrl);
-      setInviteRoomTitle(room.title);
+      setInviteRoomTitle(roomTitle);
       setInviteCopied(false);
       setInviteCopyFallback(false);
       setInviteDialogOpen(true);
@@ -682,6 +680,9 @@ export default function StudyRooms({ userName }: { userName: string }) {
       setInviteRoomId("");
     }
   };
+
+  const copyInvite = (room: Room) => createRoomInvite(room.id, room.title);
+
 
   const copyInviteLink = async () => {
     if (!inviteLink) return;
@@ -728,9 +729,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
     try { await meetingInstanceRef.current?.leave?.(); } catch {}
     meetingInstanceRef.current = null;
     meetingElementRef.current = null;
-    setPolls([]);
-    setPollPanelOpen(false);
-    setPollDialogOpen(false);
     setCohostPanelOpen(false);
     setCohostMembers([]);
     setCohostNotice("");
@@ -761,71 +759,36 @@ export default function StudyRooms({ userName }: { userName: string }) {
     }
   };
 
-  const shareSlides = async () => {
+
+
+  const reconnectMeeting = async () => {
     const meeting = meetingInstanceRef.current;
-    if (!meeting?.self?.enableScreenShare) {
-      setMeetingError("Screen sharing is not available in this browser session. Use the Share screen control inside the meeting toolbar.");
+    if (!meeting?.join) {
+      setMeetingError("");
+      setMeetingLoading(true);
+      setMeetingRetry(value => value + 1);
       return;
     }
-    setScreenShareBusy(true);
+    setMeetingLoading(true);
+    setMeetingStage("Reconnecting to your study room…");
     setMeetingError("");
     try {
-      await meeting.self.enableScreenShare();
+      await withTimeout(meeting.join(), 25_000, "Reconnection took too long. Please retry.");
+      if (meeting.self?.roomJoined || meeting.self?.roomState === "joined") {
+        setMeetingConnectionState("joined");
+        setMeetingError("");
+      } else if (meeting.self?.roomState === "waitlisted") {
+        setMeetingConnectionState("waiting");
+      }
     } catch (err) {
-      setMeetingError(err instanceof Error ? err.message : "ClerkME could not start screen sharing. Check your browser permissions and retry.");
+      console.error("[ClerkME Study Rooms] Reconnection failed.", err);
+      setMeetingConnectionState("disconnected");
+      setMeetingError("We couldn't reconnect yet. Check your internet connection and try again.");
     } finally {
-      setScreenShareBusy(false);
+      setMeetingLoading(false);
+      setMeetingStage("");
     }
   };
-
-  const createQuickPoll = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const meeting = meetingInstanceRef.current;
-    const question = pollQuestion.trim().slice(0, 180);
-    const options = [pollOptionOne, pollOptionTwo, pollOptionThree, pollOptionFour]
-      .map(option => option.trim().slice(0, 100)).filter(Boolean);
-    if (!meeting?.polls?.create) {
-      setMeetingError("Quick polls are not available from this meeting session. Open the Polls tab in the RealtimeKit meeting controls.");
-      return;
-    }
-    if (question.length < 5 || options.length < 2 || new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
-      setMeetingError("Enter a clear question and at least two different answer options.");
-      return;
-    }
-    setCreatingPoll(true);
-    setMeetingError("");
-    try {
-      await meeting.polls.create(question, options, true, false);
-      setPolls(Array.isArray(meeting.polls.items) ? [...meeting.polls.items] : []);
-      setPollQuestion("");
-      setPollOptionOne("");
-      setPollOptionTwo("");
-      setPollOptionThree("");
-      setPollOptionFour("");
-      setPollDialogOpen(false);
-      setPollPanelOpen(true);
-    } catch (err) {
-      setMeetingError(err instanceof Error ? err.message : "The poll could not be published. Use the built-in Polls tab to retry.");
-    } finally {
-      setCreatingPoll(false);
-    }
-  };
-
-  const voteInPoll = async (pollId: string, optionIndex: number) => {
-    const meeting = meetingInstanceRef.current;
-    if (!meeting?.polls?.vote || !pollId || votingPollId) return;
-    setVotingPollId(pollId);
-    setMeetingError("");
-    try {
-      await meeting.polls.vote(pollId, optionIndex);
-      setPolls(Array.isArray(meeting.polls.items) ? [...meeting.polls.items] : []);
-    } catch (err) {
-      setMeetingError(err instanceof Error ? err.message : "Your vote could not be submitted. Retry in the meeting Polls tab.");
-    } finally {
-      setVotingPollId("");
-    }
-  };
-
 
   const loadCohostMembers = async () => {
     if (!activeRoomId) return;
@@ -894,24 +857,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   return (
     <section className="study-rooms-workspace">
       {joinSession ? (
-        <div className="study-rooms-live-shell" ref={meetingShellRef}>
-          <header className="study-rooms-live-topbar">
-            <div>
-              <span className="study-rooms-eyebrow">CLERKME VIRTUAL CLASSROOM</span>
-              <h1>{joinSession.title}</h1>
-              <p>{joinSession.role === "host" ? "You are the room host." : joinSession.role === "cohost" ? "You are a co-host and can help manage the session." : "You have joined this study room."} Keep patient-identifying information out of shared discussions.</p>
-            </div>
-            <div className="study-rooms-live-actions">
-              {joinSession.role === "host" && activeRoomId && rooms.find(room => room.id === activeRoomId) && <button type="button" className="study-rooms-secondary study-rooms-live-invite" onClick={() => { const room = rooms.find(item => item.id === activeRoomId); if (room) void copyInvite(room); }}>＋ Invite classmates</button>}
-              {joinSession.role === "host" && <button type="button" className="study-rooms-secondary" onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>}
-              <button type="button" className="study-rooms-secondary study-rooms-share-button" onClick={() => void shareSlides()} disabled={screenShareBusy}>{screenShareBusy ? "Opening share…" : "▤ Share slides"}</button>
-              <button type="button" className="study-rooms-secondary" onClick={() => setPollPanelOpen(value => !value)} aria-expanded={pollPanelOpen}>◎ Polls{polls.length ? " (" + polls.length + ")" : ""}</button>
-              <span className="study-rooms-live-secure"><span/> Private study room</span>
-              {joinSession.role === "host" && <button type="button" className="study-rooms-end-button" onClick={() => void endCurrentRoom()}>End for everyone</button>}
-              <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave meeting</button>
-              <button type="button" className="study-rooms-secondary study-rooms-fullscreen-button" onClick={() => void toggleMeetingFullscreen()} aria-label={isMeetingFullscreen ? "Exit full screen" : "Enter full screen"}>{isMeetingFullscreen ? "↙ Exit full screen" : "⛶ Full screen"}</button>
-            </div>
-          </header>
+        <div className="study-rooms-live-shell">
           {cohostPanelOpen && joinSession.role === "host" && <section className="study-rooms-cohost-panel" aria-label="Manage co-hosts">
             <div className="study-rooms-poll-panel-heading">
               <div><span className="study-rooms-eyebrow">HOST MANAGEMENT</span><h2>Manage co-hosts</h2><p>Promote students who have already joined this room. Their new permissions take effect when they rejoin.</p></div>
@@ -927,24 +873,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
             </div> : <div className="study-rooms-poll-empty"><strong>No classmates have joined yet</strong><span>Share your invitation link first. Students will appear here after their first successful join.</span></div>}
           </section>}
           {meetingEnhancementNotice && <div className="study-rooms-enhancement-note" role="status">{meetingEnhancementNotice}</div>}
-          {pollPanelOpen && <section className="study-rooms-poll-panel" aria-label="Classroom polls">
-            <div className="study-rooms-poll-panel-heading">
-              <div><span className="study-rooms-eyebrow">INTERACTIVE LEARNING</span><h2>Classroom polls</h2><p>Run a quick clinical MCQ or check understanding during the session.</p></div>
-              <button type="button" className="study-rooms-primary" onClick={() => setPollDialogOpen(true)}>＋ Create poll</button>
-            </div>
-            {polls.length ? <div className="study-rooms-poll-list">
-              {polls.map(poll => {
-                const participantId = meetingInstanceRef.current?.self?.userId;
-                const hasVoted = Boolean(participantId && poll.voted?.includes(participantId));
-                const totalVotes = poll.options.reduce((total, option) => total + Number(option.count || 0), 0);
-                return <article className="study-rooms-poll-card" key={poll.id}>
-                  <h3>{poll.question}</h3>
-                  <div className="study-rooms-poll-options">{poll.options.map((option, index) => <button type="button" key={poll.id + "-" + index} disabled={hasVoted || votingPollId === poll.id} onClick={() => void voteInPoll(poll.id, index)}><span>{option.text}</span><strong>{option.count} vote{option.count === 1 ? "" : "s"}</strong></button>)}</div>
-                  <small>{hasVoted ? "Your response has been recorded" : "Select an answer to vote"} · {totalVotes} total votes</small>
-                </article>;
-              })}
-            </div> : <div className="study-rooms-poll-empty"><strong>No classroom polls yet</strong><span>Create a question and let participants vote live.</span></div>}
-          </section>}
+
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
             {meetingLoading && <div className="study-rooms-meeting-loading-overlay" role="status"><span className="study-rooms-spinner"/><strong>{meetingStage || "Preparing your classroom…"}</strong><span>Connecting your meeting controls and media.</span></div>}
@@ -954,13 +883,28 @@ export default function StudyRooms({ userName }: { userName: string }) {
                 <strong>Let's get you into the room</strong>
                 <p>{meetingError}</p>
                 <div>
-                  <button type="button" className="study-rooms-primary" onClick={() => { setMeetingError(""); setMeetingLoading(true); setMeetingRetry(value => value + 1); }}>Reconnect</button>
-                  <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave room</button>
+                  {meetingConnectionState === "disconnected" || meetingConnectionState === "error"
+                    ? <button type="button" className="study-rooms-primary" onClick={() => void reconnectMeeting()} disabled={meetingLoading}>{meetingLoading ? "Reconnecting…" : "Reconnect"}</button>
+                    : <button type="button" className="study-rooms-primary" onClick={() => void leaveRoom()}>Back to rooms</button>}
+                  {meetingConnectionState !== "ended" && <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave room</button>}
                 </div>
               </div>
             </div>}
           </div>
-          <p className="study-rooms-privacy-note">Only share learning materials and fictional cases. Do not share identifiable patient information. Recording should only be started with participants' knowledge and consent.</p>
+          <footer className="study-rooms-bottom-dock" aria-label="ClerkME room actions">
+            <div className="study-rooms-bottom-dock-info">
+              <span className="study-rooms-room-indicator" aria-hidden="true"/>
+              <strong>Private study room</strong>
+              <span className="study-rooms-dock-separator">·</span>
+              <span>{meetingConnectionState === "joined" ? "Connected" : meetingConnectionState === "waiting" ? "Waiting for host" : meetingConnectionState === "disconnected" ? "Connection interrupted" : meetingConnectionState === "ended" ? "Meeting ended" : meetingConnectionState === "error" ? "Connection unavailable" : "Complete setup to join"}</span>
+              <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
+            </div>
+            {joinSession.role === "host" && <div className="study-rooms-bottom-dock-actions">
+              <button type="button" className="study-rooms-dock-button" onClick={() => void createRoomInvite(activeRoomId, joinSession.title)} disabled={!activeRoomId || inviteRoomId === activeRoomId}>{inviteRoomId === activeRoomId ? "Preparing link…" : "＋ Invite classmates"}</button>
+              <button type="button" className={"study-rooms-dock-button" + (cohostPanelOpen ? " is-active" : "")} onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>
+              <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
+            </div>}
+          </footer>
         </div>
       ) : (
         <>
@@ -1097,21 +1041,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
         </>
       )}
 
-
-      {pollDialogOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creatingPoll) setPollDialogOpen(false); }}>
-        <form className="study-rooms-create-modal study-rooms-poll-modal" onSubmit={createQuickPoll}>
-          <div className="study-rooms-modal-heading"><div><span className="study-rooms-eyebrow">LIVE CLASSROOM ACTIVITY</span><h2>Create a quick poll</h2><p>Ask a clinical question or check what the group understands.</p></div><button type="button" onClick={() => setPollDialogOpen(false)} aria-label="Close poll" disabled={creatingPoll}>×</button></div>
-          <label>Question<input required minLength={5} maxLength={180} value={pollQuestion} onChange={event => setPollQuestion(event.target.value)} placeholder="e.g. What is the most likely diagnosis?"/></label>
-          <div className="study-rooms-poll-form-options">
-            <label>Option 1<input required maxLength={100} value={pollOptionOne} onChange={event => setPollOptionOne(event.target.value)} placeholder="First answer"/></label>
-            <label>Option 2<input required maxLength={100} value={pollOptionTwo} onChange={event => setPollOptionTwo(event.target.value)} placeholder="Second answer"/></label>
-            <label>Option 3 <span>Optional</span><input maxLength={100} value={pollOptionThree} onChange={event => setPollOptionThree(event.target.value)} placeholder="Third answer"/></label>
-            <label>Option 4 <span>Optional</span><input maxLength={100} value={pollOptionFour} onChange={event => setPollOptionFour(event.target.value)} placeholder="Fourth answer"/></label>
-          </div>
-          <p className="study-rooms-poll-privacy">Votes are anonymous to other students. Live totals are visible in the classroom poll panel.</p>
-          <div className="study-rooms-modal-actions"><button type="button" className="study-rooms-secondary" onClick={() => setPollDialogOpen(false)} disabled={creatingPoll}>Cancel</button><button type="submit" className="study-rooms-primary" disabled={creatingPoll}>{creatingPoll ? "Publishing…" : "Publish poll"}</button></div>
-        </form>
-      </div>}
 
       {createOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateOpen(false); }}>
         <form className="study-rooms-create-modal" onSubmit={createRoom}>
