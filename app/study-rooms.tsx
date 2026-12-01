@@ -1,0 +1,499 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import "./study-rooms.css";
+
+type Room = {
+  id: string;
+  owner_id: string;
+  title: string;
+  description: string;
+  room_type: string;
+  visibility: string;
+  status: "scheduled" | "live" | "ended" | "cancelled";
+  starts_at: number;
+  ends_at: number;
+  timezone: string;
+  max_participants: number;
+  host_name: string;
+  member_role: "host" | "participant";
+  participant_count: number;
+};
+
+type JoinSession = {
+  authToken: string;
+  meetingId: string;
+  title: string;
+  role: "host" | "participant";
+  expiresAt: number;
+};
+
+type RealtimeKitMeeting = {
+  leave?: () => Promise<unknown> | unknown;
+};
+type RealtimeKitSDK = {
+  init: (options: { authToken: string }) => Promise<RealtimeKitMeeting>;
+};
+
+declare global {
+  interface Window {
+    RealtimeKitClient?: RealtimeKitSDK;
+  }
+}
+
+const typeLabels: Record<string, string> = {
+  study_group: "Study group",
+  lecture: "Lecture",
+  journal_club: "Journal club",
+  revision: "Revision session"
+};
+
+function localDateTimeInput(date: Date) {
+  const offset = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+}
+
+function dateLabel(timestamp: number, timezone = "Africa/Lagos") {
+  return new Intl.DateTimeFormat("en-GB", {
+    weekday: "short", day: "numeric", month: "short",
+    hour: "2-digit", minute: "2-digit", timeZone: timezone
+  }).format(new Date(timestamp * 1000));
+}
+
+function roomStatus(room: Room) {
+  if (room.status === "live") return "Live now";
+  if (room.status === "ended") return "Ended";
+  if (room.status === "cancelled") return "Cancelled";
+  return "Scheduled";
+}
+
+function loadRealtimeKit(): Promise<RealtimeKitSDK> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Meetings are only available in a browser."));
+  if (window.RealtimeKitClient?.init && customElements.get("rtk-meeting")) {
+    return Promise.resolve(window.RealtimeKitClient);
+  }
+
+  const loadScript = (id: string, src: string, module = false) => new Promise<void>((resolve, reject) => {
+    const existing = document.getElementById(id) as HTMLScriptElement | null;
+    if (existing?.dataset.loaded === "1") { resolve(); return; }
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("The meeting interface could not be loaded.")), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.id = id;
+    if (module) script.type = "module";
+    script.src = src;
+    script.async = false;
+    script.onload = () => { script.dataset.loaded = "1"; resolve(); };
+    script.onerror = () => reject(new Error("ClerkME could not load the live meeting interface. Check your connection and retry."));
+    document.head.appendChild(script);
+  });
+
+  const loadComponents = () => new Promise<void>((resolve, reject) => {
+    if (customElements.get("rtk-meeting")) { resolve(); return; }
+    const id = "clerkme-realtimekit-components";
+    const existing = document.getElementById(id) as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener("load", () => resolve(), { once: true });
+      existing.addEventListener("error", () => reject(new Error("The meeting controls could not be loaded.")), { once: true });
+      return;
+    }
+    const script = document.createElement("script");
+    script.id = id;
+    script.type = "module";
+    script.textContent = [
+      'import { defineCustomElements } from "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@latest/loader/index.es2017.js";',
+      "defineCustomElements();"
+    ].join("\n");
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error("ClerkME could not load the meeting controls. Check your connection and retry."));
+    document.head.appendChild(script);
+  });
+
+  return Promise.all([
+    loadComponents(),
+    loadScript("clerkme-realtimekit-core", "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@latest/dist/browser.js")
+  ]).then(async () => {
+    await customElements.whenDefined("rtk-meeting");
+    if (!window.RealtimeKitClient?.init) throw new Error("The live meeting service did not initialise. Please refresh and retry.");
+    return window.RealtimeKitClient;
+  });
+}
+
+export default function StudyRooms({ userName }: { userName: string }) {
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [providerReady, setProviderReady] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [joiningRoomId, setJoiningRoomId] = useState("");
+  const [endingRoomId, setEndingRoomId] = useState("");
+  const [inviteRoomId, setInviteRoomId] = useState("");
+  const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
+  const [meetingLoading, setMeetingLoading] = useState(false);
+  const [meetingError, setMeetingError] = useState("");
+  const [createTitle, setCreateTitle] = useState("");
+  const [createDescription, setCreateDescription] = useState("");
+  const [createType, setCreateType] = useState("study_group");
+  const [createStart, setCreateStart] = useState(() => localDateTimeInput(new Date(Date.now() + 5 * 60_000)));
+  const [createDuration, setCreateDuration] = useState("60");
+  const [createCapacity, setCreateCapacity] = useState("25");
+  const meetingMountRef = useRef<HTMLDivElement>(null);
+  const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
+  const meetingElementRef = useRef<HTMLElement | null>(null);
+
+  const loadRooms = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/study-rooms", {
+        credentials: "same-origin", cache: "no-store",
+        headers: { "Accept": "application/json" }
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Your study rooms could not be loaded.");
+      setRooms(Array.isArray(data.rooms) ? data.rooms as Room[] : []);
+      setProviderReady(Boolean(data.providerReady));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Your study rooms could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { void loadRooms(); }, [loadRooms]);
+
+  const joinRoom = useCallback(async (roomId: string, inviteToken = "") => {
+    if (joiningRoomId) return;
+    setJoiningRoomId(roomId);
+    setError("");
+    setMeetingError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/study-rooms/" + encodeURIComponent(roomId) + "/join", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify(inviteToken ? { inviteToken } : {})
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.authToken !== "string") throw new Error(data.error || "ClerkME could not prepare your meeting access.");
+      setJoinSession({
+        authToken: data.authToken,
+        meetingId: data.meetingId,
+        title: data.title || "ClerkME Study Room",
+        role: data.role === "host" ? "host" : "participant",
+        expiresAt: Number(data.expiresAt) || Date.now() + 60 * 60_000
+      });
+      setMeetingLoading(true);
+      void loadRooms();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "ClerkME could not join this room.");
+    } finally {
+      setJoiningRoomId("");
+    }
+  }, [joiningRoomId, loadRooms]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const openTarget = url.searchParams.get("open");
+    const roomId = url.searchParams.get("room");
+    const inviteToken = url.searchParams.get("invite") || "";
+    if (openTarget === "rooms" && roomId) {
+      void joinRoom(roomId, inviteToken);
+      url.searchParams.delete("invite");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+    }
+  // The invitation is processed once on mount; joinRoom is stable for the loaded workspace.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (!joinSession || !meetingMountRef.current) return;
+    let cancelled = false;
+    let meeting: RealtimeKitMeeting | null = null;
+    let element: HTMLElement | null = null;
+
+    const initialise = async () => {
+      setMeetingLoading(true);
+      setMeetingError("");
+      try {
+        const sdk = await loadRealtimeKit();
+        if (cancelled) return;
+        meeting = await sdk.init({ authToken: joinSession.authToken });
+        if (cancelled) {
+          try { await meeting.leave?.(); } catch {}
+          return;
+        }
+        element = document.createElement("rtk-meeting");
+        element.setAttribute("show-setup-screen", "true");
+        element.setAttribute("mode", "fill");
+        meetingMountRef.current?.replaceChildren(element);
+        (element as HTMLElement & { meeting?: RealtimeKitMeeting }).meeting = meeting;
+        meetingInstanceRef.current = meeting;
+        meetingElementRef.current = element;
+      } catch (err) {
+        setMeetingError(err instanceof Error ? err.message : "The live meeting could not be started.");
+      } finally {
+        if (!cancelled) setMeetingLoading(false);
+      }
+    };
+
+    void initialise();
+    return () => {
+      cancelled = true;
+      try { void meeting?.leave?.(); } catch {}
+      if (meetingInstanceRef.current === meeting) meetingInstanceRef.current = null;
+      if (meetingElementRef.current === element) meetingElementRef.current = null;
+      if (element?.parentElement) element.parentElement.removeChild(element);
+    };
+  }, [joinSession]);
+
+  const createRoom = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (creating) return;
+    setCreating(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/study-rooms", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({
+          title: createTitle,
+          description: createDescription,
+          roomType: createType,
+          startsAt: new Date(createStart).toISOString(),
+          durationMinutes: Number(createDuration),
+          maxParticipants: Number(createCapacity)
+        })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.room?.id) throw new Error(data.error || "Your study room could not be created.");
+      setCreateOpen(false);
+      setCreateTitle("");
+      setCreateDescription("");
+      try {
+        await navigator.clipboard.writeText(data.inviteUrl);
+        setNotice("Your room is ready. The invitation link has been copied.");
+      } catch {
+        window.prompt("Copy this private invitation link:", data.inviteUrl);
+        setNotice("Your room is ready. Copy the invitation link to share it with classmates.");
+      }
+      await loadRooms();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Your study room could not be created.");
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const copyInvite = async (room: Room) => {
+    setInviteRoomId(room.id);
+    setError("");
+    try {
+      const response = await fetch("/api/study-rooms/" + encodeURIComponent(room.id) + "/invite", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: "{}"
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || typeof data.inviteUrl !== "string") throw new Error(data.error || "The invitation link could not be created.");
+      try {
+        await navigator.clipboard.writeText(data.inviteUrl);
+        setNotice("Invitation link copied. Share it only with the students you want in this room.");
+      } catch {
+        window.prompt("Copy this private invitation link:", data.inviteUrl);
+        setNotice("Your invitation is ready to copy.");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The invitation link could not be created.");
+    } finally {
+      setInviteRoomId("");
+    }
+  };
+
+  const closeRoom = async (room: Room, action: "end" | "cancel") => {
+    const confirmed = window.confirm(action === "end"
+      ? "End this meeting for everyone? Participants will need a new invitation to start another room."
+      : "Cancel this scheduled study room?");
+    if (!confirmed) return;
+    setEndingRoomId(room.id);
+    setError("");
+    try {
+      const response = await fetch("/api/study-rooms/" + encodeURIComponent(room.id), {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ action })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The room could not be closed.");
+      setNotice(action === "end" ? "The room has been marked as ended." : "The room has been cancelled.");
+      await loadRooms();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The room could not be closed.");
+    } finally {
+      setEndingRoomId("");
+    }
+  };
+
+  const leaveRoom = async () => {
+    try { await meetingInstanceRef.current?.leave?.(); } catch {}
+    meetingInstanceRef.current = null;
+    meetingElementRef.current = null;
+    setJoinSession(null);
+    void loadRooms();
+  };
+
+  const now = Math.floor(Date.now() / 1000);
+  const upcoming = rooms.filter(room => room.status === "scheduled" || room.status === "live");
+  const past = rooms.filter(room => room.status === "ended" || room.status === "cancelled");
+  const liveCount = rooms.filter(room => room.status === "live").length;
+
+  return (
+    <section className="study-rooms-workspace">
+      {joinSession ? (
+        <div className="study-rooms-live-shell">
+          <header className="study-rooms-live-topbar">
+            <div>
+              <span className="study-rooms-eyebrow">CLERKME VIRTUAL CLASSROOM</span>
+              <h1>{joinSession.title}</h1>
+              <p>{joinSession.role === "host" ? "You are the room host." : "You have joined this study room."} Keep patient-identifying information out of shared discussions.</p>
+            </div>
+            <button type="button" className="study-rooms-secondary" onClick={leaveRoom}>Back to Study Rooms</button>
+          </header>
+          {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => { setJoinSession(null); setTimeout(() => setJoinSession(joinSession), 0); }}>Retry connection</button></div>}
+          {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> Preparing your camera, microphone and meeting controls…</div>}
+          <div className="study-rooms-meeting-frame">
+            <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
+          </div>
+          <p className="study-rooms-privacy-note">Only share learning materials and fictional cases. Do not share identifiable patient information. Recording should only be started with participants' knowledge and consent.</p>
+        </div>
+      ) : (
+        <>
+          <section className="study-rooms-hero">
+            <div className="study-rooms-hero-copy">
+              <span className="study-rooms-eyebrow">LEARN TOGETHER · TEACH TOGETHER</span>
+              <h1>Study Rooms</h1>
+              <p>Meet classmates, lead revision sessions, present lectures and work through clinical topics together — all inside ClerkME.</p>
+              <div className="study-rooms-hero-actions">
+                <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
+                <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
+              </div>
+            </div>
+            <div className="study-rooms-hero-visual" aria-hidden="true">
+              <div className="study-rooms-orbit study-rooms-orbit-one"/>
+              <div className="study-rooms-orbit study-rooms-orbit-two"/>
+              <span className="study-rooms-visual-tile tile-one">J</span>
+              <span className="study-rooms-visual-tile tile-two">A</span>
+              <span className="study-rooms-visual-tile tile-three">M</span>
+              <span className="study-rooms-visual-tile tile-four">N</span>
+              <div className="study-rooms-visual-screen"><span>CLERKME</span><strong>Shared learning</strong><i/><i/><i/></div>
+            </div>
+          </section>
+
+          {!providerReady && (
+            <div className="study-rooms-setup-alert" role="status">
+              <strong>One final connection step is needed.</strong>
+              <span>The room workspace is ready, but the administrator must add the RealtimeKit API token to ClerkME's Cloudflare Pages secrets before live calls can be created.</span>
+            </div>
+          )}
+          {notice && <div className="study-rooms-notice" role="status">{notice}</div>}
+          {error && <div className="study-rooms-alert" role="alert">{error}<button type="button" onClick={() => setError("")}>Dismiss</button></div>}
+
+          <div className="study-rooms-stat-row">
+            <div><strong>{rooms.length}</strong><span>Your rooms</span></div>
+            <div><strong>{liveCount}</strong><span>Live now</span></div>
+            <div><strong>{upcoming.length}</strong><span>Upcoming</span></div>
+          </div>
+
+          <section className="study-rooms-feature-grid" aria-label="Study room features">
+            <article><span className="study-rooms-feature-icon">▣</span><strong>Video & audio</strong><p>Camera, microphone, speaker and device controls.</p></article>
+            <article><span className="study-rooms-feature-icon">▤</span><strong>Present together</strong><p>Share your screen, slides, lecture notes and resources.</p></article>
+            <article><span className="study-rooms-feature-icon">☷</span><strong>Collaborate</strong><p>In-call chat, participant list, polls and room controls.</p></article>
+            <article><span className="study-rooms-feature-icon">◷</span><strong>Structured sessions</strong><p>Schedule meetings, invite classmates and keep a room history.</p></article>
+          </section>
+
+          <section className="study-rooms-list-section" id="study-rooms-list">
+            <div className="study-rooms-section-heading">
+              <div><span className="study-rooms-eyebrow">YOUR COLLABORATION SPACE</span><h2>My study rooms</h2><p>Rooms you host or have been invited to join.</p></div>
+              <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
+            </div>
+            {loading ? (
+              <div className="study-rooms-empty"><span className="study-rooms-spinner"/><p>Loading your rooms…</p></div>
+            ) : upcoming.length ? (
+              <div className="study-rooms-list">
+                {upcoming.map(room => {
+                  const canJoin = now >= room.starts_at - 600 && now <= room.ends_at + 1800;
+                  return (
+                    <article className="study-rooms-room-card" key={room.id}>
+                      <div className="study-rooms-room-main">
+                        <div className="study-rooms-room-topline">
+                          <span className={"study-rooms-status status-" + room.status}>{roomStatus(room)}</span>
+                          <span className="study-rooms-room-type">{typeLabels[room.room_type] || "Study room"}</span>
+                        </div>
+                        <h3>{room.title}</h3>
+                        <p>{room.description || "A shared ClerkME learning session."}</p>
+                        <div className="study-rooms-room-meta">
+                          <span>◷ {dateLabel(room.starts_at, room.timezone)}</span>
+                          <span>◉ {room.participant_count} / {room.max_participants} students</span>
+                          <span>Host: {room.host_name}</span>
+                        </div>
+                      </div>
+                      <div className="study-rooms-room-actions">
+                        <button type="button" className="study-rooms-primary" onClick={() => void joinRoom(room.id)} disabled={!canJoin || joiningRoomId === room.id || !providerReady}>
+                          {joiningRoomId === room.id ? "Joining…" : canJoin ? "Join room" : "Opens soon"}
+                        </button>
+                        {room.member_role === "host" && <button type="button" className="study-rooms-secondary" onClick={() => void copyInvite(room)} disabled={inviteRoomId === room.id}>{inviteRoomId === room.id ? "Creating link…" : "Invite classmates"}</button>}
+                        {room.member_role === "host" && <button type="button" className="study-rooms-text-button" onClick={() => void closeRoom(room, room.status === "scheduled" ? "cancel" : "end")} disabled={endingRoomId === room.id}>{endingRoomId === room.id ? "Closing…" : room.status === "scheduled" ? "Cancel room" : "End meeting"}</button>}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="study-rooms-empty">
+                <span className="study-rooms-empty-icon">▦</span>
+                <h3>Your first study room starts here</h3>
+                <p>Create a private revision session, share the link with your classmates and meet when it is time to learn.</p>
+                <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>Create your first room</button>
+              </div>
+            )}
+          </section>
+
+          {past.length > 0 && <section className="study-rooms-list-section study-rooms-past-section">
+            <div className="study-rooms-section-heading"><div><span className="study-rooms-eyebrow">ROOM HISTORY</span><h2>Past rooms</h2></div></div>
+            <div className="study-rooms-past-list">
+              {past.slice(0, 8).map(room => <article key={room.id}><span className={"study-rooms-status status-" + room.status}>{roomStatus(room)}</span><strong>{room.title}</strong><small>{dateLabel(room.starts_at, room.timezone)}</small></article>)}
+            </div>
+          </section>}
+
+          <p className="study-rooms-footnote">ClerkME Study Rooms are for education and collaboration. Do not upload, discuss or record real patient-identifiable information.</p>
+        </>
+      )}
+
+      {createOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateOpen(false); }}>
+        <form className="study-rooms-create-modal" onSubmit={createRoom}>
+          <div className="study-rooms-modal-heading"><div><span className="study-rooms-eyebrow">START SOMETHING TOGETHER</span><h2>Create a study room</h2><p>Set the session details, then share the private invite link.</p></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Close">×</button></div>
+          <label>Room title<input required minLength={3} maxLength={90} value={createTitle} onChange={event => setCreateTitle(event.target.value)} placeholder="e.g. Paediatrics — neonatal jaundice revision"/></label>
+          <label>What is this session about?<textarea maxLength={300} rows={3} value={createDescription} onChange={event => setCreateDescription(event.target.value)} placeholder="Add a topic, agenda or what classmates should prepare…"/></label>
+          <div className="study-rooms-form-grid">
+            <label>Session type<select value={createType} onChange={event => setCreateType(event.target.value)}><option value="study_group">Study group</option><option value="lecture">Lecture / presentation</option><option value="journal_club">Journal club</option><option value="revision">Exam revision</option></select></label>
+            <label>Start date and time<input type="datetime-local" required value={createStart} min={localDateTimeInput(new Date())} onChange={event => setCreateStart(event.target.value)}/></label>
+            <label>Duration<select value={createDuration} onChange={event => setCreateDuration(event.target.value)}><option value="30">30 minutes</option><option value="45">45 minutes</option><option value="60">1 hour</option><option value="90">1 hour 30 minutes</option><option value="120">2 hours</option><option value="180">3 hours</option><option value="240">4 hours</option></select></label>
+            <label>Room capacity<select value={createCapacity} onChange={event => setCreateCapacity(event.target.value)}><option value="5">5 students</option><option value="10">10 students</option><option value="25">25 students</option><option value="50">50 students</option><option value="100">100 students</option></select></label>
+          </div>
+          {error && <p className="study-rooms-form-error" role="alert">{error}</p>}
+          <div className="study-rooms-modal-actions"><button type="button" className="study-rooms-secondary" onClick={() => setCreateOpen(false)} disabled={creating}>Cancel</button><button type="submit" className="study-rooms-primary" disabled={creating || !providerReady}>{creating ? "Creating room…" : "Create room & invite"}</button></div>
+        </form>
+      </div>}
+    </section>
+  );
+}
