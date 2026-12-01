@@ -23,6 +23,11 @@ export const onRequestGet = async (context: AppContext) => {
   const result = await context.env.DB.prepare(`
     SELECT s.id, s.owner_id, s.title, s.description, s.topic, s.visibility, s.status,
       s.starts_at, s.ends_at, s.timezone, s.max_participants, s.created_at,
+      s.recording_status, s.recording_file_name,
+      CASE WHEN s.owner_id = ? OR EXISTS (
+        SELECT 1 FROM lecture_recording_access ra
+        WHERE ra.lecture_id = s.id AND ra.user_id = ? AND ra.status = 'shared'
+      ) THEN s.recording_web_view_link ELSE NULL END AS recording_url,
       p.full_name AS lecturer_name,
       CASE WHEN s.owner_id = ? THEN 'presenter' ELSE 'viewer' END AS member_role,
       CASE WHEN s.owner_id = ? OR EXISTS (
@@ -37,7 +42,7 @@ export const onRequestGet = async (context: AppContext) => {
     ) OR (s.visibility = 'public' AND s.status IN ('scheduled','live'))
     ORDER BY CASE s.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, s.starts_at DESC
     LIMIT 80
-  `).bind(user.id, user.id, user.id, user.id, user.id).all<Record<string, unknown>>();
+  `).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.id).all<Record<string, unknown>>();
 
   const allowed = await canCreateLecture(context, user.id, user.role);
   let presetsReady = false;
