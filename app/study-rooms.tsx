@@ -28,16 +28,40 @@ type JoinSession = {
   expiresAt: number;
 };
 
+type StudyRoomPoll = {
+  id: string;
+  question: string;
+  options: Array<{ text: string; count: number }>;
+  anonymous?: boolean;
+  hideVotes?: boolean;
+  voted?: string[];
+};
+
 type RealtimeKitMeeting = {
   leave?: () => Promise<unknown> | unknown;
+  self?: {
+    id?: string;
+    enableScreenShare?: () => Promise<unknown>;
+  };
+  polls?: {
+    items?: StudyRoomPoll[];
+    create?: (question: string, options: string[], anonymous: boolean, hideVotes?: boolean) => Promise<unknown>;
+    vote?: (pollId: string, optionIndex: number) => Promise<unknown>;
+    on?: (event: "pollsUpdate", handler: (payload: { polls: StudyRoomPoll[]; newPoll: boolean }) => void) => void;
+    off?: (event: "pollsUpdate", handler: (payload: { polls: StudyRoomPoll[]; newPoll: boolean }) => void) => void;
+  };
 };
 type RealtimeKitSDK = {
   init: (options: { authToken: string }) => Promise<RealtimeKitMeeting>;
+};
+type RealtimeKitAddonInstaller = {
+  install: (meeting: RealtimeKitMeeting, role: "host" | "participant") => Promise<unknown>;
 };
 
 declare global {
   interface Window {
     RealtimeKitClient?: RealtimeKitSDK;
+    ClerkMeRealtimeKitAddons?: RealtimeKitAddonInstaller;
   }
 }
 
@@ -169,6 +193,75 @@ function loadRealtimeKit(): Promise<RealtimeKitSDK> {
     "RealtimeKit took too long to load. Check your connection, disable any script blocker for clerkme.com.ng, then retry."
   );
 }
+
+let realtimeKitAddonPromise: Promise<RealtimeKitAddonInstaller> | null = null;
+
+function loadRealtimeKitAddons(): Promise<RealtimeKitAddonInstaller> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Meeting add-ons are only available in a browser."));
+  if (window.ClerkMeRealtimeKitAddons?.install) return Promise.resolve(window.ClerkMeRealtimeKitAddons);
+  if (realtimeKitAddonPromise) return realtimeKitAddonPromise;
+
+  realtimeKitAddonPromise = new Promise<RealtimeKitAddonInstaller>((resolve, reject) => {
+    const id = "clerkme-realtimekit-ui-addons-v0.2.0";
+    let script = document.getElementById(id) as HTMLScriptElement | null;
+    const wasCreated = !script;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = id;
+      script.type = "module";
+      script.textContent = [
+        'import { registerAddons } from "https://esm.sh/@cloudflare/realtimekit-ui@2.1.0?target=es2022";',
+        'import HandRaise from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/hand-raise?target=es2022";',
+        'import ReactionsManagerAddon from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/reactions-manager?target=es2022";',
+        'import CameraHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/camera-host-control?target=es2022";',
+        'import MicHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/mic-host-control?target=es2022";',
+        'import ChatHostControl from "https://esm.sh/@cloudflare/realtimekit-ui-addons@0.2.0/chat-host-control?target=es2022";',
+        'window.ClerkMeRealtimeKitAddons = { install: async (meeting, role) => {',
+        '  const host = role === "host";',
+        '  const addons = [];',
+        '  addons.push(await HandRaise.init({ meeting, canRaiseHand: true, canManageRaisedHand: host }));',
+        '  addons.push(await ReactionsManagerAddon.init({ meeting, canSendReactions: true, reactions: [',
+        '    { emoji: "👍", label: "Like" }, { emoji: "👏", label: "Applause" },',
+        '    { emoji: "❤️", label: "Heart" }, { emoji: "😂", label: "Laugh" },',
+        '    { emoji: "🔥", label: "Excellent" }, { emoji: "💡", label: "Insight" },',
+        '    { emoji: "🎉", label: "Celebrate" }',
+        '  ] }));',
+        '  if (host) {',
+        '    const options = { meeting, hostPresets: ["group_call_host"], targetPresets: ["group_call_participant"], addActionInParticipantMenu: true };',
+        '    addons.push(await CameraHostControl.init(options));',
+        '    addons.push(await MicHostControl.init(options));',
+        '    addons.push(await ChatHostControl.init(options));',
+        '  }',
+        '  return registerAddons(addons, meeting);',
+        '} };'
+      ].join("\\n");
+    }
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      script?.removeEventListener("load", onLoad);
+      script?.removeEventListener("error", onError);
+      if (error) reject(error);
+      else if (window.ClerkMeRealtimeKitAddons?.install) resolve(window.ClerkMeRealtimeKitAddons);
+      else reject(new Error("RealtimeKit add-ons loaded without registering their installer."));
+    };
+    const onLoad = () => finish();
+    const onError = () => finish(new Error("RealtimeKit add-ons could not be downloaded."));
+    const timeout = window.setTimeout(() => finish(new Error("RealtimeKit add-ons took too long to load.")), 12_000);
+    script?.addEventListener("load", onLoad, { once: true });
+    script?.addEventListener("error", onError, { once: true });
+    if (wasCreated && script) document.head.appendChild(script);
+    if (window.ClerkMeRealtimeKitAddons?.install) finish();
+  }).catch(error => {
+    realtimeKitAddonPromise = null;
+    throw error;
+  });
+
+  return realtimeKitAddonPromise;
+}
+
 export default function StudyRooms({ userName }: { userName: string }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
@@ -195,6 +288,18 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [meetingLoading, setMeetingLoading] = useState(false);
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
+  const [meetingEnhancementNotice, setMeetingEnhancementNotice] = useState("");
+  const [screenShareBusy, setScreenShareBusy] = useState(false);
+  const [pollPanelOpen, setPollPanelOpen] = useState(false);
+  const [pollDialogOpen, setPollDialogOpen] = useState(false);
+  const [polls, setPolls] = useState<StudyRoomPoll[]>([]);
+  const [pollQuestion, setPollQuestion] = useState("");
+  const [pollOptionOne, setPollOptionOne] = useState("");
+  const [pollOptionTwo, setPollOptionTwo] = useState("");
+  const [pollOptionThree, setPollOptionThree] = useState("");
+  const [pollOptionFour, setPollOptionFour] = useState("");
+  const [creatingPoll, setCreatingPoll] = useState(false);
+  const [votingPollId, setVotingPollId] = useState("");
   const [createTitle, setCreateTitle] = useState("");
   const [createDescription, setCreateDescription] = useState("");
   const [createType, setCreateType] = useState("study_group");
@@ -316,6 +421,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     let cancelled = false;
     let meeting: RealtimeKitMeeting | null = null;
     let element: HTMLElement | null = null;
+    let pollsUpdateHandler: ((payload: { polls: StudyRoomPoll[]; newPoll: boolean }) => void) | null = null;
 
     const initialise = async () => {
       setMeetingLoading(true);
@@ -345,9 +451,24 @@ export default function StudyRooms({ userName }: { userName: string }) {
         element.setAttribute("show-setup-screen", "true");
         element.setAttribute("mode", "fill");
         meetingMountRef.current?.replaceChildren(element);
-        (element as HTMLElement & { meeting?: RealtimeKitMeeting }).meeting = meeting;
+        (element as HTMLElement & { meeting?: RealtimeKitMeeting; config?: unknown }).meeting = meeting;
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = element;
+        const syncPolls = () => setPolls(Array.isArray(meeting?.polls?.items) ? [...meeting.polls.items] : []);
+        syncPolls();
+        pollsUpdateHandler = payload => {
+          if (Array.isArray(payload?.polls)) setPolls([...payload.polls]);
+          else syncPolls();
+        };
+        meeting.polls?.on?.("pollsUpdate", pollsUpdateHandler);
+        void loadRealtimeKitAddons().then(async installer => {
+          const config = await installer.install(meeting as RealtimeKitMeeting, joinSession.role);
+          if (cancelled || !element) return;
+          (element as HTMLElement & { config?: unknown }).config = config;
+          setMeetingEnhancementNotice("");
+        }).catch(() => {
+          if (!cancelled) setMeetingEnhancementNotice("The core meeting is available, but the optional hand-raise, reactions and host-control extras did not load. Standard camera, microphone, screen sharing, chat and polls remain in the meeting controls.");
+        });
       } catch (err) {
         const message = err instanceof Error ? err.message : "The live meeting could not be started.";
         setMeetingError(message + " Check that Chrome is allowed to use your camera and microphone.");
@@ -362,6 +483,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     void initialise();
     return () => {
       cancelled = true;
+      try { if (pollsUpdateHandler) meeting?.polls?.off?.("pollsUpdate", pollsUpdateHandler); } catch {}
       try { void meeting?.leave?.(); } catch {}
       if (meetingInstanceRef.current === meeting) meetingInstanceRef.current = null;
       if (meetingElementRef.current === element) meetingElementRef.current = null;
@@ -481,6 +603,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
     try { await meetingInstanceRef.current?.leave?.(); } catch {}
     meetingInstanceRef.current = null;
     meetingElementRef.current = null;
+    setPolls([]);
+    setPollPanelOpen(false);
+    setPollDialogOpen(false);
+    setMeetingEnhancementNotice("");
     setJoinSession(null);
     setActiveRoomId("");
     void loadRooms();
@@ -504,6 +630,71 @@ export default function StudyRooms({ userName }: { userName: string }) {
       await leaveRoom();
     } catch (err) {
       setMeetingError(err instanceof Error ? err.message : "The meeting could not be ended.");
+    }
+  };
+
+  const shareSlides = async () => {
+    const meeting = meetingInstanceRef.current;
+    if (!meeting?.self?.enableScreenShare) {
+      setMeetingError("Screen sharing is not available in this browser session. Use the Share screen control inside the meeting toolbar.");
+      return;
+    }
+    setScreenShareBusy(true);
+    setMeetingError("");
+    try {
+      await meeting.self.enableScreenShare();
+    } catch (err) {
+      setMeetingError(err instanceof Error ? err.message : "ClerkME could not start screen sharing. Check your browser permissions and retry.");
+    } finally {
+      setScreenShareBusy(false);
+    }
+  };
+
+  const createQuickPoll = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const meeting = meetingInstanceRef.current;
+    const question = pollQuestion.trim().slice(0, 180);
+    const options = [pollOptionOne, pollOptionTwo, pollOptionThree, pollOptionFour]
+      .map(option => option.trim().slice(0, 100)).filter(Boolean);
+    if (!meeting?.polls?.create) {
+      setMeetingError("Quick polls are not available from this meeting session. Open the Polls tab in the RealtimeKit meeting controls.");
+      return;
+    }
+    if (question.length < 5 || options.length < 2 || new Set(options.map(option => option.toLocaleLowerCase())).size !== options.length) {
+      setMeetingError("Enter a clear question and at least two different answer options.");
+      return;
+    }
+    setCreatingPoll(true);
+    setMeetingError("");
+    try {
+      await meeting.polls.create(question, options, true, false);
+      setPolls(Array.isArray(meeting.polls.items) ? [...meeting.polls.items] : []);
+      setPollQuestion("");
+      setPollOptionOne("");
+      setPollOptionTwo("");
+      setPollOptionThree("");
+      setPollOptionFour("");
+      setPollDialogOpen(false);
+      setPollPanelOpen(true);
+    } catch (err) {
+      setMeetingError(err instanceof Error ? err.message : "The poll could not be published. Use the built-in Polls tab to retry.");
+    } finally {
+      setCreatingPoll(false);
+    }
+  };
+
+  const voteInPoll = async (pollId: string, optionIndex: number) => {
+    const meeting = meetingInstanceRef.current;
+    if (!meeting?.polls?.vote || !pollId || votingPollId) return;
+    setVotingPollId(pollId);
+    setMeetingError("");
+    try {
+      await meeting.polls.vote(pollId, optionIndex);
+      setPolls(Array.isArray(meeting.polls.items) ? [...meeting.polls.items] : []);
+    } catch (err) {
+      setMeetingError(err instanceof Error ? err.message : "Your vote could not be submitted. Retry in the meeting Polls tab.");
+    } finally {
+      setVotingPollId("");
     }
   };
 
