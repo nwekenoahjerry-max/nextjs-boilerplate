@@ -2082,7 +2082,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                 <a href="#study-rooms-recordings" className="study-rooms-quiet-link">My recordings <span>↓</span></a>
                 <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
               </div>
-              <p className="study-rooms-recording-access-note">Recordings are shared automatically with students who joined the room. Students do not need to connect Google Drive.</p>
+              <p className="study-rooms-recording-access-note">Recordings are shared automatically with students who joined the room. No student Drive connection is needed. If Google asks you to sign in when watching, use the email registered on your ClerkME account.</p>
             </div>
             <div className="study-rooms-hero-visual" aria-hidden="true">
               <div className="study-rooms-orbit study-rooms-orbit-one"/>
@@ -2122,7 +2122,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <div>
                 <span className="study-rooms-eyebrow">READY TO WATCH</span>
                 <h2 id="study-rooms-recordings-title">Your recordings</h2>
-                <p>Recordings from rooms you joined are shared here automatically when they are ready.</p>
+                <p>Recordings from rooms you joined appear here automatically when sharing is complete. No Drive connection is needed; use your ClerkME email if Google asks you to sign in.</p>
               </div>
               <span className="study-rooms-recordings-count">{recordings.length} available</span>
             </div>
@@ -2142,7 +2142,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <div className="study-rooms-recordings-empty">
                 <span aria-hidden="true">▣</span>
                 <strong>No recordings yet</strong>
-                <p>After you join a recorded Study Room, its video will appear here automatically once the host's upload and access sharing are complete. You will not need to connect Google Drive.</p>
+                <p>After you join a recorded Study Room, its video will appear here automatically once the host's upload and access sharing are complete. You will not need to connect Google Drive. If prompted by Google when watching, use the email registered on ClerkME.</p>
               </div>
             )}
           </section>
