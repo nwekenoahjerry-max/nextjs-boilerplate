@@ -348,22 +348,32 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       renderedState = "joined";
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
-          '<div><span>CLERKME VIRTUAL LECTURE HALL</span><strong data-live-title></strong></div>',
-          '<div class="lecture-hall-live-header-actions"><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen>⛶ <span>Full screen</span></button></div>',
+          '<div class="lecture-hall-live-brand"><span class="lecture-hall-live-brand-mark" aria-hidden="true">C</span><div><span>CLERKME VIRTUAL LECTURE HALL</span><strong data-live-title></strong></div></div>',
+          '<div class="lecture-hall-live-header-actions"><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button></div>',
         '</header>',
-        '<main class="lecture-hall-stage-wrap"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
+        '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
-          '<div class="lecture-hall-control-group"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
-          '<div class="lecture-hall-control-group lecture-hall-control-main"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
-          '<div class="lecture-hall-control-group"><button type="button" data-leave class="lecture-hall-leave-button">Leave</button></div>',
+          '<div class="lecture-hall-control-group lecture-hall-control-devices">',
+            '<div class="lecture-hall-control-item"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
+            '<div class="lecture-hall-control-item"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+          '</div>',
+          '<div class="lecture-hall-control-group lecture-hall-control-main">',
+            '<div class="lecture-hall-control-item"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+            '<div class="lecture-hall-control-item"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
+            '<div class="lecture-hall-control-item"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
+            '<div class="lecture-hall-control-item"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+          '</div>',
+          '<div class="lecture-hall-control-group lecture-hall-control-exit"><button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button></div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
       content.querySelector("[data-fullscreen]")?.addEventListener("click", () => {
-        if (!provider) return;
-        const request = provider.requestFullscreen?.();
-        if (request && typeof (request as Promise<void>).catch === "function") void (request as Promise<void>).catch(() => {});
+        const target = meetingMountRef.current;
+        if (!target?.requestFullscreen) return;
+        void target.requestFullscreen().catch(() => {
+          setMeetingError("Full screen is not available in this browser. Try rotating your device or using the browser menu.");
+        });
       });
       content.querySelector("[data-leave]")?.addEventListener("click", () => void leaveLecture());
       // Attendance begins only after RealtimeKit confirms that the user is in the room.
@@ -767,7 +777,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
       </> : <div className="lecture-hall-live-workspace">
         <div className="lecture-hall-live-topbar">
-          <button type="button" className="lecture-hall-back" onClick={() => void leaveLecture()}>← <span>Lecture Hall</span></button>
+          <button type="button" className="lecture-hall-back" onClick={() => void leaveLecture()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
           <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
         </div>
@@ -781,22 +791,22 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             {meetingState === "ended" && <div className="lecture-hall-empty-state"><h3>Lecture ended</h3><p>{meetingError || "This live session is now closed."}</p><button type="button" className="lecture-hall-primary" onClick={() => void leaveLecture()}>Return to Lecture Hall</button></div>}
             <section className="lecture-hall-learning-tools">
               <div className="lecture-hall-tool-tabs" role="tablist" aria-label="Lecture tools">
-                <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}>◉ <span>Stage</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "board"} className={activeTab === "board" ? "is-active" : ""} onClick={() => setActiveTab("board")}>▤ <span>Blackboard</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}>☑ <span>Quiz</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}>? <span>Q&amp;A</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") void loadAttendance(); }}>♧ <span>People</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Stage</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "board"} className={activeTab === "board" ? "is-active" : ""} onClick={() => setActiveTab("board")}><LectureHallIcon name="board"/><span>Blackboard</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") void loadAttendance(); }}><LectureHallIcon name="people"/><span>People</span></button>
               </div>
               {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "You are presenting. Use the Blackboard, Quiz and Q&A tabs to teach and interact with your class." : "You have joined as a viewer. You can follow the presentation, use the blackboard, answer live quizzes and send questions to the lecturer."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
               {activeTab === "board" && <section className="lecture-hall-board-panel">
                 <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">SHARED CLASSROOM WHITEBOARD</span><h2>Blackboard</h2><p>{joinSession.role === "presenter" ? "Your writing is synchronised for everyone in the lecture." : "You are viewing the lecturer's board. Only the lecturer can make changes."}</p></div><span className={"lecture-hall-save-state" + (boardStatus === "Saved" ? " is-saved" : "")}>{joinSession.role === "presenter" ? boardStatus : "READ ONLY"}</span></header>
                 {joinSession.role === "presenter" && <div className="lecture-hall-board-toolbar">
-                  <button type="button" className={boardTool === "pen" ? "is-selected" : ""} onClick={() => setBoardTool("pen")}>✎ Pen</button>
-                  <button type="button" className={boardTool === "highlighter" ? "is-selected" : ""} onClick={() => setBoardTool("highlighter")}>▱ Highlight</button>
-                  <button type="button" className={boardTool === "eraser" ? "is-selected" : ""} onClick={() => setBoardTool("eraser")}>⌫ Eraser</button>
+                  <button type="button" className={boardTool === "pen" ? "is-selected" : ""} onClick={() => setBoardTool("pen")}><LectureHallIcon name="pen"/> Pen</button>
+                  <button type="button" className={boardTool === "highlighter" ? "is-selected" : ""} onClick={() => setBoardTool("highlighter")}><LectureHallIcon name="highlighter"/> Highlight</button>
+                  <button type="button" className={boardTool === "eraser" ? "is-selected" : ""} onClick={() => setBoardTool("eraser")}><LectureHallIcon name="eraser"/> Eraser</button>
                   <label className="lecture-hall-board-colour" title="Pen colour"><input type="color" value={boardColour} onChange={event => setBoardColour(event.target.value)} aria-label="Pen colour"/></label>
-                  <button type="button" className="lecture-hall-clear-board" onClick={clearBoard}>Clear board</button>
+                  <button type="button" className="lecture-hall-clear-board" onClick={clearBoard}><LectureHallIcon name="clear"/> Clear board</button>
                 </div>}
                 <div className={"lecture-hall-canvas-wrap" + (joinSession.role === "viewer" ? " is-readonly" : "")}>
                   <canvas ref={canvasRef} onPointerDown={startStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke} onPointerLeave={event => { if (activeStrokeRef.current && event.buttons === 0) finishStroke(); }} aria-label={joinSession.role === "presenter" ? "Lecture blackboard drawing surface" : "Read-only lecture blackboard"}/>
@@ -819,12 +829,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               {activeTab === "people" && <section className="lecture-hall-people-panel"><header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Attendance is recorded when a participant joins and leaves the room.</p></div>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-outline" onClick={() => void loadAttendance()} disabled={attendeesLoading}>↻ Refresh register</button>}</header>{joinSession.role === "presenter" ? <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => <div key={item.user_id}><span className="lecture-hall-person-avatar">{item.full_name?.[0] || "S"}</span><span className="lecture-hall-attendance-name"><strong>{item.full_name}</strong><small>{item.participant_role === "presenter" ? "Lecturer" : "Student"} · {item.join_count} {item.join_count === 1 ? "visit" : "visits"}</small></span><span className="lecture-hall-attendance-time">{formatDuration(Number(item.attended_seconds) || 0)}</span><span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span></div>)}</div> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>The lecturer can view the class register and attendance duration.</p></div>}</section>}
             </section>
           </div>
-          <aside className="lecture-hall-side-column">
-            <section className="lecture-hall-side-card"><span className="lecture-hall-side-card-icon">◉</span><h3>Lecture controls</h3><p>{joinSession.role === "presenter" ? "You are the lecturer. Your students are viewers until you approve a stage request." : "Your microphone and camera are off by default. You may request permission to join the stage."}</p><div className="lecture-hall-role-chip">{joinSession.role === "presenter" ? "LECTURER" : "STUDENT VIEWER"}</div></section>
-            <section className="lecture-hall-side-card lecture-hall-side-board"><span className="lecture-hall-side-card-icon">▤</span><h3>Shared blackboard</h3><p>Every student can follow the board. Only the lecturer can write or erase.</p><button type="button" onClick={() => setActiveTab("board")}>Open blackboard →</button></section>
-            <section className="lecture-hall-side-card"><span className="lecture-hall-side-card-icon">☑</span><h3>Knowledge check</h3><p>Quick MCQ quizzes help the lecturer check understanding during the lesson.</p><button type="button" onClick={() => setActiveTab("quiz")}>Open quiz →</button></section>
-            <p className="lecture-hall-privacy-note">Keep patient information out of live lectures, screen shares and classroom chat.</p>
-          </aside>
+          <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
         </div>
       </div>}
 
@@ -862,6 +867,24 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       </div>}
     </section>
   );
+}
+
+
+type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "people" | "pen" | "highlighter" | "eraser" | "clear";
+function LectureHallIcon({ name }: { name: LectureHallIconName }) {
+  const artwork = {
+    back: <><path d="M19 12H5M12 19l-7-7 7-7"/></>,
+    stage: <><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m10 8 5 2.5-5 2.5z"/></>,
+    board: <><rect x="3" y="3" width="18" height="15" rx="2"/><path d="M8 21h8M12 18v3M7 8h10M7 12h6"/></>,
+    quiz: <><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5V2h6v1.5M8 9h8M8 13l2 2 4-4M8 18h8"/></>,
+    questions: <><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.8 8.8 0 0 1-4-.95L3 21l1.9-4.5A8.4 8.4 0 0 1 4 12a8.5 8.5 0 0 1 8.5-8.5H13a8 8 0 0 1 8 8Z"/><path d="M10 9a2 2 0 1 1 3.6 1.2c-.7.9-1.6 1-1.6 2.3M12 16h.01"/></>,
+    people: <><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
+    pen: <><path d="m4 20 4.5-1 10-10a2.12 2.12 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></>,
+    highlighter: <><path d="m4 16 8-8 5 5-8 8H4z"/><path d="m12 8 3-3 5 5-3 3M3 21h18"/></>,
+    eraser: <><path d="m7 21-5-5a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l8 8a2 2 0 0 1 0 3l-6 6z"/><path d="m9 9 8 8M14 21h7"/></>,
+    clear: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></>
+  };
+  return <svg className="lecture-hall-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{artwork[name]}</svg>;
 }
 
 function LectureSessionCard({ session, onJoin, onInvite, busy }: { session: LectureSession; onJoin: () => void; onInvite: () => void; busy: boolean }) {
