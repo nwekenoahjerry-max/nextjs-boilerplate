@@ -535,6 +535,8 @@ export default function StudyRooms({ userName }: { userName: string }) {
               <p>{joinSession.role === "host" ? "You are the room host." : "You have joined this study room."} Keep patient-identifying information out of shared discussions.</p>
             </div>
             <div className="study-rooms-live-actions">
+              {joinSession.role === "host" && activeRoomId && rooms.find(room => room.id === activeRoomId) && <button type="button" className="study-rooms-secondary study-rooms-live-invite" onClick={() => { const room = rooms.find(item => item.id === activeRoomId); if (room) void copyInvite(room); }}>＋ Invite classmates</button>}
+              <span className="study-rooms-live-secure"><span/> Private study room</span>
               {joinSession.role === "host" && <button type="button" className="study-rooms-end-button" onClick={() => void endCurrentRoom()}>End for everyone</button>}
               <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave meeting</button>
             </div>
