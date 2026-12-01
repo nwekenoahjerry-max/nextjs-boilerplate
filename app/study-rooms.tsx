@@ -497,6 +497,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
       setCohostNotice("");
       setMeetingError("");
       setMeetingLoading(false);
+      setMeetingMinimized(false);
       setJoinSession(null);
       setActiveRoomId("");
       void loadRooms();
