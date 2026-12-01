@@ -181,7 +181,8 @@ export type RealtimeKitRecording = {
 export async function startRealtimeKitRecording(env: Env, meetingId: string): Promise<RealtimeKitRecording> {
   return realtimeKitRequest<RealtimeKitRecording>(env, "/recordings", "POST", {
     meeting_id: meetingId,
-    max_seconds: 14_400
+    max_seconds: 14_400,
+    realtimekit_bucket_config: { enabled: true }
   });
 }
 
