@@ -230,7 +230,17 @@ async function loadRealtimeKitCore(): Promise<void> {
 }
 
 async function loadRealtimeKitComponents(): Promise<void> {
-  if (customElements.get("rtk-meeting")) return;
+  const requiredComponents = [
+    "rtk-ui-provider", "rtk-setup-screen", "rtk-waiting-screen", "rtk-ended-screen",
+    "rtk-stage", "rtk-grid", "rtk-sidebar", "rtk-notifications",
+    "rtk-participants-audio", "rtk-dialog-manager",
+    "rtk-mic-toggle", "rtk-camera-toggle", "rtk-screen-share-toggle",
+    "rtk-chat-toggle", "rtk-polls-toggle", "rtk-participants-toggle",
+    "rtk-fullscreen-toggle", "rtk-settings-toggle", "rtk-more-toggle",
+    "rtk-pip-toggle", "rtk-recording-toggle", "rtk-mute-all-button", "rtk-leave-button"
+  ];
+  if (requiredComponents.every(tag => Boolean(customElements.get(tag)))) return;
+
   const sources = [
     "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@" + REALTIMEKIT_WEB_VERSION + "/loader/index.es2017.js",
     "https://unpkg.com/@cloudflare/realtimekit-ui@" + REALTIMEKIT_WEB_VERSION + "/loader/index.es2017.js"
@@ -239,18 +249,18 @@ async function loadRealtimeKitComponents(): Promise<void> {
   for (const source of sources) {
     try {
       await loadUiModule(source);
-      await withTimeout(
-        customElements.whenDefined("rtk-meeting"),
+      await Promise.all(requiredComponents.map(tag => withTimeout(
+        customElements.whenDefined(tag),
         10_000,
-        "RealtimeKit meeting components did not register."
-      );
-      if (customElements.get("rtk-meeting")) return;
+        "RealtimeKit component " + tag + " did not register."
+      )));
+      if (requiredComponents.every(tag => Boolean(customElements.get(tag)))) return;
     } catch (error) {
       lastError = error;
       document.getElementById("clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION)?.remove();
     }
   }
-  throw lastError instanceof Error ? lastError : new Error("RealtimeKit meeting controls are temporarily unavailable.");
+  throw lastError instanceof Error ? lastError : new Error("RealtimeKit meeting components are temporarily unavailable.");
 }
 
 function loadRealtimeKit(): Promise<RealtimeKitSDK> {
@@ -496,10 +506,148 @@ export default function StudyRooms({ userName }: { userName: string }) {
   useEffect(() => {
     if (!joinSession || !meetingMountRef.current) return;
     let cancelled = false;
+    let handledExit = false;
     let meeting: RealtimeKitMeeting | null = null;
-    let element: HTMLElement | null = null;
+    let provider: HTMLElement | null = null;
+    let meetingContent: HTMLDivElement | null = null;
     let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
+    let uiStateHandler: ((event: Event) => void) | null = null;
+    let renderedState = "";
+
+    const leaveToWorkspace = () => {
+      if (handledExit || cancelled) return;
+      handledExit = true;
+      setCohostPanelOpen(false);
+      setCohostMembers([]);
+      setCohostNotice("");
+      setMeetingEnhancementNotice("");
+      setMeetingError("");
+      setMeetingLoading(false);
+      setJoinSession(null);
+      setActiveRoomId("");
+      void loadRooms();
+    };
+
+    const renderSetupScreen = () => {
+      if (!meetingContent || renderedState === "setup") return;
+      renderedState = "setup";
+      meetingContent.replaceChildren(document.createElement("rtk-setup-screen"));
+    };
+
+    const renderWaitingScreen = () => {
+      if (!meetingContent || renderedState === "waiting") return;
+      renderedState = "waiting";
+      meetingContent.replaceChildren(document.createElement("rtk-waiting-screen"));
+    };
+
+    const renderEndedScreen = () => {
+      if (!meetingContent || renderedState === "ended") return;
+      renderedState = "ended";
+      meetingContent.replaceChildren(document.createElement("rtk-ended-screen"));
+    };
+
+    const renderJoinedScreen = () => {
+      if (!meetingContent || renderedState === "joined") return;
+      renderedState = "joined";
+      const content = document.createElement("div");
+      content.className = "study-rooms-rtk-content";
+      content.innerHTML = [
+        '<div class="study-rooms-rtk-room-heading">',
+          '<div class="study-rooms-rtk-room-heading-title">',
+            '<span>CLERKME STUDY ROOM</span>',
+            '<strong data-room-title></strong>',
+          '</div>',
+          '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
+        '</div>',
+        '<main class="study-rooms-rtk-stage-wrap" aria-label="Meeting participants">',
+          '<rtk-stage class="study-rooms-rtk-stage">',
+            '<rtk-grid></rtk-grid>',
+            '<rtk-sidebar class="study-rooms-rtk-sidebar" style="display:none"></rtk-sidebar>',
+          '</rtk-stage>',
+        '</main>',
+        '<nav class="study-rooms-rtk-controlbar" aria-label="Meeting controls">',
+          '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-left">',
+            '<rtk-fullscreen-toggle id="clerkme-rtk-fullscreen" title="Full screen" aria-label="Full screen"></rtk-fullscreen-toggle>',
+            '<rtk-settings-toggle title="Settings" aria-label="Settings"></rtk-settings-toggle>',
+            '<rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle>',
+          '</div>',
+          '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
+            '<rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle>',
+            '<rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle>',
+            '<rtk-more-toggle title="More meeting options" aria-label="More meeting options">',
+              '<div slot="more-elements" class="study-rooms-rtk-more-menu"></div>',
+            '</rtk-more-toggle>',
+            '<rtk-leave-button title="Leave meeting" aria-label="Leave meeting"></rtk-leave-button>',
+          '</div>',
+          '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-right">',
+            '<rtk-chat-toggle title="Messages" aria-label="Messages"></rtk-chat-toggle>',
+            '<rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle>',
+            '<rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle>',
+          '</div>',
+        '</nav>'
+      ].join("");
+      const title = content.querySelector("[data-room-title]");
+      if (title) title.textContent = joinSession.title;
+
+      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu");
+      const addMoreAction = (tag: string, label: string) => {
+        if (!moreMenu) return;
+        const action = document.createElement(tag);
+        action.setAttribute("variant", "horizontal");
+        action.setAttribute("aria-label", label);
+        moreMenu.append(action);
+      };
+      addMoreAction("rtk-pip-toggle", "Picture in picture");
+      if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
+      if (joinSession.role === "host") addMoreAction("rtk-recording-toggle", "Record meeting");
+
+      meetingContent.replaceChildren(content);
+
+      // Fullscreen must target the complete ClerkME meeting surface.
+      const fullscreenToggle = content.querySelector("rtk-fullscreen-toggle") as (HTMLElement & { targetElement?: HTMLElement }) | null;
+      if (fullscreenToggle && provider) fullscreenToggle.targetElement = provider;
+
+      const sidebar = content.querySelector("rtk-sidebar") as HTMLElement | null;
+      if (sidebar) sidebar.style.display = "none";
+    };
+
+    const syncUiState = (event: Event) => {
+      const states = (event as CustomEvent<{
+        meeting?: string;
+        activeSidebar?: boolean;
+        sidebar?: string;
+      }>).detail;
+      if (!states) return;
+      switch (states.meeting) {
+        case "setup":
+          renderSetupScreen();
+          setMeetingConnectionState("setup");
+          break;
+        case "waiting":
+          renderWaitingScreen();
+          setMeetingConnectionState("waiting");
+          setMeetingLoading(false);
+          setMeetingStage("");
+          break;
+        case "joined":
+          renderJoinedScreen();
+          setMeetingConnectionState("joined");
+          setMeetingError("");
+          setMeetingLoading(false);
+          setMeetingStage("");
+          break;
+        case "ended":
+          renderEndedScreen();
+          setMeetingConnectionState("ended");
+          setMeetingError("The host has ended this study room.");
+          setMeetingLoading(false);
+          setMeetingStage("");
+          break;
+      }
+      const sidebar = meetingContent?.querySelector("rtk-sidebar") as HTMLElement | null;
+      if (sidebar) sidebar.style.display = states.activeSidebar ? "block" : "none";
+    };
 
     const initialise = async () => {
       setMeetingLoading(true);
@@ -527,18 +675,55 @@ export default function StudyRooms({ userName }: { userName: string }) {
         }
 
         setMeetingStage("Opening your camera and microphone setup…");
-        element = document.createElement("rtk-meeting");
-        element.setAttribute("show-setup-screen", "true");
-        element.setAttribute("mode", "fill");
 
-        // Set component inputs before connecting it to the DOM. This avoids the
-        // custom element rendering once with no meeting object during startup.
-        (element as HTMLElement & { meeting?: RealtimeKitMeeting; config?: unknown }).meeting = meeting;
+        // Use the split UI provider so ClerkME controls the exact placement
+        // of the video stage, sidebar and bottom meeting actions.
+        provider = document.createElement("rtk-ui-provider");
+        provider.className = "study-rooms-rtk-provider";
+        provider.setAttribute("mode", "fill");
+        provider.style.width = "100%";
+        provider.style.height = "100%";
+        provider.style.minHeight = "0";
+        provider.style.display = "flex";
+        provider.style.flexDirection = "column";
+        provider.style.overflow = "hidden";
+
+        meetingContent = document.createElement("div");
+        meetingContent.className = "study-rooms-rtk-content";
+        meetingContent.setAttribute("data-meeting-content", "true");
+        meetingContent.style.flex = "1 1 auto";
+        meetingContent.style.minHeight = "0";
+        meetingContent.style.display = "flex";
+        meetingContent.style.flexDirection = "column";
+        renderSetupScreen();
+        provider.append(meetingContent);
+
+        // Required support elements: remote audio, dialogs and notifications.
+        provider.append(
+          document.createElement("rtk-participants-audio"),
+          document.createElement("rtk-dialog-manager"),
+          document.createElement("rtk-notifications")
+        );
+
+        const providerApi = provider as HTMLElement & {
+          meeting?: RealtimeKitMeeting;
+          showSetupScreen?: boolean;
+          mode?: string;
+          config?: unknown;
+        };
+        providerApi.meeting = meeting;
+        providerApi.mode = "fill";
+        providerApi.showSetupScreen = true;
+
         meetingInstanceRef.current = meeting;
-        meetingElementRef.current = element;
+        meetingElementRef.current = provider;
+
+        uiStateHandler = syncUiState;
+        provider.addEventListener("rtkStatesUpdate", uiStateHandler);
 
         roomJoinedHandler = () => {
           if (cancelled) return;
+          renderJoinedScreen();
           setMeetingConnectionState("joined");
           setMeetingError("");
           setMeetingLoading(false);
@@ -547,36 +732,46 @@ export default function StudyRooms({ userName }: { userName: string }) {
         roomLeftHandler = payload => {
           if (cancelled) return;
           const state = String(payload?.state || meeting?.self?.roomState || "");
-          if (state === "disconnected") {
+          if (state === "left") {
+            leaveToWorkspace();
+          } else if (state === "disconnected") {
             setMeetingConnectionState("disconnected");
             setMeetingError("Your connection was interrupted. Reconnect to rejoin the study room.");
           } else if (state === "ended") {
+            renderEndedScreen();
             setMeetingConnectionState("ended");
             setMeetingError("The host has ended this study room.");
-          } else if (state === "kicked") {
+          } else if (state === "kicked" || state === "rejected") {
             setMeetingConnectionState("ended");
-            setMeetingError("You are no longer in this study room. Contact the host if you think this was a mistake.");
+            setMeetingError(state === "kicked"
+              ? "You are no longer in this study room. Contact the host if you think this was a mistake."
+              : "The host did not approve your request to join this room.");
+          } else if (state === "failed") {
+            setMeetingConnectionState("disconnected");
+            setMeetingError("The meeting connection failed. Check your internet connection and reconnect.");
           }
         };
         meeting.self?.on?.("roomJoined", roomJoinedHandler);
         meeting.self?.on?.("roomLeft", roomLeftHandler);
 
         if (meeting.self?.roomJoined || meeting.self?.roomState === "joined") {
+          renderJoinedScreen();
           setMeetingConnectionState("joined");
+          setMeetingLoading(false);
         } else if (meeting.self?.roomState === "waitlisted") {
+          renderWaitingScreen();
           setMeetingConnectionState("waiting");
         } else {
           setMeetingConnectionState("setup");
         }
 
-        meetingMountRef.current?.replaceChildren(element);
+        meetingMountRef.current?.replaceChildren(provider);
 
-        // Optional reactions/hand-raise/host add-ons must never block the
-        // default meeting UI or its native bottom control bar.
+        // Add-ons enhance the meeting, but must never block the core controls.
         void loadRealtimeKitAddons().then(async installer => {
           const config = await installer.install(meeting as RealtimeKitMeeting, joinSession.role);
-          if (cancelled || !element) return;
-          (element as HTMLElement & { config?: unknown }).config = config;
+          if (cancelled || !provider) return;
+          (provider as HTMLElement & { config?: unknown }).config = config;
           setMeetingEnhancementNotice("");
         }).catch(error => {
           console.warn("[ClerkME Study Rooms] Optional meeting add-ons unavailable.", error);
@@ -604,11 +799,12 @@ export default function StudyRooms({ userName }: { userName: string }) {
       try {
         if (roomJoinedHandler) meeting?.self?.removeListener?.("roomJoined", roomJoinedHandler);
         if (roomLeftHandler) meeting?.self?.removeListener?.("roomLeft", roomLeftHandler);
+        if (uiStateHandler && provider) provider.removeEventListener("rtkStatesUpdate", uiStateHandler);
       } catch {}
       try { void meeting?.leave?.(); } catch {}
       if (meetingInstanceRef.current === meeting) meetingInstanceRef.current = null;
-      if (meetingElementRef.current === element) meetingElementRef.current = null;
-      if (element?.parentElement) element.parentElement.removeChild(element);
+      if (meetingElementRef.current === provider) meetingElementRef.current = null;
+      if (provider?.parentElement) provider.parentElement.removeChild(provider);
     };
   }, [joinSession, meetingRetry]);
 
