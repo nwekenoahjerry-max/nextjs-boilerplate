@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<defs>
+ <linearGradient id="wall" x2="1" y2="1"><stop stop-color="#e4eef0"/><stop offset="1" stop-color="#c7d8d2"/></linearGradient>
+ <linearGradient id="floor" x2="0" y2="1"><stop stop-color="#b7a58c"/><stop offset="1" stop-color="#776754"/></linearGradient>
+ <linearGradient id="sofa" x2="0" y2="1"><stop stop-color="#6b8990"/><stop offset="1" stop-color="#3e626b"/></linearGradient>
+</defs>
+<rect width="1920" height="1080" fill="url(#wall)"/>
+<rect y="780" width="1920" height="300" fill="url(#floor)"/>
+<rect x="185" y="115" width="610" height="510" rx="24" fill="#fbf7ec"/>
+<rect x="215" y="145" width="550" height="450" rx="12" fill="#b7d0d1"/>
+<path d="M490 145V595M215 370H765" stroke="#f7fbf8" stroke-width="25"/>
+<path d="M225 160H480V350H225Z" fill="#e7f1e9" opacity=".55"/>
+<circle cx="1245" cy="240" r="115" fill="#e2d3b5"/>
+<circle cx="1245" cy="240" r="78" fill="#f1e8d6"/>
+<path d="M1245 162V240L1305 278" stroke="#9f8a67" stroke-width="9" stroke-linecap="round" fill="none"/>
+<rect x="1030" y="410" width="610" height="230" rx="22" fill="#e8e4d8"/>
+<rect x="1070" y="450" width="530" height="25" rx="10" fill="#bdc9c2"/>
+<rect x="1070" y="505" width="405" height="17" rx="8" fill="#cbd4cc"/>
+<rect x="1070" y="548" width="480" height="17" rx="8" fill="#cbd4cc"/>
+<rect x="340" y="690" width="1180" height="175" rx="45" fill="url(#sofa)"/>
+<rect x="305" y="725" width="190" height="130" rx="30" fill="#7d9aa0"/>
+<rect x="1370" y="725" width="190" height="130" rx="30" fill="#527780"/>
+<path d="M420 850V1080M1440 850V1080" stroke="#5a493d" stroke-width="30"/>
+<rect x="830" y="755" width="260" height="45" rx="12" fill="#e9d5ad"/>
+<path d="M1670 825C1650 665 1720 560 1800 560C1880 560 1915 690 1900 825Z" fill="#618c74"/>
+<path d="M1790 580C1755 485 1690 460 1665 385M1790 580C1810 475 1885 440 1910 400M1790 580C1725 530 1640 535 1600 485" stroke="#47745e" stroke-width="26" fill="none" stroke-linecap="round"/>
+<rect width="1920" height="1080" fill="#17435c" opacity=".045"/>
+</svg>
