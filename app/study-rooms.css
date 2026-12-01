@@ -1006,3 +1006,43 @@
     font-size:11px;
   }
 }
+
+
+/* Reliable pre-join action: own the Join request and surface RealtimeKit errors. */
+.study-rooms-rtk-provider .study-rooms-setup-join-button{
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  align-self:center!important;width:min(420px,calc(100% - 30px))!important;
+  min-height:52px!important;margin:10px auto 16px!important;padding:12px 22px!important;
+  border:1px solid #2563eb!important;border-radius:11px!important;
+  background:#2563eb!important;color:#fff!important;
+  font:700 16px/1.2 'DM Sans',Arial,sans-serif!important;
+  box-shadow:0 8px 20px rgba(37,99,235,.22)!important;
+  cursor:pointer!important;touch-action:manipulation!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-join-button:hover:not(:disabled){
+  background:#1d4ed8!important;border-color:#1d4ed8!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-join-button:active:not(:disabled){
+  transform:translateY(1px)!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-join-button:disabled{
+  opacity:.7!important;cursor:wait!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-join-feedback{
+  width:min(640px,calc(100% - 30px))!important;align-self:center!important;
+  margin:0 auto 14px!important;padding:10px 13px!important;
+  border:1px solid rgba(248,113,113,.4)!important;border-radius:10px!important;
+  background:rgba(127,29,29,.22)!important;color:#fecaca!important;
+  font-size:12px!important;line-height:1.55!important;text-align:center!important;
+  overflow-wrap:anywhere!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-join-feedback[hidden]{display:none!important}
+@media(max-width:600px){
+  .study-rooms-rtk-provider .study-rooms-setup-join-button{
+    width:calc(100% - 28px)!important;min-height:50px!important;
+    margin:8px auto 12px!important;font-size:15px!important;
+  }
+  .study-rooms-rtk-provider .study-rooms-setup-join-feedback{
+    width:calc(100% - 28px)!important;font-size:11px!important;
+  }
+}
