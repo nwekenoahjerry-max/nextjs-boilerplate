@@ -127,14 +127,35 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
   });
 }
 
-function loadRealtimeKit(): Promise<RealtimeKitSDK> {
-  if (typeof window === "undefined") return Promise.reject(new Error("Meetings are only available in a browser."));
-  if (window.RealtimeKitClient?.init && customElements.get("rtk-meeting")) {
-    return Promise.resolve(window.RealtimeKitClient);
-  }
+let realtimeKitLoadPromise: Promise<RealtimeKitSDK> | null = null;
 
-  const waitForScript = (script: HTMLScriptElement, message: string) => new Promise<void>((resolve, reject) => {
-    if (script.dataset.loaded === "1") { resolve(); return; }
+function prepareRealtimeKitNetwork() {
+  const origins = [
+    "https://cdn.jsdelivr.net",
+    "https://unpkg.com",
+    "https://api.realtime.cloudflare.com",
+    "https://rtk-assets.realtime.cloudflare.com",
+    "https://r2.cloudflarestorage.com"
+  ];
+  origins.forEach(origin => {
+    if (document.querySelector('link[rel="preconnect"][href="' + origin + '"]')) return;
+    const link = document.createElement("link");
+    link.rel = "preconnect";
+    link.href = origin;
+    link.crossOrigin = "anonymous";
+    document.head.appendChild(link);
+  });
+}
+
+function loadClassicScript(id: string, src: string, timeoutMs = 16_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    document.getElementById(id)?.remove();
+    const script = document.createElement("script");
+    script.id = id;
+    script.src = src;
+    script.async = true;
+    script.crossOrigin = "anonymous";
+    script.referrerPolicy = "strict-origin-when-cross-origin";
     let settled = false;
     const finish = (error?: Error) => {
       if (settled) return;
@@ -142,64 +163,128 @@ function loadRealtimeKit(): Promise<RealtimeKitSDK> {
       window.clearTimeout(timeout);
       script.removeEventListener("load", onLoad);
       script.removeEventListener("error", onError);
-      if (error) reject(error); else resolve();
+      if (error) {
+        script.remove();
+        reject(error);
+      } else {
+        script.dataset.loaded = "1";
+        resolve();
+      }
     };
-    const onLoad = () => { script.dataset.loaded = "1"; finish(); };
-    const onError = () => finish(new Error(message));
-    const timeout = window.setTimeout(() => finish(new Error(message + " The download timed out.")), 15_000);
+    const onLoad = () => finish();
+    const onError = () => finish(new Error("RealtimeKit Core asset could not be downloaded."));
+    const timeout = window.setTimeout(
+      () => finish(new Error("RealtimeKit Core asset took too long to respond.")),
+      timeoutMs
+    );
     script.addEventListener("load", onLoad, { once: true });
     script.addEventListener("error", onError, { once: true });
+    document.head.appendChild(script);
+  });
+}
+
+function loadUiModule(url: string, timeoutMs = 16_000): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const id = "clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION;
+    document.getElementById(id)?.remove();
+    const script = document.createElement("script");
+    script.id = id;
+    script.type = "module";
+    script.textContent = [
+      'import { defineCustomElements } from ' + JSON.stringify(url) + ';',
+      "defineCustomElements();"
+    ].join("\n");
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      window.clearTimeout(timeout);
+      script.removeEventListener("load", onLoad);
+      script.removeEventListener("error", onError);
+      if (error) {
+        script.remove();
+        reject(error);
+      } else {
+        resolve();
+      }
+    };
+    const onLoad = () => finish();
+    const onError = () => finish(new Error("RealtimeKit UI module could not be loaded."));
+    const timeout = window.setTimeout(
+      () => finish(new Error("RealtimeKit UI module took too long to respond.")),
+      timeoutMs
+    );
+    script.addEventListener("load", onLoad, { once: true });
+    script.addEventListener("error", onError, { once: true });
+    document.head.appendChild(script);
+  });
+}
+
+async function loadRealtimeKitCore(): Promise<void> {
+  if (window.RealtimeKitClient?.init) return;
+  const id = "clerkme-realtimekit-core-v" + REALTIMEKIT_WEB_VERSION;
+  const sources = [
+    "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@" + REALTIMEKIT_WEB_VERSION + "/dist/browser.js",
+    "https://unpkg.com/@cloudflare/realtimekit@" + REALTIMEKIT_WEB_VERSION + "/dist/browser.js"
+  ];
+  let lastError: unknown;
+  for (const source of sources) {
+    try {
+      await loadClassicScript(id, source);
+      if (window.RealtimeKitClient?.init) return;
+      throw new Error("RealtimeKit Core loaded without exposing its client API.");
+    } catch (error) {
+      lastError = error;
+      document.getElementById(id)?.remove();
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("The classroom engine is temporarily unavailable.");
+}
+
+async function loadRealtimeKitComponents(): Promise<void> {
+  if (customElements.get("rtk-meeting")) return;
+  const sources = [
+    "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@" + REALTIMEKIT_WEB_VERSION + "/loader/index.es2017.js",
+    "https://unpkg.com/@cloudflare/realtimekit-ui@" + REALTIMEKIT_WEB_VERSION + "/loader/index.es2017.js"
+  ];
+  let lastError: unknown;
+  for (const source of sources) {
+    try {
+      await loadUiModule(source);
+      await withTimeout(
+        customElements.whenDefined("rtk-meeting"),
+        10_000,
+        "RealtimeKit meeting components did not register."
+      );
+      if (customElements.get("rtk-meeting")) return;
+    } catch (error) {
+      lastError = error;
+      document.getElementById("clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION)?.remove();
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("RealtimeKit meeting controls are temporarily unavailable.");
+}
+
+function loadRealtimeKit(): Promise<RealtimeKitSDK> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Meetings are only available in a browser."));
+  if (window.RealtimeKitClient?.init && customElements.get("rtk-meeting")) {
+    return Promise.resolve(window.RealtimeKitClient);
+  }
+  if (realtimeKitLoadPromise) return realtimeKitLoadPromise;
+
+  realtimeKitLoadPromise = (async () => {
+    prepareRealtimeKitNetwork();
+    await Promise.all([loadRealtimeKitCore(), loadRealtimeKitComponents()]);
+    if (!window.RealtimeKitClient?.init || !customElements.get("rtk-meeting")) {
+      throw new Error("RealtimeKit did not finish initialising.");
+    }
+    return window.RealtimeKitClient;
+  })().catch(error => {
+    realtimeKitLoadPromise = null;
+    throw error;
   });
 
-  const loadCore = async () => {
-    const id = "clerkme-realtimekit-core-v" + REALTIMEKIT_WEB_VERSION;
-    let script = document.getElementById(id) as HTMLScriptElement | null;
-    if (!script) {
-      script = document.createElement("script");
-      script.id = id;
-      script.src = "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@" + REALTIMEKIT_WEB_VERSION + "/dist/browser.js";
-      script.async = true;
-      script.crossOrigin = "anonymous";
-      document.head.appendChild(script);
-    }
-    await waitForScript(script, "The RealtimeKit video engine could not be loaded. Check your network or content blockers.");
-    if (!window.RealtimeKitClient?.init) {
-      throw new Error("The RealtimeKit video engine loaded but did not expose its initialisation API.");
-    }
-  };
-
-  const loadComponents = async () => {
-    if (customElements.get("rtk-meeting")) return;
-    const id = "clerkme-realtimekit-components-v" + REALTIMEKIT_WEB_VERSION;
-    let script = document.getElementById(id) as HTMLScriptElement | null;
-    if (!script) {
-      script = document.createElement("script");
-      script.id = id;
-      script.type = "module";
-      script.textContent = [
-        'import { defineCustomElements } from "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-ui@' + REALTIMEKIT_WEB_VERSION + '/loader/index.es2017.js";',
-        "defineCustomElements();"
-      ].join("\n");
-      document.head.appendChild(script);
-    }
-    await waitForScript(script, "The RealtimeKit meeting controls could not be loaded. Check your network or content blockers.");
-    await withTimeout(
-      customElements.whenDefined("rtk-meeting"),
-      5_000,
-      "The RealtimeKit meeting controls did not register after loading."
-    );
-  };
-
-  return withTimeout(
-    Promise.all([loadCore(), loadComponents()]).then(() => {
-      if (!window.RealtimeKitClient?.init || !customElements.get("rtk-meeting")) {
-        throw new Error("RealtimeKit did not finish initialising. Refresh ClerkME and retry.");
-      }
-      return window.RealtimeKitClient;
-    }),
-    18_000,
-    "RealtimeKit took too long to load. Check your connection, disable any script blocker for clerkme.com.ng, then retry."
-  );
+  return realtimeKitLoadPromise;
 }
 
 let realtimeKitAddonPromise: Promise<RealtimeKitAddonInstaller> | null = null;
@@ -294,6 +379,8 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [roomStatusFilter, setRoomStatusFilter] = useState<"all" | "live" | "scheduled">("all");
   const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
+  const [meetingRetry, setMeetingRetry] = useState(0);
+  const [isMeetingFullscreen, setIsMeetingFullscreen] = useState(false);
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
   const [meetingEnhancementNotice, setMeetingEnhancementNotice] = useState("");
@@ -319,6 +406,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [createStart, setCreateStart] = useState(() => localDateTimeInput(new Date(Date.now() + 5 * 60_000)));
   const [createDuration, setCreateDuration] = useState("60");
   const [createCapacity, setCreateCapacity] = useState("25");
+  const meetingShellRef = useRef<HTMLDivElement>(null);
   const meetingMountRef = useRef<HTMLDivElement>(null);
   const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
@@ -348,6 +436,12 @@ export default function StudyRooms({ userName }: { userName: string }) {
   useEffect(() => {
     const interval = window.setInterval(() => setClockNow(Math.floor(Date.now() / 1000)), 30_000);
     return () => window.clearInterval(interval);
+  }, []);
+
+  useEffect(() => {
+    const syncFullscreen = () => setIsMeetingFullscreen(document.fullscreenElement === meetingShellRef.current);
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
 
   const checkConnection = async () => {
@@ -439,7 +533,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     const initialise = async () => {
       setMeetingLoading(true);
       setMeetingError("");
-      setMeetingStage("Loading the video and audio controls…");
+      setMeetingStage("Connecting to your classroom…");
       try {
         const sdk = await loadRealtimeKit();
         if (cancelled) return;
@@ -483,8 +577,12 @@ export default function StudyRooms({ userName }: { userName: string }) {
           if (!cancelled) setMeetingEnhancementNotice("The core meeting is available, but the optional hand-raise, reactions and host-control extras did not load. Standard camera, microphone, screen sharing, chat and polls remain in the meeting controls.");
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : "The live meeting could not be started.";
-        setMeetingError(message + " Check that Chrome is allowed to use your camera and microphone.");
+        const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
+        console.error("[ClerkME Study Rooms] Meeting initialisation failed.", detail);
+        const deviceIssue = /NotAllowedError|NotFoundError|NotReadableError|Permission|camera|microphone|getUserMedia|device/i.test(detail);
+        setMeetingError(deviceIssue
+          ? "Your classroom could not access a camera or microphone. Check this site's device permissions in Chrome, then reconnect."
+          : "We couldn't finish opening the classroom. Your room is still available — reconnect to try again.");
       } finally {
         if (!cancelled) {
           setMeetingLoading(false);
@@ -502,7 +600,21 @@ export default function StudyRooms({ userName }: { userName: string }) {
       if (meetingElementRef.current === element) meetingElementRef.current = null;
       if (element?.parentElement) element.parentElement.removeChild(element);
     };
-  }, [joinSession]);
+  }, [joinSession, meetingRetry]);
+
+  const toggleMeetingFullscreen = async () => {
+    const shell = meetingShellRef.current;
+    if (!shell) return;
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (shell.requestFullscreen) {
+        await shell.requestFullscreen();
+      }
+    } catch {
+      setMeetingEnhancementNotice("Your browser kept the room in its expanded view. You can use your browser's full-screen shortcut for an immersive display.");
+    }
+  };
 
   const createRoom = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -782,7 +894,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   return (
     <section className="study-rooms-workspace">
       {joinSession ? (
-        <div className="study-rooms-live-shell">
+        <div className="study-rooms-live-shell" ref={meetingShellRef}>
           <header className="study-rooms-live-topbar">
             <div>
               <span className="study-rooms-eyebrow">CLERKME VIRTUAL CLASSROOM</span>
@@ -797,6 +909,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
               <span className="study-rooms-live-secure"><span/> Private study room</span>
               {joinSession.role === "host" && <button type="button" className="study-rooms-end-button" onClick={() => void endCurrentRoom()}>End for everyone</button>}
               <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave meeting</button>
+              <button type="button" className="study-rooms-secondary study-rooms-fullscreen-button" onClick={() => void toggleMeetingFullscreen()} aria-label={isMeetingFullscreen ? "Exit full screen" : "Enter full screen"}>{isMeetingFullscreen ? "↙ Exit full screen" : "⛶ Full screen"}</button>
             </div>
           </header>
           {cohostPanelOpen && joinSession.role === "host" && <section className="study-rooms-cohost-panel" aria-label="Manage co-hosts">
@@ -814,8 +927,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
             </div> : <div className="study-rooms-poll-empty"><strong>No classmates have joined yet</strong><span>Share your invitation link first. Students will appear here after their first successful join.</span></div>}
           </section>}
           {meetingEnhancementNotice && <div className="study-rooms-enhancement-note" role="status">{meetingEnhancementNotice}</div>}
-          {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
-          {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> {meetingStage || "Preparing the live meeting…"}</div>}
           {pollPanelOpen && <section className="study-rooms-poll-panel" aria-label="Classroom polls">
             <div className="study-rooms-poll-panel-heading">
               <div><span className="study-rooms-eyebrow">INTERACTIVE LEARNING</span><h2>Classroom polls</h2><p>Run a quick clinical MCQ or check understanding during the session.</p></div>
@@ -836,6 +947,18 @@ export default function StudyRooms({ userName }: { userName: string }) {
           </section>}
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
+            {meetingLoading && <div className="study-rooms-meeting-loading-overlay" role="status"><span className="study-rooms-spinner"/><strong>{meetingStage || "Preparing your classroom…"}</strong><span>Connecting your meeting controls and media.</span></div>}
+            {meetingError && <div className="study-rooms-meeting-status" role="alert">
+              <div className="study-rooms-meeting-status-card">
+                <span className="study-rooms-meeting-status-icon">↻</span>
+                <strong>Let's get you into the room</strong>
+                <p>{meetingError}</p>
+                <div>
+                  <button type="button" className="study-rooms-primary" onClick={() => { setMeetingError(""); setMeetingLoading(true); setMeetingRetry(value => value + 1); }}>Reconnect</button>
+                  <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave room</button>
+                </div>
+              </div>
+            </div>
           </div>
           <p className="study-rooms-privacy-note">Only share learning materials and fictional cases. Do not share identifiable patient information. Recording should only be started with participants' knowledge and consent.</p>
         </div>
