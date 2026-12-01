@@ -86,3 +86,12 @@ export async function createRealtimeKitParticipantToken(
   if (!data.token) throw new Error("RealtimeKit did not return a participant access token.");
   return data.token;
 }
+
+export async function kickAllRealtimeKitParticipants(env: Env, meetingId: string): Promise<number> {
+  const data = await realtimeKitRequest<{ kicked_participants_count?: number }>(
+    env,
+    "/meetings/" + encodeURIComponent(meetingId) + "/active-session/kick-all",
+    "POST"
+  );
+  return Number(data.kicked_participants_count || 0);
+}
