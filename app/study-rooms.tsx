@@ -18,6 +18,9 @@ type Room = {
   host_name: string;
   member_role: "host" | "participant";
   participant_count: number;
+  recording_status?: string;
+  recording_file_name?: string | null;
+  recording_url?: string | null;
 };
 
 type JoinSession = {
@@ -33,6 +36,13 @@ type StudyRoomCohost = {
   full_name: string;
   is_cohost: boolean;
   joined_at: number | null;
+};
+type StudyRoomRecording = {
+  status: string;
+  fileName: string;
+  watchUrl: string;
+  error: string;
+  completedAt: number | null;
 };
 
 type RealtimeKitStore = {
@@ -363,6 +373,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [inviteCopyFallback, setInviteCopyFallback] = useState(false);
   const [checkingConnection, setCheckingConnection] = useState(false);
   const [connectionStatus, setConnectionStatus] = useState<{ ok: boolean; message: string; latencyMs?: number } | null>(null);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveEmail, setDriveEmail] = useState("");
+  const [driveLoading, setDriveLoading] = useState(false);
+  const [recordingBusy, setRecordingBusy] = useState(false);
+  const [roomRecording, setRoomRecording] = useState<StudyRoomRecording>({
+    status: "not_recorded", fileName: "", watchUrl: "", error: "", completedAt: null
+  });
   const [activeRoomId, setActiveRoomId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [roomSearch, setRoomSearch] = useState("");
@@ -425,6 +442,74 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => { void loadRooms(); }, [loadRooms]);
 
+  const refreshDriveStatus = useCallback(async () => {
+    setDriveLoading(true);
+    try {
+      const response = await fetchWithTimeout("/api/google-drive/status", {
+        credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" }
+      }, 12_000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Google Drive status could not be checked.");
+      setDriveConnected(Boolean(data.connected));
+      setDriveEmail(typeof data.email === "string" ? data.email : "");
+    } catch {
+      setDriveConnected(false);
+      setDriveEmail("");
+    } finally {
+      setDriveLoading(false);
+    }
+  }, []);
+
+  const refreshStudyRoomRecording = useCallback(async (roomId: string) => {
+    if (!roomId) return;
+    try {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/recording", {
+        credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" }
+      }, 12_000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok || !data.recording) return;
+      const recording = data.recording;
+      setRoomRecording({
+        status: typeof recording.status === "string" ? recording.status : "not_recorded",
+        fileName: typeof recording.fileName === "string" ? recording.fileName : "",
+        watchUrl: typeof recording.watchUrl === "string" ? recording.watchUrl : "",
+        error: typeof recording.error === "string" ? recording.error : "",
+        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null
+      });
+    } catch {
+      // A short-lived status refresh failure must not interrupt the live room.
+    }
+  }, []);
+
+  useEffect(() => {
+    void refreshDriveStatus();
+    const url = new URL(window.location.href);
+    const driveResult = url.searchParams.get("drive");
+    if (driveResult) {
+      setNotice(
+        driveResult === "connected" ? "Google Drive is connected. Study Room recordings will be saved to your Drive."
+          : driveResult === "reauthorise" ? "Google did not return offline access. Please reconnect Drive and approve offline access."
+          : driveResult === "expired" ? "The Google Drive connection attempt expired. Please try again."
+          : "Google Drive could not be connected. Check the OAuth configuration and try again."
+      );
+      url.searchParams.delete("drive");
+      window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+      void refreshDriveStatus();
+    }
+  }, [refreshDriveStatus]);
+
+  useEffect(() => {
+    if (!activeRoomId) {
+      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", error: "", completedAt: null });
+      return;
+    }
+    let active = true;
+    const refresh = () => { if (active) void refreshStudyRoomRecording(activeRoomId); };
+    refresh();
+    const interval = window.setInterval(refresh, 6000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [activeRoomId, refreshStudyRoomRecording]);
+
   useEffect(() => {
     const interval = window.setInterval(() => setClockNow(Math.floor(Date.now() / 1000)), 30_000);
     return () => window.clearInterval(interval);
@@ -459,6 +544,32 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       });
     } finally {
       setCheckingConnection(false);
+    }
+  };
+
+  const setStudyRoomRecording = async (action: "start" | "stop") => {
+    if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
+    if (action === "start" && !window.confirm(
+      "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. The recording will be saved to your connected Google Drive and shared with participants who join."
+    )) return;
+    setRecordingBusy(true);
+    setMeetingError("");
+    try {
+      const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(activeRoomId) + "/recording", {
+        method: "POST", credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "Accept": "application/json" },
+        body: JSON.stringify({ action })
+      }, 20_000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The Study Room recording action could not be completed.");
+      await refreshStudyRoomRecording(activeRoomId);
+      setNotice(action === "start"
+        ? "Study Room recording has started. Participants can see that recording is active."
+        : "Recording stopped. ClerkME is transferring it to Google Drive and preparing participant access.");
+    } catch (error) {
+      setMeetingError(error instanceof Error ? error.message : "The Study Room recording action could not be completed.");
+    } finally {
+      setRecordingBusy(false);
     }
   };
 
@@ -1267,10 +1378,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         moreMenu?.append(inviteAction);
       }
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
-      if (joinSession.role === "host" || joinSession.role === "cohost") {
-        addMoreAction("rtk-recording-toggle", "Record meeting");
-      }
-
       // Keep secondary controls in More on every screen size so the primary
       // toolbar has a consistent Zoom-style layout on phones, tablets and desktop.
       ["rtk-screen-share-toggle", "rtk-polls-toggle", "rtk-participants-toggle"].forEach(selector => {
@@ -1773,6 +1880,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!response.ok) throw new Error(data.error || "The meeting could not be ended.");
       if (!data.participantsDisconnected) {
         setNotice("The room was marked as ended, but ClerkME could not confirm that every live connection was closed.");
+      } else if (data.recordingStopped === false) {
+        setNotice("The room ended, but its recording could not be stopped automatically. Check the recording status before starting another session.");
       }
       await leaveRoom();
     } catch (err) {
@@ -1918,13 +2027,23 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <strong>Private study room</strong>
               <span className="study-rooms-dock-separator">·</span>
               <span>{meetingConnectionState === "joined" ? "Connected" : meetingConnectionState === "waiting" ? "Waiting for host" : meetingConnectionState === "disconnected" ? "Connection interrupted" : meetingConnectionState === "ended" ? "Meeting ended" : meetingConnectionState === "error" ? "Connection unavailable" : "Complete setup to join"}</span>
+              {roomRecording.status === "recording" && <span className="study-rooms-recording-live" role="status"><i/> Recording</span>}
+              {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
+              {roomRecording.status === "ready" && !roomRecording.watchUrl && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
+              {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
               <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
             </div>
-            {joinSession.role === "host" && <div className="study-rooms-bottom-dock-actions">
-              <button type="button" className="study-rooms-dock-button" onClick={() => void createRoomInvite(activeRoomId, joinSession.title)} disabled={!activeRoomId || inviteRoomId === activeRoomId}>{inviteRoomId === activeRoomId ? "Preparing link…" : "＋ Invite classmates"}</button>
-              <button type="button" className={"study-rooms-dock-button" + (cohostPanelOpen ? " is-active" : "")} onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>
-              <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
-            </div>}
+            <div className="study-rooms-bottom-dock-actions">
+              {joinSession.role === "host" && <>
+                <button type="button" className="study-rooms-dock-button" onClick={() => void createRoomInvite(activeRoomId, joinSession.title)} disabled={!activeRoomId || inviteRoomId === activeRoomId}>{inviteRoomId === activeRoomId ? "Preparing link…" : "＋ Invite classmates"}</button>
+                <button type="button" className={"study-rooms-dock-button" + (cohostPanelOpen ? " is-active" : "")} onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>
+                {!driveConnected
+                  ? <button type="button" className="study-rooms-dock-button study-rooms-record-button" onClick={() => window.location.assign("/api/google-drive/connect?returnTo=rooms")} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : "Connect Google Drive"}</button>
+                  : <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>}
+                <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
+              </>}
+              {roomRecording.watchUrl && <a className="study-rooms-dock-button study-rooms-watch-button" href={roomRecording.watchUrl} target="_blank" rel="noreferrer">▶ Watch recording</a>}
+            </div>
           </footer>
         </div>
       ) : (
@@ -1936,6 +2055,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Meet classmates, lead revision sessions, present lectures and work through clinical topics together — all inside ClerkME.</p>
               <div className="study-rooms-hero-actions">
                 <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
+                <button type="button" className="study-rooms-secondary" onClick={() => window.location.assign("/api/google-drive/connect?returnTo=rooms")} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : driveConnected ? "Drive connected · Change account" : "Connect Google Drive"}</button>
                 <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
               </div>
             </div>
@@ -2054,7 +2174,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           {past.length > 0 && <section className="study-rooms-list-section study-rooms-past-section">
             <div className="study-rooms-section-heading"><div><span className="study-rooms-eyebrow">ROOM HISTORY</span><h2>Past rooms</h2></div></div>
             <div className="study-rooms-past-list">
-              {past.slice(0, 8).map(room => <article key={room.id}><span className={"study-rooms-status status-" + room.status}>{roomStatus(room)}</span><strong>{room.title}</strong><small>{dateLabel(room.starts_at, room.timezone)}</small></article>)}
+              {past.slice(0, 8).map(room => <article key={room.id}><span className={"study-rooms-status status-" + room.status}>{roomStatus(room)}</span><strong>{room.title}</strong><small>{dateLabel(room.starts_at, room.timezone)}</small>{room.recording_url && <a className="study-rooms-history-watch" href={room.recording_url} target="_blank" rel="noreferrer">▶ Watch recording</a>}</article>)}
             </div>
           </section>}
 
