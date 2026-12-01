@@ -69,7 +69,7 @@ export async function realtimeKitRequest<T>(
 export async function checkRealtimeKitConnection(env: Env): Promise<{ presets: string[] }> {
   const presets = await realtimeKitRequest<Array<{ name?: string }>>(env, "/presets", "GET");
   const names = presets.map(preset => String(preset.name || "")).filter(Boolean);
-  const required = ["group_call_host", "group_call_participant"];
+  const required = ["group_call_host", "group_call_cohost", "group_call_participant"];
   const missing = required.filter(name => !names.includes(name));
   if (missing.length) {
     throw new Error("RealtimeKit is reachable, but required meeting presets are missing: " + missing.join(", ") + ".");
@@ -98,7 +98,7 @@ export async function createRealtimeKitMeeting(env: Env, title: string): Promise
 export async function createRealtimeKitParticipantToken(
   env: Env,
   meetingId: string,
-  options: { userId: string; name: string; isHost: boolean; expiresAt: number }
+  options: { userId: string; name: string; isHost: boolean; isCohost?: boolean; expiresAt: number }
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
   const expires = Math.max(now + 60, options.expiresAt);
@@ -109,7 +109,7 @@ export async function createRealtimeKitParticipantToken(
     {
       custom_participant_id: options.userId,
       name: options.name.slice(0, 100),
-      preset_name: options.isHost ? "group_call_host" : "group_call_participant",
+      preset_name: options.isHost ? "group_call_host" : options.isCohost ? "group_call_cohost" : "group_call_participant",
       token: {
         not_before: new Date((now - 30) * 1000).toISOString(),
         expires_on: new Date(expires * 1000).toISOString()

@@ -59,11 +59,20 @@ export const onRequestPost = async (context: AppContext) => {
     member = { role: "participant" };
   }
 
+  let effectiveRole: "host" | "cohost" | "participant" = member.role === "host" ? "host" : "participant";
+  if (effectiveRole === "participant") {
+    const cohost = await context.env.DB.prepare(
+      "SELECT user_id FROM study_room_cohosts WHERE room_id = ? AND user_id = ? LIMIT 1"
+    ).bind(roomId, user.id).first<{ user_id: string }>();
+    if (cohost) effectiveRole = "cohost";
+  }
+
   try {
     const participantToken = await createRealtimeKitParticipantToken(context.env, room.realtimekit_meeting_id, {
       userId: user.id,
       name: user.name || "ClerkME student",
-      isHost: member.role === "host",
+      isHost: effectiveRole === "host",
+      isCohost: effectiveRole === "cohost",
       expiresAt: Math.min(room.ends_at + 1800, now + 4 * 60 * 60)
     });
     await context.env.DB.prepare(
@@ -77,7 +86,7 @@ export const onRequestPost = async (context: AppContext) => {
       authToken: participantToken,
       meetingId: room.realtimekit_meeting_id,
       title: room.title,
-      role: member.role,
+      role: effectiveRole,
       expiresAt: Math.min(room.ends_at + 1800, now + 4 * 60 * 60)
     });
   } catch (error) {
