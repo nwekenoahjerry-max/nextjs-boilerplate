@@ -10,6 +10,7 @@ type LectureSession = {
   starts_at: number; ends_at: number; timezone: string; max_participants: number;
   lecturer_name: string; member_role: "presenter" | "viewer";
   participant_count: number; live_count: number; is_member: number | boolean;
+  recording_status?: string; recording_file_name?: string | null; recording_url?: string | null;
 };
 type JoinSession = { authToken: string; meetingId: string; title: string; role: "presenter" | "viewer"; lectureId: string; expiresAt: number };
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
@@ -95,6 +96,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [canCreate, setCanCreate] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
+  const [driveConnected, setDriveConnected] = useState(false);
+  const [driveEmail, setDriveEmail] = useState("");
+  const [driveLoading, setDriveLoading] = useState(false);
+  const [recordingStatus, setRecordingStatus] = useState("not_recorded");
+  const [recordingUrl, setRecordingUrl] = useState("");
+  const [recordingFileName, setRecordingFileName] = useState("");
+  const [recordingError, setRecordingError] = useState("");
+  const [recordingBusy, setRecordingBusy] = useState(false);
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -165,6 +174,89 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void loadSessions(); }, [loadSessions]);
+
+  const loadDriveStatus = useCallback(async () => {
+    if (!canCreate) return;
+    setDriveLoading(true);
+    try {
+      const data = await fetchJson("/api/google-drive/status");
+      setDriveConnected(Boolean(data.connected));
+      setDriveEmail(typeof data.email === "string" ? data.email : "");
+    } catch {
+      setDriveConnected(false);
+      setDriveEmail("");
+    } finally {
+      setDriveLoading(false);
+    }
+  }, [canCreate]);
+
+  useEffect(() => { void loadDriveStatus(); }, [loadDriveStatus]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("drive");
+    if (!result) return;
+    setNotice(
+      result === "connected" ? "Google Drive is connected. New lecture recordings will be saved to its ClerkME Lecture Recordings folder."
+        : result === "reauthorise" ? "Google did not return offline access. Remove ClerkME from your Google Account connections, then connect Drive again."
+        : result === "expired" ? "The Google Drive connection attempt expired. Please try again."
+        : "Google Drive could not be connected. Check the OAuth setup and try again."
+    );
+    url.searchParams.delete("drive");
+    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+  }, []);
+
+  useEffect(() => {
+    if (!joinSession) {
+      setRecordingStatus("not_recorded");
+      setRecordingUrl("");
+      setRecordingFileName("");
+      setRecordingError("");
+      return;
+    }
+    let active = true;
+    const refresh = async () => {
+      try {
+        const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording");
+        if (!active) return;
+        const recording = data.recording || {};
+        setRecordingStatus(typeof recording.status === "string" ? recording.status : "not_recorded");
+        setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+        setRecordingFileName(typeof recording.fileName === "string" ? recording.fileName : "");
+        setRecordingError(typeof recording.error === "string" ? recording.error : "");
+      } catch {
+        if (active) setRecordingError("Recording status could not be refreshed.");
+      }
+    };
+    void refresh();
+    const interval = window.setInterval(() => void refresh(), 8000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [joinSession]);
+
+  const setLectureRecording = async (action: "start" | "stop") => {
+    if (!joinSession || joinSession.role !== "presenter" || recordingBusy) return;
+    setRecordingBusy(true);
+    setRecordingError("");
+    try {
+      const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording", {
+        method: "POST",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ action })
+      });
+      setRecordingStatus(typeof data.status === "string" ? data.status : (action === "start" ? "recording" : "uploading"));
+      const refreshed = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording");
+      const recording = refreshed.recording || {};
+      setRecordingStatus(typeof recording.status === "string" ? recording.status : "not_recorded");
+      setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+      setRecordingFileName(typeof recording.fileName === "string" ? recording.fileName : "");
+      setRecordingError(typeof recording.error === "string" ? recording.error : "");
+      setNotice(action === "start" ? "Lecture recording has started." : "Recording stopped. ClerkME will transfer the finished video to Google Drive.");
+    } catch (error) {
+      setRecordingError(error instanceof Error ? error.message : "The recording action could not be completed.");
+    } finally {
+      setRecordingBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (!isActive || joinSession) return;
@@ -795,8 +887,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <p>A focused teaching space for live lectures, shared blackboards, class questions and quick knowledge checks — all inside ClerkME.</p>
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
+              {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => window.location.assign("/api/google-drive/connect")} disabled={driveLoading}>
+                {driveLoading ? "Checking Drive…" : driveConnected ? "Drive connected · Change account" : "Connect Google Drive"}
+              </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
+            {canCreate && <p className="lecture-hall-drive-caption">{driveConnected ? "Recordings will be saved to " + (driveEmail || "your connected Google Drive") + "." : "Connect Drive once to save lecture recordings outside ClerkME."}</p>}
           </div>
           <div className="lecture-hall-hero-art" aria-hidden="true">
             <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
@@ -854,6 +950,31 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               <div className="lecture-hall-meeting-mount" ref={meetingMountRef}/>
             </div>
             {meetingState === "ended" && <div className="lecture-hall-empty-state"><h3>Lecture ended</h3><p>{meetingError || "This live session is now closed."}</p><button type="button" className="lecture-hall-primary" onClick={() => void leaveLecture()}>Return to Lecture Hall</button></div>}
+            {(joinSession.role === "presenter" || recordingStatus !== "not_recorded") && <section className="lecture-hall-recording-panel" aria-label="Lecture recording">
+              <div className="lecture-hall-recording-copy">
+                <span className="lecture-hall-eyebrow">LECTURE RECORDING</span>
+                <strong>{recordingStatus === "recording" ? "Recording in progress" : recordingStatus === "uploading" ? "Transferring recording" : recordingStatus === "sharing" ? "Preparing student access" : recordingStatus === "ready" ? "Recording ready" : recordingStatus === "error" ? "Recording needs attention" : "Record this lecture"}</strong>
+                <p>{recordingStatus === "recording"
+                  ? "Audio, video and shared screen content are being recorded."
+                  : recordingStatus === "uploading" || recordingStatus === "sharing"
+                    ? "The finished video is being moved to Google Drive. This can take a little time for longer lectures."
+                    : recordingStatus === "ready"
+                      ? (recordingFileName || "The lecture video has been saved to Google Drive.")
+                      : recordingStatus === "error"
+                        ? (recordingError || "The recording could not be delivered.")
+                        : joinSession.role === "presenter"
+                          ? "Save this lecture to the Google Drive account connected by the lecturer."
+                          : "The lecturer has not started a recording."}</p>
+                <small>Everyone in the room must be informed before recording. Use fictional or de-identified clinical material only.</small>
+                {recordingError && recordingStatus !== "error" && <small className="lecture-hall-recording-error">{recordingError}</small>}
+              </div>
+              <div className="lecture-hall-recording-actions">
+                {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy || !driveConnected}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
+                {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
+                {recordingStatus === "ready" && recordingUrl && <a className="lecture-hall-primary lecture-hall-recording-watch" href={recordingUrl} target="_blank" rel="noreferrer">Watch recording</a>}
+                {joinSession.role === "presenter" && !driveConnected && recordingStatus === "not_recorded" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Connect Drive</button>}
+              </div>
+            </section>}
             <section className="lecture-hall-learning-tools">
               <div className="lecture-hall-tool-tabs" role="tablist" aria-label="Lecture tools">
                 <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Stage</span></button>
@@ -982,6 +1103,7 @@ function LectureSessionCard({ session, onJoin, onInvite, busy }: { session: Lect
     <div className="lecture-hall-session-actions">
       <button type="button" className="lecture-hall-primary" onClick={onJoin} disabled={disabled} title={waitingForWindow ? "The room opens ten minutes before the scheduled start." : full ? "This lecture has reached its participant limit." : undefined}>{actionLabel}</button>
       {host && session.visibility === "invite" && !closed && <button type="button" className="lecture-hall-card-invite" onClick={onInvite}>Share invitation</button>}
+      {session.recording_url && <a className="lecture-hall-card-invite" href={session.recording_url} target="_blank" rel="noreferrer">Watch recording</a>}
     </div>
   </article>;
 }
