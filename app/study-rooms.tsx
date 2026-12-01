@@ -536,13 +536,34 @@ export default function StudyRooms({ userName }: { userName: string }) {
             </div>
             <div className="study-rooms-live-actions">
               {joinSession.role === "host" && activeRoomId && rooms.find(room => room.id === activeRoomId) && <button type="button" className="study-rooms-secondary study-rooms-live-invite" onClick={() => { const room = rooms.find(item => item.id === activeRoomId); if (room) void copyInvite(room); }}>＋ Invite classmates</button>}
+              <button type="button" className="study-rooms-secondary study-rooms-share-button" onClick={() => void shareSlides()} disabled={screenShareBusy}>{screenShareBusy ? "Opening share…" : "▤ Share slides"}</button>
+              <button type="button" className="study-rooms-secondary" onClick={() => setPollPanelOpen(value => !value)} aria-expanded={pollPanelOpen}>◎ Polls{polls.length ? " (" + polls.length + ")" : ""}</button>
               <span className="study-rooms-live-secure"><span/> Private study room</span>
               {joinSession.role === "host" && <button type="button" className="study-rooms-end-button" onClick={() => void endCurrentRoom()}>End for everyone</button>}
               <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave meeting</button>
             </div>
           </header>
-          {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => { setJoinSession(null); setTimeout(() => setJoinSession(joinSession), 0); }}>Retry connection</button></div>}
+          {meetingEnhancementNotice && <div className="study-rooms-enhancement-note" role="status">{meetingEnhancementNotice}</div>}
+          {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
           {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> {meetingStage || "Preparing the live meeting…"}</div>}
+          {pollPanelOpen && <section className="study-rooms-poll-panel" aria-label="Classroom polls">
+            <div className="study-rooms-poll-panel-heading">
+              <div><span className="study-rooms-eyebrow">INTERACTIVE LEARNING</span><h2>Classroom polls</h2><p>Run a quick clinical MCQ or check understanding during the session.</p></div>
+              <button type="button" className="study-rooms-primary" onClick={() => setPollDialogOpen(true)}>＋ Create poll</button>
+            </div>
+            {polls.length ? <div className="study-rooms-poll-list">
+              {polls.map(poll => {
+                const participantId = meetingInstanceRef.current?.self?.id;
+                const hasVoted = Boolean(participantId && poll.voted?.includes(participantId));
+                const totalVotes = poll.options.reduce((total, option) => total + Number(option.count || 0), 0);
+                return <article className="study-rooms-poll-card" key={poll.id}>
+                  <h3>{poll.question}</h3>
+                  <div className="study-rooms-poll-options">{poll.options.map((option, index) => <button type="button" key={poll.id + "-" + index} disabled={hasVoted || votingPollId === poll.id} onClick={() => void voteInPoll(poll.id, index)}><span>{option.text}</span><strong>{option.count} vote{option.count === 1 ? "" : "s"}</strong></button>)}</div>
+                  <small>{hasVoted ? "Your response has been recorded" : "Select an answer to vote"} · {totalVotes} total votes</small>
+                </article>;
+              })}
+            </div> : <div className="study-rooms-poll-empty"><strong>No classroom polls yet</strong><span>Create a question and let participants vote live.</span></div>}
+          </section>}
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
           </div>
@@ -682,6 +703,22 @@ export default function StudyRooms({ userName }: { userName: string }) {
           <p className="study-rooms-footnote">ClerkME Study Rooms are for education and collaboration. Do not upload, discuss or record real patient-identifiable information.</p>
         </>
       )}
+
+
+      {pollDialogOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creatingPoll) setPollDialogOpen(false); }}>
+        <form className="study-rooms-create-modal study-rooms-poll-modal" onSubmit={createQuickPoll}>
+          <div className="study-rooms-modal-heading"><div><span className="study-rooms-eyebrow">LIVE CLASSROOM ACTIVITY</span><h2>Create a quick poll</h2><p>Ask a clinical question or check what the group understands.</p></div><button type="button" onClick={() => setPollDialogOpen(false)} aria-label="Close poll" disabled={creatingPoll}>×</button></div>
+          <label>Question<input required minLength={5} maxLength={180} value={pollQuestion} onChange={event => setPollQuestion(event.target.value)} placeholder="e.g. What is the most likely diagnosis?"/></label>
+          <div className="study-rooms-poll-form-options">
+            <label>Option 1<input required maxLength={100} value={pollOptionOne} onChange={event => setPollOptionOne(event.target.value)} placeholder="First answer"/></label>
+            <label>Option 2<input required maxLength={100} value={pollOptionTwo} onChange={event => setPollOptionTwo(event.target.value)} placeholder="Second answer"/></label>
+            <label>Option 3 <span>Optional</span><input maxLength={100} value={pollOptionThree} onChange={event => setPollOptionThree(event.target.value)} placeholder="Third answer"/></label>
+            <label>Option 4 <span>Optional</span><input maxLength={100} value={pollOptionFour} onChange={event => setPollOptionFour(event.target.value)} placeholder="Fourth answer"/></label>
+          </div>
+          <p className="study-rooms-poll-privacy">Votes are anonymous to other students. Live totals are visible in the classroom poll panel.</p>
+          <div className="study-rooms-modal-actions"><button type="button" className="study-rooms-secondary" onClick={() => setPollDialogOpen(false)} disabled={creatingPoll}>Cancel</button><button type="submit" className="study-rooms-primary" disabled={creatingPoll}>{creatingPoll ? "Publishing…" : "Publish poll"}</button></div>
+        </form>
+      </div>}
 
       {createOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateOpen(false); }}>
         <form className="study-rooms-create-modal" onSubmit={createRoom}>
