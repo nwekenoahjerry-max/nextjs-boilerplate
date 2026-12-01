@@ -16,7 +16,7 @@ type Stroke = { id: string; color: string; width: number; erase?: boolean; point
 type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; activePageId: string };
 type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
 type Quiz = { id: string; title: string; durationMinutes: number; status: string; questions: { id: string; prompt: string; options: { id: string; text: string }[] }[]; startsAt: number; endsAt: number; submitted: boolean; result: { score: number; total: number; submittedAt: number } | null; isLecturer: boolean; expired: boolean };
-type Attendee = { user_id: string; full_name: string; participant_role: string; attended_seconds: number; join_count: number; active_since: number | null };
+type Attendee = { user_id: string; full_name: string; participant_role: string; first_joined_at: number; last_joined_at: number; attended_seconds: number; join_count: number; active_since: number | null };
 type Instructor = { user_id: string; full_name: string; email: string; is_active: number; created_at: number };
 type MeetingLike = {
   join?: () => Promise<unknown>;
@@ -134,6 +134,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [quizOptions, setQuizOptions] = useState(["", "", "", ""]);
   const [quizCorrect, setQuizCorrect] = useState("0");
   const [quizDuration, setQuizDuration] = useState("5");
+  const [aiQuizSource, setAiQuizSource] = useState("");
+  const [aiQuizUnit, setAiQuizUnit] = useState("general-medicine");
+  const [aiQuizBusy, setAiQuizBusy] = useState(false);
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [questionDraft, setQuestionDraft] = useState("");
   const [questionBusy, setQuestionBusy] = useState(false);
@@ -361,7 +364,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             '<div class="lecture-hall-control-item"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
             '<div class="lecture-hall-control-item"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
             '<div class="lecture-hall-control-item"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<div class="lecture-hall-control-item"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>\n            <div class="lecture-hall-control-item"><rtk-pip-toggle title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-exit"><button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button></div>',
         '</nav>'
@@ -624,6 +627,41 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     finally { setQuizSubmitting(false); }
   };
 
+  const generateQuizQuestion = async () => {
+    if (!joinSession || joinSession.role !== "presenter" || aiQuizBusy) return;
+    if (aiQuizSource.trim().length < 250) {
+      setMeetingError("Add at least 250 characters of lecture notes or learning material so the AI can write a source-grounded question.");
+      return;
+    }
+    setAiQuizBusy(true);
+    setMeetingError("");
+    try {
+      const data = await fetchJson("/api/learning/generate", {
+        method: "POST", headers: jsonHeaders(),
+        body: JSON.stringify({
+          unit: aiQuizUnit,
+          sourceText: aiQuizSource.trim(),
+          sourceTitle: joinSession.title,
+          count: 1,
+          level: "Moderate"
+        })
+      }, 45_000);
+      const generated = Array.isArray(data.questions) ? data.questions[data.questions.length - 1] : null;
+      if (!generated || typeof generated.question !== "string" || !Array.isArray(generated.options) || generated.options.length !== 5) {
+        throw new Error("The AI did not return a complete five-option question. Please try again.");
+      }
+      setQuizPrompt(generated.question);
+      setQuizOptions(generated.options);
+      setQuizCorrect(String(Number(generated.answerIndex) || 0));
+      setQuizTitle(joinSession.title.slice(0, 90) + " — Knowledge check");
+      setNotice("AI draft generated. Review the question and answer options before launching it to students.");
+    } catch (error) {
+      setMeetingError(error instanceof Error ? error.message : "The AI question could not be generated.");
+    } finally {
+      setAiQuizBusy(false);
+    }
+  };
+
   const submitQuiz = async () => {
     if (!joinSession || !quiz || quizSubmitting) return;
     setQuizSubmitting(true);
@@ -670,6 +708,31 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       });
       await loadQuestions();
     } catch (error) { setMeetingError(error instanceof Error ? error.message : "That question could not be updated."); }
+  };
+
+  const exportAttendance = () => {
+    if (!attendees.length || !joinSession) return;
+    const columns = ["Student", "Role", "Total attendance (minutes)", "Visits", "First joined", "Last joined", "Current status"];
+    const escapeCsv = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+    const rows = attendees.map(item => [
+      item.full_name,
+      item.participant_role === "presenter" ? "Lecturer" : "Student",
+      Math.round((Number(item.attended_seconds) || 0) / 60),
+      item.join_count,
+      item.first_joined_at ? new Date(item.first_joined_at * 1000).toISOString() : "",
+      item.last_joined_at ? new Date(item.last_joined_at * 1000).toISOString() : "",
+      item.active_since ? "In room" : "Away"
+    ]);
+    const csv = "\uFEFF" + [columns, ...rows].map(row => row.map(escapeCsv).join(",")).join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "clerkme-lecture-attendance-" + joinSession.lectureId + ".csv";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const loadAttendance = async () => {
@@ -783,6 +846,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
         </div>
         {meetingError && <div className="lecture-hall-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
+        {meetingState === "error" && joinSession && <div className="lecture-hall-retry-panel"><strong>The room did not finish loading.</strong><p>Your lecture access is still available. Retry the connection without leaving the lecture.</p><button type="button" className="lecture-hall-primary" onClick={() => setJoinSession(current => current ? { ...current } : current)}>Retry connection</button></div>}
         <div className="lecture-hall-live-grid">
           <div className="lecture-hall-main-column">
             <div className="lecture-hall-meeting-card" hidden={meetingState === "ended"}>
@@ -827,7 +891,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <div className="lecture-hall-question-list">{questions.length === 0 ? <div className="lecture-hall-tool-empty"><span>?</span><strong>No questions yet</strong><p>Questions from the class will appear here.</p></div> : questions.map(item => <article key={item.id} className={"lecture-hall-live-question" + (item.status !== "open" ? " is-closed" : "")}><div className="lecture-hall-question-person"><strong>{item.display_name}</strong><span>{item.status === "open" ? "Needs an answer" : item.status}</span></div><p>{item.question}</p>{joinSession.role === "presenter" && item.status === "open" && <div className="lecture-hall-question-actions"><button type="button" onClick={() => void moderateQuestion(item, "answered")}>Mark answered</button><button type="button" onClick={() => void moderateQuestion(item, "dismissed")}>Dismiss</button></div>}</article>)}</div>
               </section>}
 
-              {activeTab === "people" && <section className="lecture-hall-people-panel"><header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Attendance is recorded when a participant joins and leaves the room.</p></div>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-outline" onClick={() => void loadAttendance()} disabled={attendeesLoading}>↻ Refresh register</button>}</header>{joinSession.role === "presenter" ? <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => <div key={item.user_id}><span className="lecture-hall-person-avatar">{item.full_name?.[0] || "S"}</span><span className="lecture-hall-attendance-name"><strong>{item.full_name}</strong><small>{item.participant_role === "presenter" ? "Lecturer" : "Student"} · {item.join_count} {item.join_count === 1 ? "visit" : "visits"}</small></span><span className="lecture-hall-attendance-time">{formatDuration(Number(item.attended_seconds) || 0)}</span><span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span></div>)}</div> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>The lecturer can view the class register and attendance duration.</p></div>}</section>}
+              {activeTab === "people" && <section className="lecture-hall-people-panel"><header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Attendance is recorded when a participant joins and leaves the room.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => void loadAttendance()} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>{joinSession.role === "presenter" ? <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => <div key={item.user_id}><span className="lecture-hall-person-avatar">{item.full_name?.[0] || "S"}</span><span className="lecture-hall-attendance-name"><strong>{item.full_name}</strong><small>{item.participant_role === "presenter" ? "Lecturer" : "Student"} · {item.join_count} {item.join_count === 1 ? "visit" : "visits"}</small></span><span className="lecture-hall-attendance-time">{formatDuration(Number(item.attended_seconds) || 0)}</span><span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span></div>)}</div> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>The lecturer can view the class register and attendance duration.</p></div>}</section>}
             </section>
           </div>
           <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
@@ -860,6 +924,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         <form className="lecture-hall-modal lecture-hall-quiz-modal" onSubmit={createQuiz}>
           <header><div><span className="lecture-hall-eyebrow">LIVE ASSESSMENT</span><h2>Launch a quick quiz</h2><p>Create a single-best-answer question. ClerkME scores student responses automatically.</p></div><button type="button" onClick={() => setQuizCreateOpen(false)} aria-label="Close">×</button></header>
           <label>Quiz title<input value={quizTitle} onChange={event => setQuizTitle(event.target.value)} required maxLength={100}/></label>
+          <section className="lecture-hall-ai-question">
+            <div><span className="lecture-hall-eyebrow">CLERKME AI QUESTION WRITER</span><h3>Draft a question from your lecture notes</h3><p>Paste the material you are teaching. The AI creates a source-grounded SBA draft for you to review before students see it.</p></div>
+            <label>Clinical unit<select value={aiQuizUnit} onChange={event => setAiQuizUnit(event.target.value)}><option value="general-medicine">General medicine</option><option value="surgery">Surgery</option><option value="paediatrics">Paediatrics</option><option value="obstetrics-gynaecology">Obstetrics &amp; gynaecology</option><option value="emergency">Emergency medicine</option><option value="psychiatry">Psychiatry</option><option value="community-medicine">Community medicine</option><option value="orthopaedics">Orthopaedics</option></select></label>
+            <label>Lecture notes or source material<textarea rows={5} value={aiQuizSource} onChange={event => setAiQuizSource(event.target.value)} placeholder="Paste at least 250 characters of the material students are learning. The AI will use this as its source."/></label>
+            <button type="button" className="lecture-hall-outline" onClick={() => void generateQuizQuestion()} disabled={aiQuizBusy || aiQuizSource.trim().length < 250}>{aiQuizBusy ? "Generating question…" : "✦ Generate with AI"}</button>
+          </section>
           <label>Question<textarea rows={3} value={quizPrompt} onChange={event => setQuizPrompt(event.target.value)} required maxLength={800} placeholder="Enter the question for your class…"/></label>
           <div className="lecture-hall-quiz-option-fields">{quizOptions.map((option, index) => <label key={index}><span>Option {String.fromCharCode(65 + index)}</span><input value={option} onChange={event => setQuizOptions(current => current.map((value, i) => i === index ? event.target.value : value))} required maxLength={240} placeholder={"Enter option " + String.fromCharCode(65 + index)}/><input type="radio" name="correctOption" checked={quizCorrect === String(index)} onChange={() => setQuizCorrect(String(index))} aria-label={"Mark option " + String.fromCharCode(65 + index) + " as correct"}/></label>)}</div>
           <label>Quiz duration<select value={quizDuration} onChange={event => setQuizDuration(event.target.value)}><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
