@@ -1,0 +1,109 @@
+# ClerkME Lecture Recordings → Google Drive
+
+## Architecture
+
+ClerkME does not store the lecture MP4 in its own application database or R2 material library.
+
+1. A lecturer connects a Google Drive account once.
+2. The lecturer starts/stops recording from the live Lecture Hall.
+3. RealtimeKit records the meeting and temporarily stores the finished MP4 in its R2 bucket.
+4. The signed \`recording.statusUpdate\` webhook adds a small durable job to ClerkME's D1 database.
+5. The separate \`clerkme-lecture-recordings\` Worker transfers the MP4 to the lecturer's \`ClerkME Lecture Recordings\` Drive folder.
+6. The Worker grants view access to students who actually joined the lecture. It processes access grants in small batches and retries individual failures.
+7. ClerkME shows the Drive watch link only to the lecturer and attendees whose Drive permission was confirmed.
+
+RealtimeKit's temporary download URL is retained only while a transfer is pending; its recording guide states that these provider-side files are removed after seven days. The worker therefore needs to be deployed and its cron trigger enabled.
+
+## Google Cloud setup
+
+Use the existing Google OAuth **Web application** client already associated with ClerkME where possible. This avoids changing the Google client ID used by student sign-in.
+
+1. In Google Cloud Console, select the project used for ClerkME and enable **Google Drive API**.
+2. Open **APIs & Services → Credentials** and edit the existing OAuth 2.0 Web client.
+3. Add these authorised JavaScript origins:
+   - \`https://clerkme.com.ng\`
+   - \`https://www.clerkme.com.ng\`
+4. Add these authorised redirect URIs:
+   - \`https://clerkme.com.ng/api/google-drive/callback\`
+   - \`https://www.clerkme.com.ng/api/google-drive/callback\`
+5. In the OAuth consent configuration, make sure the app requests \`openid\`, \`email\` and \`https://www.googleapis.com/auth/drive.file\`. ClerkME requests the narrow \`drive.file\` scope rather than access to a lecturer's entire Drive.
+6. Copy the OAuth client **secret**. Do not put it in source code, a browser variable, a GitHub commit or a message.
+
+If the OAuth consent screen is still in Testing, add the lecturer Google accounts that will test this feature as test users. For a public rollout, complete the Google OAuth app publishing/verification steps that Google requires for the project.
+
+## Cloudflare Pages production secrets
+
+In **Cloudflare → Workers & Pages → clerkmd → Settings → Variables and Secrets → Production**, add:
+
+- \`GOOGLE_CLIENT_SECRET\`: the OAuth Web client secret copied from Google Cloud.
+- \`GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY\`: a base64-encoded 32-byte random key.
+
+The existing \`GOOGLE_CLIENT_ID\` value is reused. Do not replace it unless you are deliberately changing ClerkME's sign-in OAuth client.
+
+Generate an encryption key locally; do not send it in chat or commit it to GitHub.
+
+PowerShell:
+\`\`\`powershell
+[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+\`\`\`
+
+OpenSSL:
+\`\`\`bash
+openssl rand -base64 32
+\`\`\`
+
+Keep a secure backup of the encryption key. Refresh tokens already stored in D1 cannot be decrypted if this key is lost or changed.
+
+## Database migration
+
+Apply \`migrations/0025_lecture_recordings_google_drive.sql\` to the **production** \`clerkme\` D1 database after the code is deployed and before using the new endpoints.
+
+Use the D1 database's SQL console in Cloudflare and execute the migration file exactly once. Do not apply it to the preview database when you intend to connect the production ClerkME domain.
+
+## Deploy the scheduled recording Worker
+
+Deploy the separate worker from the repository root:
+
+\`\`\`bash
+npx wrangler deploy --config workers/lecture-recordings/wrangler.toml
+\`\`\`
+
+In **Cloudflare → Workers & Pages → clerkme-lecture-recordings → Settings → Variables and Secrets**, add the following secrets/variables to the Worker as well:
+
+- \`GOOGLE_CLIENT_ID\`: the same Web OAuth client ID used by ClerkME.
+- \`GOOGLE_CLIENT_SECRET\`: the same OAuth client secret.
+- \`GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY\`: the exact same encryption key used by Pages.
+
+The Worker already declares the production D1 binding to \`clerkme\` and runs a scheduled trigger every minute. Confirm the deployment is active and the cron trigger is visible.
+
+## Register the RealtimeKit webhook
+
+In Cloudflare RealtimeKit, open the ClerkME app's **Webhooks** settings and register:
+
+- URL: \`https://clerkme.com.ng/api/webhooks/realtimekit\`
+- Event: \`recording.statusUpdate\`
+- Enabled: Yes
+
+The endpoint verifies the \`rtk-signature\` against RealtimeKit's published RSA public key before it accepts any event. It returns a success response only after the event has been stored as a D1 job.
+
+## Test plan
+
+Use a short test lecture with consenting test participants and no patient-identifiable material.
+
+1. Sign in as a lecturer and open the Virtual Lecture Hall.
+2. Connect Google Drive and confirm the connected account shown in ClerkME.
+3. Start a short test lecture with a second ClerkME account.
+4. The lecturer starts recording. Confirm the recording notice is visible to all participants.
+5. Stop the recording, or end the lecture. The room should remain usable while the upload runs in the background.
+6. Wait for the recording state to reach **Recording ready**. Verify that the MP4 appears in the lecturer's Drive folder.
+7. Confirm that the lecturer and the attendee can open the recording, and that a non-attendee cannot see its URL.
+8. Confirm a new test lecture can be recorded after the first transfer has completed.
+
+## Operational notes
+
+- Each lecturer owns the Drive copy for their lectures. If that Google account is disconnected, deleted or loses access, its recordings may become unavailable.
+- The MP4 is shared with the Google email on the attendee's ClerkME profile. The attendee should open Drive with that same Google account.
+- A student's access grant can fail independently. ClerkME retries failed grants and only exposes the watch link after that attendee's permission has succeeded.
+- RealtimeKit keeps its copy temporarily while ClerkME transfers it; the worker should be monitored for failed jobs.
+- The worker sends at most eight attendee permission requests per scheduled execution to avoid a large burst of subrequests.
+- This first version records the RealtimeKit meeting output. Do not discuss patient-identifiable cases or display identifiable patient information during a recorded lecture.
