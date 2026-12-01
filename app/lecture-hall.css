@@ -614,3 +614,13 @@ html[data-theme="dark"] .lecture-hall-back{background:#22364e;border-color:#3248
   .lecture-hall-section-heading p{font-size:9px}
   .lecture-hall-heading-actions button{flex:1 1 125px;min-height:36px;padding:7px 9px;font-size:9px}
 }
+
+
+/* A background Lecture Hall remains mounted to preserve its React/session state,
+   but must not occupy space or render beneath the active workspace. */
+.main-area .lecture-hall-persistent-content.is-background {
+  display: none !important;
+}
+.main-area .lecture-hall-persistent-content.is-active {
+  display: block !important;
+}
