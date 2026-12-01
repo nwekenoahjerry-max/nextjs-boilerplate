@@ -742,6 +742,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           </div>
         </header>
 
+        <div className="lecture-hall-mobile-topbar">
+          <div>
+            <span className="lecture-hall-eyebrow">CLERKME · LIVE LEARNING</span>
+            <h1>Virtual Lecture Hall</h1>
+            <p>Live teaching, shared blackboards and class Q&amp;A.</p>
+          </div>
+          {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create lecture</button>}
+        </div>
+
         <div className="lecture-hall-stat-grid">
           <article><span className="lecture-hall-stat-icon">◉</span><div><strong>{live.length}</strong><span>Live now</span></div></article>
           <article><span className="lecture-hall-stat-icon">▣</span><div><strong>{upcoming.length}</strong><span>Upcoming lectures</span></div></article>
@@ -756,7 +765,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Join a class you have been invited to, or open one of your own lectures.</p></div>
           <div className="lecture-hall-heading-actions">
             {isAdmin && <button type="button" className="lecture-hall-outline" onClick={() => void openInstructorPanel()}>Manage lecturer access</button>}
-            <button type="button" className="lecture-hall-outline" onClick={() => void loadSessions()} disabled={loading}>↻ Refresh</button>
+            <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
           </div>
         </div>
 
@@ -870,7 +879,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 }
 
 
-type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "people" | "pen" | "highlighter" | "eraser" | "clear";
+type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "people" | "pen" | "highlighter" | "eraser" | "clear" | "refresh";
 function LectureHallIcon({ name }: { name: LectureHallIconName }) {
   const artwork = {
     back: <><path d="M19 12H5M12 19l-7-7 7-7"/></>,
@@ -882,7 +891,8 @@ function LectureHallIcon({ name }: { name: LectureHallIconName }) {
     pen: <><path d="m4 20 4.5-1 10-10a2.12 2.12 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></>,
     highlighter: <><path d="m4 16 8-8 5 5-8 8H4z"/><path d="m12 8 3-3 5 5-3 3M3 21h18"/></>,
     eraser: <><path d="m7 21-5-5a2 2 0 0 1 0-3l9-9a2 2 0 0 1 3 0l8 8a2 2 0 0 1 0 3l-6 6z"/><path d="m9 9 8 8M14 21h7"/></>,
-    clear: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></>
+    clear: <><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v5M14 11v5"/></>,
+    refresh: <><path d="M20 7v5h-5M4 17v-5h5"/><path d="M5.6 9A7 7 0 0 1 18 6l2 6M4 12l2 6a7 7 0 0 0 12.4-3"/></>
   };
   return <svg className="lecture-hall-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{artwork[name]}</svg>;
 }
