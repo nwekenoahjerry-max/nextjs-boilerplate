@@ -29,6 +29,7 @@ export interface Env {
   CLERKME_ADMIN_EMAILS?: string;
   YOUTUBE_API_KEY?: string;
   GEMINI_API_KEY?: string;
+  CLOUDFLARE_API_TOKEN?: string;
   ZAI_API_KEY?: string;
   SOURCE_FILES?: R2BucketLike;
   STATUS_MEDIA?: R2BucketLike;
