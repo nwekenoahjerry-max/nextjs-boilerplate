@@ -234,6 +234,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
   const setLectureRecording = async (action: "start" | "stop") => {
     if (!joinSession || joinSession.role !== "presenter" || recordingBusy) return;
+    if (action === "start" && !window.confirm(
+      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. The video and audio will be saved to your connected Google Drive and shared with attendees who joined."
+    )) return;
     setRecordingBusy(true);
     setRecordingError("");
     try {
