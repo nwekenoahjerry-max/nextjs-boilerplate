@@ -482,7 +482,18 @@ export default function StudyRooms({ userName }: { userName: string }) {
     const renderSetupScreen = () => {
       if (!meetingContent || renderedState === "setup") return;
       renderedState = "setup";
-      meetingContent.replaceChildren(document.createElement("rtk-setup-screen"));
+      // The Web Components API marks the meeting property as required on
+      // rtk-setup-screen. Bind it explicitly as well as through the provider:
+      // this keeps the pre-join Join action connected when the screen is
+      // dynamically mounted inside ClerkME's custom split-UI container.
+      const setupScreen = document.createElement("rtk-setup-screen") as HTMLElement & {
+        meeting?: RealtimeKitMeeting;
+      };
+      if (meeting) setupScreen.meeting = meeting;
+      meetingContent.replaceChildren(setupScreen);
+      // Re-apply after connection so Stencil receives the meeting even if
+      // the custom element initialises its properties during connectedCallback.
+      if (meeting) setupScreen.meeting = meeting;
     };
 
     const renderWaitingScreen = () => {
@@ -920,6 +931,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
         }
 
         meetingMountRef.current?.replaceChildren(provider);
+        // Re-bind after connection as well as before it. The provider and its
+        // child Web Components can initialise at different points in the
+        // custom-element lifecycle on mobile browsers.
+        providerApi.meeting = meeting;
         // Set this after the provider is connected, so its setup flow and
         // state-update events are initialised before the student sees the UI.
         providerApi.showSetupScreen = true;
