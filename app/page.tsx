@@ -1468,7 +1468,7 @@ export default function Home() {
           </button>
         )}
         <div className={(active === "rooms" || active === "lecture-hall") ? "content study-rooms-workspace-content-hidden" : active === "ask" ? "content ask-clerkme-content" : "content"}>
-          {active !== "ask" && active !== "messages" && active !== "rooms" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
+          {active !== "ask" && active !== "messages" && active !== "rooms" && active !== "lecture-hall" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
 {active === "ask" && <AskClerkMePanel userKey={authUser.id} userName={authUser.name?.trim().split(/\s+/)[0] || ""} onBack={() => selectSection("overview")}/>} 
 {active === "overview" && <>
 <div className="home-dashboard-card home-dashboard-refresh">
@@ -1569,8 +1569,8 @@ export default function Home() {
 
 <section className="home-study-rooms-promo" aria-label="Study with classmates">
   <div className="home-study-rooms-promo-icon"><WorkspaceIcon name="video"/></div>
-  <div className="home-study-rooms-promo-copy"><span>NEW · COLLABORATIVE LEARNING</span><h2>Meet, present and revise together.</h2><p>Create a private room, invite classmates and share your lecture or screen in a live session.</p></div>
-  <button type="button" onClick={() => selectSection("rooms")}>Open Study Rooms <span aria-hidden="true">→</span></button>
+  <div className="home-study-rooms-promo-copy"><span>COLLABORATIVE LEARNING</span><h2>Meet, teach and revise together.</h2><p>Start a live class in the Virtual Lecture Hall, or open a private Study Room to collaborate with classmates.</p></div>
+  <div className="home-study-rooms-promo-actions"><button type="button" onClick={() => selectSection("lecture-hall")}>Open Lecture Hall <span aria-hidden="true">→</span></button><button type="button" className="home-study-rooms-secondary-action" onClick={() => selectSection("rooms")}>Study Rooms</button></div>
 </section>
 
 <section className={"home-resume-card" + (resumeStudy ? "" : " is-empty")} aria-label="Continue learning">
