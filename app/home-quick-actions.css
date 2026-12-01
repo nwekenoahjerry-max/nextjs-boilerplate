@@ -165,3 +165,34 @@
     min-height: 0;
   }
 }
+
+/* Study Rooms is a first-class collaboration action on the Home dashboard. */
+.home-study-rooms-promo{
+  display:flex;align-items:center;gap:17px;margin:0 0 25px;padding:19px 21px;
+  border-radius:16px;background:linear-gradient(112deg,#0b2348 0%,#102d5a 72%,#183f6c 100%);
+  color:#fff;border:1px solid rgba(255,255,255,.08);box-shadow:0 13px 29px rgba(11,35,72,.12);
+}
+.home-study-rooms-promo-icon{
+  width:48px;height:48px;flex:0 0 48px;border-radius:14px;background:rgba(255,255,255,.12);
+  border:1px solid rgba(255,255,255,.2);display:grid;place-items:center;color:#e3c980;
+}
+.home-study-rooms-promo-icon svg{width:24px;height:24px}
+.home-study-rooms-promo-copy{min-width:0;flex:1}
+.home-study-rooms-promo-copy>span{font-size:8px;font-weight:800;letter-spacing:1.5px;color:#d9e3f0}
+.home-study-rooms-promo-copy h2{font:800 15px/1.35 Manrope,sans-serif;color:#fff;margin:5px 0 4px}
+.home-study-rooms-promo-copy p{font-size:10px;line-height:1.6;color:#d7e2ef;margin:0;max-width:620px}
+.home-study-rooms-promo>button{
+  flex:0 0 auto;border:1px solid #e3c980;background:#e3c980;color:#0b2348;border-radius:8px;
+  padding:11px 14px;font-size:10px;font-weight:800;white-space:nowrap;
+}
+.home-study-rooms-promo>button:hover{background:#f0d995}
+.home-study-rooms-promo>button span{padding-left:9px}
+@media(max-width:760px){
+  .home-study-rooms-promo{align-items:flex-start;flex-wrap:wrap;gap:12px;padding:16px;border-radius:14px}
+  .home-study-rooms-promo-icon{width:41px;height:41px;flex-basis:41px}
+  .home-study-rooms-promo-copy{flex:1 1 calc(100% - 60px)}
+  .home-study-rooms-promo-copy h2{font-size:13px}
+  .home-study-rooms-promo-copy p{font-size:9px}
+  .home-study-rooms-promo>button{width:100%;justify-content:center}
+}
+@media(prefers-reduced-motion:reduce){.home-study-rooms-promo>button{transition:none}}
