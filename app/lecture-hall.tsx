@@ -755,8 +755,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         <div className="lecture-hall-section-heading">
           <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Join a class you have been invited to, or open one of your own lectures.</p></div>
           <div className="lecture-hall-heading-actions">
+            {canCreate && <button type="button" className="lecture-hall-primary lecture-hall-heading-create" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
             {isAdmin && <button type="button" className="lecture-hall-outline" onClick={() => void openInstructorPanel()}>Manage lecturer access</button>}
-            <button type="button" className="lecture-hall-outline" onClick={() => void loadSessions()} disabled={loading}>↻ Refresh</button>
+            <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
           </div>
         </div>
 
