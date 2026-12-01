@@ -1447,7 +1447,7 @@ export default function Home() {
             <button type="button" className="avatar small-avatar account-avatar-button" onClick={() => { if (window.matchMedia("(max-width:760px)").matches) setMoreOpen(true); else selectSection("you"); }} aria-label="Open account settings">{authUser?.name?.[0] || "C"}</button>
           </div>
         </header>
-        {active !== "ask" && active !== "messages" && (
+        {active !== "ask" && active !== "messages" && active !== "rooms" && (
           <button
             type="button"
             className="ask-clerkme-fab"
@@ -1460,7 +1460,7 @@ export default function Home() {
           </button>
         )}
         <div className={active === "ask" ? "content ask-clerkme-content" : "content"}>
-          {active !== "ask" && active !== "messages" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
+          {active !== "ask" && active !== "messages" && active !== "rooms" && <FocusMusicPlayer inVideoLibrary={active === "videos"}/>}
 {active === "ask" && <AskClerkMePanel userKey={authUser.id} userName={authUser.name?.trim().split(/\s+/)[0] || ""} onBack={() => selectSection("overview")}/>} 
 {active === "overview" && <>
 <div className="home-dashboard-card home-dashboard-refresh">
