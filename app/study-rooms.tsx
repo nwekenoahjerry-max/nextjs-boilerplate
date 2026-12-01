@@ -877,8 +877,14 @@ export default function StudyRooms({ userName }: { userName: string }) {
           mode?: string;
           config?: unknown;
         };
-        providerApi.meeting = meeting;
+        // showSetupScreen must be set BEFORE meeting. The RealtimeKit
+        // provider checks this flag inside its meeting prop initialiser. If
+        // meeting is assigned first, the provider auto-calls meeting.join()
+        // before the student presses Join, and changing the flag afterwards
+        // is too late because showSetupScreen is not a watched prop.
+        providerApi.showSetupScreen = true;
         providerApi.mode = "fill";
+        providerApi.meeting = meeting;
 
         meetingInstanceRef.current = meeting;
         meetingElementRef.current = provider;
@@ -930,14 +936,9 @@ export default function StudyRooms({ userName }: { userName: string }) {
           setMeetingConnectionState("setup");
         }
 
+        // The provider inputs are assigned before connection so its
+        // connectedCallback sees the correct setup-first mode and meeting.
         meetingMountRef.current?.replaceChildren(provider);
-        // Re-bind after connection as well as before it. The provider and its
-        // child Web Components can initialise at different points in the
-        // custom-element lifecycle on mobile browsers.
-        providerApi.meeting = meeting;
-        // Set this after the provider is connected, so its setup flow and
-        // state-update events are initialised before the student sees the UI.
-        providerApi.showSetupScreen = true;
 
       } catch (err) {
         const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
