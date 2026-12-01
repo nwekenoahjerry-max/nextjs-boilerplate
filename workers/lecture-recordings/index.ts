@@ -25,6 +25,9 @@ type RecordingSession = {
   recording_web_view_link: string | null;
   recording_file_name: string | null;
 };
+type ShareCandidate = { user_id: string; email: string; attempts: number };
+
+const SHARE_BATCH_SIZE = 8;
 
 async function claimNextJob(env: Env): Promise<RecordingJob | null> {
   return env.DB.prepare(\`
@@ -36,7 +39,7 @@ async function claimNextJob(env: Env): Promise<RecordingJob | null> {
     WHERE id = (
       SELECT id FROM lecture_recording_jobs
       WHERE (
-        (status IN ('queued','retry') AND next_attempt_at <= unixepoch())
+        (status IN ('queued','retry','sharing') AND next_attempt_at <= unixepoch())
         OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch())
       )
       ORDER BY created_at ASC
@@ -67,6 +70,59 @@ async function markJobFailure(env: Env, job: RecordingJob, message: string): Pro
   ).bind(detail, job.lecture_id).run();
 }
 
+async function completeOrScheduleSharing(env: Env, job: RecordingJob): Promise<void> {
+  const pending = await env.DB.prepare(\`
+    SELECT COUNT(*) AS count
+    FROM lecture_attendance a
+    LEFT JOIN lecture_recording_access ra
+      ON ra.lecture_id = a.lecture_id AND ra.user_id = a.user_id
+    WHERE a.lecture_id = ?
+      AND a.user_id <> (SELECT owner_id FROM lecture_sessions WHERE id = ?)
+      AND a.first_joined_at IS NOT NULL
+      AND (
+        ra.user_id IS NULL
+        OR (ra.status = 'failed' AND ra.attempts < 6)
+      )
+  \`).bind(job.lecture_id, job.lecture_id).first<{ count: number }>();
+
+  if (Number(pending?.count || 0) > 0) {
+    const next = await env.DB.prepare(\`
+      SELECT MIN(CASE WHEN ra.user_id IS NULL THEN unixepoch() ELSE ra.next_attempt_at END) AS next_attempt
+      FROM lecture_attendance a
+      LEFT JOIN lecture_recording_access ra
+        ON ra.lecture_id = a.lecture_id AND ra.user_id = a.user_id
+      WHERE a.lecture_id = ?
+        AND a.user_id <> (SELECT owner_id FROM lecture_sessions WHERE id = ?)
+        AND a.first_joined_at IS NOT NULL
+        AND (
+          ra.user_id IS NULL
+          OR (ra.status = 'failed' AND ra.attempts < 6)
+        )
+    \`).bind(job.lecture_id, job.lecture_id).first<{ next_attempt: number | null }>();
+    await env.DB.prepare(
+      "UPDATE lecture_recording_jobs SET status = 'sharing', attempts = 0, next_attempt_at = COALESCE(?, unixepoch() + 60), locked_until = NULL, updated_at = unixepoch() WHERE id = ?"
+    ).bind(next?.next_attempt || null, job.id).run();
+    await env.DB.prepare(
+      "UPDATE lecture_sessions SET recording_status = 'sharing', recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
+    ).bind(job.lecture_id).run();
+    return;
+  }
+
+  const permanentFailures = await env.DB.prepare(
+    "SELECT COUNT(*) AS count FROM lecture_recording_access WHERE lecture_id = ? AND status = 'failed' AND attempts >= 6"
+  ).bind(job.lecture_id).first<{ count: number }>();
+  const failedCount = Number(permanentFailures?.count || 0);
+  await env.DB.prepare(
+    "UPDATE lecture_sessions SET recording_status = 'ready', recording_download_url = NULL, recording_error = ?, updated_at = unixepoch() WHERE id = ?"
+  ).bind(
+    failedCount ? failedCount + " attendee(s) could not be granted Google Drive access. The lecturer can review the attendance register." : null,
+    job.lecture_id
+  ).run();
+  await env.DB.prepare(
+    "UPDATE lecture_recording_jobs SET status = 'completed', attempts = 0, download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?"
+  ).bind(job.id).run();
+}
+
 async function processJob(env: Env, job: RecordingJob): Promise<void> {
   const session = await env.DB.prepare(
     "SELECT id, owner_id, title, recording_file_id, recording_web_view_link, recording_file_name FROM lecture_sessions WHERE id = ? LIMIT 1"
@@ -78,11 +134,10 @@ async function processJob(env: Env, job: RecordingJob): Promise<void> {
 
   let fileId = session.recording_file_id || "";
   let watchUrl = session.recording_web_view_link || "";
-  let fileName = session.recording_file_name || "";
   if (!fileId) {
     const safeTitle = session.title.replace(/[^a-z0-9 _-]/gi, "").trim().slice(0, 90) || "Lecture";
     const date = new Date().toISOString().slice(0, 10);
-    fileName = job.output_file_name || ("ClerkME - " + safeTitle + " - " + date + ".mp4");
+    const fileName = job.output_file_name || ("ClerkME - " + safeTitle + " - " + date + ".mp4");
     const existing = await findDriveRecording(env, connection, session.id);
     const uploaded = existing || await uploadRecordingToDrive(env, connection, {
       downloadUrl: job.download_url,
@@ -92,45 +147,47 @@ async function processJob(env: Env, job: RecordingJob): Promise<void> {
     });
     if (!uploaded.id) throw new Error("Google Drive did not confirm the uploaded video.");
     fileId = uploaded.id;
-    fileName = uploaded.name || fileName;
     watchUrl = uploaded.webViewLink || ("https://drive.google.com/file/d/" + fileId + "/view");
     await env.DB.prepare(
       "UPDATE lecture_sessions SET recording_file_id = ?, recording_web_view_link = ?, recording_file_name = ?, recording_size_bytes = ?, recording_duration_seconds = ?, recording_download_url = NULL, recording_status = 'sharing', recording_error = NULL, recording_completed_at = unixepoch(), updated_at = unixepoch() WHERE id = ?"
-    ).bind(fileId, watchUrl, fileName, job.file_size_bytes, job.duration_seconds, session.id).run();
+    ).bind(fileId, watchUrl, uploaded.name || fileName, job.file_size_bytes, job.duration_seconds, session.id).run();
   }
 
   const accessToken = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
-  const participants = await env.DB.prepare(
-    "SELECT a.user_id, p.email FROM lecture_attendance a JOIN student_profiles p ON p.id = a.user_id WHERE a.lecture_id = ? AND a.user_id <> ? AND a.first_joined_at IS NOT NULL ORDER BY a.first_joined_at ASC"
-  ).bind(session.id, session.owner_id).all<{ user_id: string; email: string }>();
+  const candidates = await env.DB.prepare(\`
+    SELECT a.user_id, p.email, COALESCE(ra.attempts, 0) AS attempts
+    FROM lecture_attendance a
+    JOIN student_profiles p ON p.id = a.user_id
+    LEFT JOIN lecture_recording_access ra
+      ON ra.lecture_id = a.lecture_id AND ra.user_id = a.user_id
+    WHERE a.lecture_id = ?
+      AND a.user_id <> ?
+      AND a.first_joined_at IS NOT NULL
+      AND (
+        ra.user_id IS NULL
+        OR (ra.status = 'failed' AND ra.attempts < 6 AND ra.next_attempt_at <= unixepoch())
+      )
+    ORDER BY a.first_joined_at ASC
+    LIMIT ?
+  \`).bind(session.id, session.owner_id, SHARE_BATCH_SIZE).all<ShareCandidate>();
 
-  const failures: string[] = [];
-  for (const participant of participants.results) {
-    const existing = await env.DB.prepare(
-      "SELECT status FROM lecture_recording_access WHERE lecture_id = ? AND user_id = ? LIMIT 1"
-    ).bind(session.id, participant.user_id).first<{ status: string }>();
-    if (existing?.status === "shared") continue;
+  for (const participant of candidates.results) {
     try {
       await shareDriveRecording(accessToken, fileId, participant.email, session.title);
       await env.DB.prepare(
-        "INSERT INTO lecture_recording_access (lecture_id, user_id, status, error, shared_at, updated_at) VALUES (?, ?, 'shared', NULL, unixepoch(), unixepoch()) ON CONFLICT(lecture_id, user_id) DO UPDATE SET status = 'shared', error = NULL, shared_at = unixepoch(), updated_at = unixepoch()"
+        "INSERT INTO lecture_recording_access (lecture_id, user_id, status, error, shared_at, updated_at) VALUES (?, ?, 'shared', NULL, unixepoch(), unixepoch()) ON CONFLICT(lecture_id, user_id) DO UPDATE SET status = 'shared', error = NULL, attempts = 0, next_attempt_at = 0, shared_at = unixepoch(), updated_at = unixepoch()"
       ).bind(session.id, participant.user_id).run();
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Google Drive sharing failed.";
-      failures.push(participant.user_id);
+      const attempt = participant.attempts + 1;
+      const delaySeconds = Math.min(3600, 60 * (2 ** Math.max(0, attempt - 1)));
       await env.DB.prepare(
-        "INSERT INTO lecture_recording_access (lecture_id, user_id, status, error, shared_at, updated_at) VALUES (?, ?, 'failed', ?, NULL, unixepoch()) ON CONFLICT(lecture_id, user_id) DO UPDATE SET status = 'failed', error = excluded.error, updated_at = unixepoch()"
-      ).bind(session.id, participant.user_id, detail.slice(0, 200)).run();
+        "INSERT INTO lecture_recording_access (lecture_id, user_id, status, error, attempts, next_attempt_at, shared_at, updated_at) VALUES (?, ?, 'failed', ?, ?, unixepoch() + ?, NULL, unixepoch()) ON CONFLICT(lecture_id, user_id) DO UPDATE SET status = 'failed', error = excluded.error, attempts = excluded.attempts, next_attempt_at = excluded.next_attempt_at, updated_at = unixepoch()"
+      ).bind(session.id, participant.user_id, detail.slice(0, 200), attempt, delaySeconds).run();
     }
   }
 
-  if (failures.length) throw new Error(failures.length + " attendee(s) could not be granted access. Sharing will be retried.");
-  await env.DB.prepare(
-    "UPDATE lecture_sessions SET recording_status = 'ready', recording_download_url = NULL, recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
-  ).bind(session.id).run();
-  await env.DB.prepare(
-    "UPDATE lecture_recording_jobs SET status = 'completed', download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?"
-  ).bind(job.id).run();
+  await completeOrScheduleSharing(env, job);
 }
 
 async function processOne(env: Env): Promise<void> {
@@ -146,7 +203,7 @@ async function processOne(env: Env): Promise<void> {
 }
 
 export default {
-  async scheduled(_controller: ScheduledController, env: Env, context: ExecutionContext) {
+  async scheduled(_controller: unknown, env: Env, context: { waitUntil(promise: Promise<unknown>): void }) {
     context.waitUntil(processOne(env));
   }
 };
