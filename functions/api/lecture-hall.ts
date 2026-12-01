@@ -25,6 +25,9 @@ export const onRequestGet = async (context: AppContext) => {
       s.starts_at, s.ends_at, s.timezone, s.max_participants, s.created_at,
       p.full_name AS lecturer_name,
       CASE WHEN s.owner_id = ? THEN 'presenter' ELSE 'viewer' END AS member_role,
+      CASE WHEN s.owner_id = ? OR EXISTS (
+        SELECT 1 FROM lecture_attendance mine WHERE mine.lecture_id = s.id AND mine.user_id = ?
+      ) THEN 1 ELSE 0 END AS is_member,
       (SELECT COUNT(*) FROM lecture_attendance a WHERE a.lecture_id = s.id) AS participant_count,
       (SELECT COUNT(*) FROM lecture_attendance a WHERE a.lecture_id = s.id AND a.active_since IS NOT NULL) AS live_count
     FROM lecture_sessions s
@@ -34,7 +37,7 @@ export const onRequestGet = async (context: AppContext) => {
     ) OR (s.visibility = 'public' AND s.status IN ('scheduled','live'))
     ORDER BY CASE s.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, s.starts_at DESC
     LIMIT 80
-  `).bind(user.id, user.id, user.id).all<Record<string, unknown>>();
+  `).bind(user.id, user.id, user.id, user.id, user.id).all<Record<string, unknown>>();
 
   const allowed = await canCreateLecture(context, user.id, user.role);
   let presetsReady = false;
