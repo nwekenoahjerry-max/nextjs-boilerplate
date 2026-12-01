@@ -1076,7 +1076,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setCohostPanelOpen(false);
     setCohostMembers([]);
     setCohostNotice("");
-    setMeetingEnhancementNotice("");
     setJoinSession(null);
     setActiveRoomId("");
     void loadRooms();
