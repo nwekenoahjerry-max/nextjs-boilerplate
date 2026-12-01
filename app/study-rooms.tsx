@@ -1025,8 +1025,11 @@ export default function StudyRooms({ userName }: { userName: string }) {
         if (roomJoinedHandler) meeting?.self?.removeListener?.("roomJoined", roomJoinedHandler);
         if (roomLeftHandler) meeting?.self?.removeListener?.("roomLeft", roomLeftHandler);
         if (socketConnectionHandler) {
-          meeting?.meta?.off?.("socketConnectionUpdate", socketConnectionHandler);
-          meeting?.meta?.removeListener?.("socketConnectionUpdate", socketConnectionHandler);
+          if (meeting?.meta?.off) {
+            meeting.meta.off("socketConnectionUpdate", socketConnectionHandler);
+          } else {
+            meeting?.meta?.removeListener?.("socketConnectionUpdate", socketConnectionHandler);
+          }
         }
         if (uiStateHandler && provider) provider.removeEventListener("rtkStatesUpdate", uiStateHandler);
       } catch {}
