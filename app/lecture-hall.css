@@ -607,3 +607,36 @@ html[data-theme="dark"] .lecture-hall-back{background:#22364e;border-color:#3248
 html[data-theme="dark"] .lecture-hall-mobile-topbar{background:#17263a;border-color:#29394d}
 html[data-theme="dark"] .lecture-hall-mobile-topbar h1{color:#e6edf6}
 html[data-theme="dark"] .lecture-hall-mobile-topbar p{color:#a6b4c5}
+
+
+/* Hard override: the desktop hero must never render in the narrow mobile workspace. */
+@media (max-width: 780px) {
+  .main-area .lecture-hall-persistent-content.is-active .lecture-hall-workspace:not(.is-in-session) > .lecture-hall-hero {
+    display: none !important;
+    width: 0 !important;
+    min-width: 0 !important;
+    max-width: 0 !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .main-area .lecture-hall-persistent-content.is-active .lecture-hall-workspace:not(.is-in-session) > .lecture-hall-mobile-topbar {
+    display: flex !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
+    flex: 0 0 100% !important;
+    align-self: stretch !important;
+  }
+  .main-area .lecture-hall-persistent-content.is-active .lecture-hall-workspace:not(.is-in-session) {
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    box-sizing: border-box !important;
+  }
+}
