@@ -594,9 +594,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!bounds.width || !bounds.height) return;
       const autoPortrait = bounds.height > bounds.width * 1.08 && bounds.width <= 900;
       const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
-      participantGridElement.aspectRatio = portrait
-        ? (videoLayoutMode === "portrait" ? "9:16" : "4:3")
-        : "16:9";
+      // Portrait phones need a portrait tile to use the full height of the stage.
+      // 4:3 leaves unused space on tall screens; 9:16 matches the available stage.
+      participantGridElement.aspectRatio = portrait ? "9:16" : "16:9";
       participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
       participantGridElement.size = "lg";
       participantGridElement.gap = portrait ? 6 : 10;
@@ -607,7 +607,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let pendingClientError = "";
     let clientErrorHandler: ((event: Event) => void) | null = null;
     let extrasCleanup: (() => void) | null = null;
-    let responsiveToolbarCleanup: (() => void) | null = null;
+    let moreMenuCleanup: (() => void) | null = null;
     let renderedState = "";
 
     const leaveToWorkspace = () => {
@@ -1298,37 +1298,68 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         moreMenu?.append(inviteAction);
       }
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
-      if (joinSession.role === "host") addMoreAction("rtk-recording-toggle", "Record meeting");
+      if (joinSession.role === "host" || joinSession.role === "cohost") {
+        addMoreAction("rtk-recording-toggle", "Record meeting");
+      }
 
-      const responsiveMoreSelectors = [
-        "rtk-screen-share-toggle",
-        "rtk-polls-toggle",
-        "rtk-participants-toggle"
-      ];
-      const responsiveMoreControls = responsiveMoreSelectors
-        .map(selector => content.querySelector(selector) as HTMLElement | null)
-        .filter((element): element is HTMLElement => Boolean(element))
-        .map(element => {
-          const placeholder = document.createComment("ClerkME responsive meeting control");
-          element.parentNode?.insertBefore(placeholder, element);
-          return { element, placeholder };
-        });
-      const syncResponsiveToolbar = () => {
-        const compact = window.matchMedia("(max-width: 850px)").matches;
-        responsiveMoreControls.forEach(({ element, placeholder }) => {
-          if (compact) {
-            moreMenu?.append(element);
-          } else if (placeholder.parentNode) {
-            placeholder.parentNode.insertBefore(element, placeholder.nextSibling);
-          }
-        });
-      };
-      const onToolbarResize = () => syncResponsiveToolbar();
-      window.addEventListener("resize", onToolbarResize, { passive: true });
-      syncResponsiveToolbar();
-      responsiveToolbarCleanup = () => window.removeEventListener("resize", onToolbarResize);
+      // Keep secondary controls in More on every screen size so the primary
+      // toolbar has a consistent Zoom-style layout on phones, tablets and desktop.
+      ["rtk-screen-share-toggle", "rtk-polls-toggle", "rtk-participants-toggle"].forEach(selector => {
+        const control = content.querySelector(selector) as HTMLElement | null;
+        if (control && moreMenu) moreMenu.append(control);
+      });
 
       meetingContent.replaceChildren(content);
+
+      // RealtimeKit's More popover lives in the toggle's Shadow DOM. Styling the
+      // slotted contents alone cannot change that wrapper's fixed 16rem/60vh
+      // limits, so size and position the actual popover when it opens.
+      const moreToggle = content.querySelector("rtk-more-toggle") as HTMLElement | null;
+      const positionMorePopover = () => {
+        const popover = moreToggle?.shadowRoot?.querySelector(".more-menu") as HTMLElement | null;
+        if (!popover || !moreToggle) return;
+        const anchor = moreToggle.getBoundingClientRect();
+        const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
+        const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
+        const width = Math.max(240, Math.min(420, viewportWidth - 24));
+        const right = Math.max(12, viewportWidth - anchor.right);
+        const availableAbove = Math.max(180, anchor.top - 14);
+        const maxHeight = Math.max(180, Math.min(Math.round(viewportHeight * 0.76), availableAbove));
+        popover.style.setProperty("position", "fixed", "important");
+        popover.style.setProperty("top", "auto", "important");
+        popover.style.setProperty("left", "auto", "important");
+        popover.style.setProperty("right", right + "px", "important");
+        popover.style.setProperty("bottom", Math.max(10, viewportHeight - anchor.top + 9) + "px", "important");
+        popover.style.setProperty("width", width + "px", "important");
+        popover.style.setProperty("min-width", "0", "important");
+        popover.style.setProperty("max-width", "calc(100vw - 24px)", "important");
+        popover.style.setProperty("max-height", maxHeight + "px", "important");
+        popover.style.setProperty("overflow-x", "hidden", "important");
+        popover.style.setProperty("overflow-y", "auto", "important");
+        popover.style.setProperty("overscroll-behavior", "contain", "important");
+        popover.style.setProperty("box-sizing", "border-box", "important");
+        popover.style.setProperty("z-index", "100000", "important");
+      };
+      const scheduleMorePopoverPosition = () => {
+        window.requestAnimationFrame(() => window.requestAnimationFrame(positionMorePopover));
+      };
+      const moreToggleShadow = moreToggle?.shadowRoot || null;
+      const morePopoverObserver = moreToggleShadow && typeof MutationObserver !== "undefined"
+        ? new MutationObserver(scheduleMorePopoverPosition)
+        : null;
+      morePopoverObserver?.observe(moreToggleShadow as ShadowRoot, { childList: true, subtree: true });
+      const onMorePopoverViewportChange = () => positionMorePopover();
+      const onMorePopoverClick = () => scheduleMorePopoverPosition();
+      window.addEventListener("resize", onMorePopoverViewportChange, { passive: true });
+      window.addEventListener("scroll", onMorePopoverViewportChange, true);
+      moreToggle?.addEventListener("click", onMorePopoverClick, true);
+      scheduleMorePopoverPosition();
+      moreMenuCleanup = () => {
+        morePopoverObserver?.disconnect();
+        window.removeEventListener("resize", onMorePopoverViewportChange);
+        window.removeEventListener("scroll", onMorePopoverViewportChange, true);
+        moreToggle?.removeEventListener("click", onMorePopoverClick, true);
+      };
 
       // RealtimeKit defaults participant tiles to 16:9. In a portrait meeting
       // stage this leaves a large unused area above and below a single speaker.
@@ -1571,7 +1602,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       cancelled = true;
       if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       try { extrasCleanup?.(); } catch {}
-      try { responsiveToolbarCleanup?.(); } catch {}
+      try { moreMenuCleanup?.(); } catch {}
       try { gridResizeObserver?.disconnect(); } catch {}
       if (uploadedBackgroundObjectUrl) {
         try { URL.revokeObjectURL(uploadedBackgroundObjectUrl); } catch {}
