@@ -1,5 +1,5 @@
 import { json, requireUser, isResponse, validSameOrigin, type AppContext } from "../../_lib/auth";
-import { kickAllRealtimeKitParticipants } from "../../_lib/realtimekit";
+import { kickAllRealtimeKitParticipants, stopRealtimeKitRecording } from "../../_lib/realtimekit";
 
 export const onRequestPatch = async (context: AppContext) => {
   if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
@@ -8,8 +8,8 @@ export const onRequestPatch = async (context: AppContext) => {
   const id = context.params.id || "";
   if (!/^[a-f0-9-]{36}$/i.test(id)) return json({ error: "This lecture could not be found." }, 404);
   const session = await context.env.DB.prepare(
-    "SELECT id, status, realtimekit_meeting_id FROM lecture_sessions WHERE id = ? AND owner_id = ? LIMIT 1"
-  ).bind(id, user.id).first<{ id: string; status: string; realtimekit_meeting_id: string }>();
+    "SELECT id, status, realtimekit_meeting_id, recording_id, recording_status FROM lecture_sessions WHERE id = ? AND owner_id = ? LIMIT 1"
+  ).bind(id, user.id).first<{ id: string; status: string; realtimekit_meeting_id: string; recording_id: string | null; recording_status: string }>();
   if (!session) return json({ error: "Only the lecturer who created this session can manage it." }, 403);
   if (session.status === "ended" || session.status === "cancelled") return json({ error: "This lecture is already closed." }, 409);
   let body: Record<string, unknown>;
@@ -18,6 +18,22 @@ export const onRequestPatch = async (context: AppContext) => {
   const action = body.action;
   if (action !== "end" && action !== "cancel") return json({ error: "Unsupported lecture action." }, 400);
   let participantsDisconnected = false;
+  let recordingStopped = true;
+  if (action === "end" && session.recording_id && session.recording_status === "recording") {
+    try {
+      await stopRealtimeKitRecording(context.env, session.recording_id);
+      await context.env.DB.prepare(
+        "UPDATE lecture_sessions SET recording_status = 'uploading', updated_at = unixepoch() WHERE id = ?"
+      ).bind(id).run();
+    } catch (error) {
+      recordingStopped = false;
+      const detail = error instanceof Error ? error.message : "The recording could not be stopped automatically.";
+      await context.env.DB.prepare(
+        "UPDATE lecture_sessions SET recording_status = 'error', recording_error = ?, updated_at = unixepoch() WHERE id = ?"
+      ).bind(detail.slice(0, 300), id).run();
+      console.error("[Lecture Hall] Recording could not be stopped when the lecture ended.", { lectureId: id, detail: detail.slice(0, 180) });
+    }
+  }
   if (action === "end") {
     try {
       await kickAllRealtimeKitParticipants(context.env, session.realtimekit_meeting_id);
@@ -37,5 +53,5 @@ export const onRequestPatch = async (context: AppContext) => {
   await context.env.DB.prepare(
     "UPDATE lecture_attendance SET attended_seconds = attended_seconds + CASE WHEN active_since IS NULL THEN 0 ELSE MAX(0, unixepoch() - active_since) END, last_left_at = unixepoch(), active_since = NULL WHERE lecture_id = ?"
   ).bind(id).run();
-  return json({ ok: true, status: action === "end" ? "ended" : "cancelled", participantsDisconnected });
+  return json({ ok: true, status: action === "end" ? "ended" : "cancelled", participantsDisconnected, recordingStopped });
 };
