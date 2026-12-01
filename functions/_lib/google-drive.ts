@@ -17,6 +17,12 @@ function encodeBase64(value: Uint8Array): string {
   for (const byte of value) binary += String.fromCharCode(byte);
   return btoa(binary);
 }
+
+function toArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(value.byteLength);
+  copy.set(value);
+  return copy.buffer;
+}
 function encryptionKey(env: Env): string {
   const key = env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY?.trim();
   if (!key) throw new Error("Google Drive token encryption is not configured.");
@@ -25,9 +31,9 @@ function encryptionKey(env: Env): string {
 export async function encryptDriveRefreshToken(env: Env, token: string): Promise<string> {
   const raw = decodeBase64(encryptionKey(env));
   if (raw.byteLength !== 32) throw new Error("Google Drive encryption key must be a base64-encoded 32-byte key.");
-  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt"]);
+  const key = await crypto.subtle.importKey("raw", toArrayBuffer(raw), "AES-GCM", false, ["encrypt"]);
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: toArrayBuffer(iv) }, key, toArrayBuffer(new TextEncoder().encode(token)));
   return encodeBase64(iv) + "." + encodeBase64(new Uint8Array(encrypted));
 }
 async function decryptDriveRefreshToken(env: Env, value: string): Promise<string> {
@@ -37,8 +43,8 @@ async function decryptDriveRefreshToken(env: Env, value: string): Promise<string
   if (!ivPart || !cipherPart) throw new Error("The saved Google Drive connection is invalid. Reconnect Google Drive.");
   const raw = decodeBase64(encryptionKey(env));
   if (raw.byteLength !== 32) throw new Error("Google Drive encryption key must be a base64-encoded 32-byte key.");
-  const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
-  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: decodeBase64(ivPart) }, key, decodeBase64(cipherPart));
+  const key = await crypto.subtle.importKey("raw", toArrayBuffer(raw), "AES-GCM", false, ["decrypt"]);
+  const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: toArrayBuffer(decodeBase64(ivPart)) }, key, toArrayBuffer(decodeBase64(cipherPart)));
   return new TextDecoder().decode(plain);
 }
 export async function getDriveConnection(env: Env, userId: string): Promise<DriveConnection | null> {
