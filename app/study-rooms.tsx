@@ -442,6 +442,29 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => { void loadRooms(); }, [loadRooms]);
 
+  // Refresh only the room/recording list silently while the workspace is visible.
+  // This lets a recording appear as soon as the background Drive share completes,
+  // without asking students to refresh the page or reconnect their Google account.
+  const refreshRoomsSilently = useCallback(async () => {
+    try {
+      const response = await fetchWithTimeout("/api/study-rooms", {
+        credentials: "same-origin", cache: "no-store",
+        headers: { "Accept": "application/json" }
+      }, 12_000);
+      const data = await response.json().catch(() => ({}));
+      if (response.ok && Array.isArray(data.rooms)) setRooms(data.rooms as Room[]);
+    } catch {
+      // Silent polling must never interrupt browsing or a live meeting.
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!isActive || joinSession) return;
+    void refreshRoomsSilently();
+    const interval = window.setInterval(() => void refreshRoomsSilently(), 20_000);
+    return () => window.clearInterval(interval);
+  }, [isActive, joinSession, refreshRoomsSilently]);
+
   const refreshDriveStatus = useCallback(async () => {
     setDriveLoading(true);
     try {
@@ -1982,6 +2005,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     : [];
   const liveCount = rooms.filter(room => room.status === "live").length;
   const upcomingCount = rooms.filter(room => room.status === "scheduled" || room.status === "live").length;
+  const recordings = rooms.filter(room => Boolean(room.recording_url));
   const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
 
   return (
@@ -2055,9 +2079,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Meet classmates, lead revision sessions, present lectures and work through clinical topics together — all inside ClerkME.</p>
               <div className="study-rooms-hero-actions">
                 <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
-                <button type="button" className="study-rooms-secondary" onClick={() => window.location.assign("/api/google-drive/connect?returnTo=rooms")} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : driveConnected ? "Drive connected · Change account" : "Connect Google Drive"}</button>
+                <a href="#study-rooms-recordings" className="study-rooms-quiet-link">My recordings <span>↓</span></a>
                 <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
               </div>
+              <p className="study-rooms-recording-access-note">Recordings are shared automatically with students who joined the room. Students do not need to connect Google Drive.</p>
             </div>
             <div className="study-rooms-hero-visual" aria-hidden="true">
               <div className="study-rooms-orbit study-rooms-orbit-one"/>
@@ -2090,6 +2115,36 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <article><span className="study-rooms-feature-icon">▤</span><strong>Present together</strong><p>Share your screen, slides, lecture notes and resources.</p></article>
             <article><span className="study-rooms-feature-icon">☷</span><strong>Collaborate</strong><p>In-call chat, participant list, polls and room controls.</p></article>
             <article><span className="study-rooms-feature-icon">◷</span><strong>Structured sessions</strong><p>Schedule meetings, invite classmates and keep a room history.</p></article>
+          </section>
+
+          <section className="study-rooms-list-section study-rooms-recordings-section" id="study-rooms-recordings" aria-labelledby="study-rooms-recordings-title">
+            <div className="study-rooms-section-heading">
+              <div>
+                <span className="study-rooms-eyebrow">READY TO WATCH</span>
+                <h2 id="study-rooms-recordings-title">Your recordings</h2>
+                <p>Recordings from rooms you joined are shared here automatically when they are ready.</p>
+              </div>
+              <span className="study-rooms-recordings-count">{recordings.length} available</span>
+            </div>
+            {recordings.length ? (
+              <div className="study-rooms-recordings-grid">
+                {recordings.map(room => <article className="study-rooms-recording-card" key={room.id}>
+                  <div className="study-rooms-recording-card-icon" aria-hidden="true">▶</div>
+                  <div className="study-rooms-recording-card-copy">
+                    <span className="study-rooms-recording-card-label">STUDY ROOM RECORDING</span>
+                    <strong>{room.title}</strong>
+                    <small>{dateLabel(room.ends_at, room.timezone)} · Host: {room.host_name}</small>
+                  </div>
+                  <a className="study-rooms-recording-card-watch" href={room.recording_url || "#"} target="_blank" rel="noreferrer">Watch recording <span aria-hidden="true">↗</span></a>
+                </article>)}
+              </div>
+            ) : (
+              <div className="study-rooms-recordings-empty">
+                <span aria-hidden="true">▣</span>
+                <strong>No recordings yet</strong>
+                <p>After you join a recorded Study Room, its video will appear here automatically once the host's upload and access sharing are complete. You will not need to connect Google Drive.</p>
+              </div>
+            )}
           </section>
 
           <section className="study-rooms-list-section" id="study-rooms-list">
