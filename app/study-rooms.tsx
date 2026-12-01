@@ -339,6 +339,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [roomStatusFilter, setRoomStatusFilter] = useState<"all" | "live" | "scheduled">("all");
   const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
+  const [meetingMinimized, setMeetingMinimized] = useState(false);
   const [meetingRetry, setMeetingRetry] = useState(0);
   const [meetingConnectionState, setMeetingConnectionState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingStage, setMeetingStage] = useState("");
@@ -433,6 +434,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
       const data = await response.json().catch(() => ({}));
       if (!response.ok || typeof data.authToken !== "string") throw new Error(data.error || "ClerkME could not prepare your meeting access.");
       setActiveRoomId(roomId);
+      setMeetingMinimized(false);
       setJoinSession({
         authToken: data.authToken,
         meetingId: data.meetingId,
@@ -484,6 +486,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     let pendingClientError = "";
     let clientErrorHandler: ((event: Event) => void) | null = null;
     let extrasCleanup: (() => void) | null = null;
+    let responsiveToolbarCleanup: (() => void) | null = null;
     let renderedState = "";
 
     const leaveToWorkspace = () => {
@@ -494,6 +497,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
       setCohostNotice("");
       setMeetingError("");
       setMeetingLoading(false);
+      setMeetingMinimized(false);
       setJoinSession(null);
       setActiveRoomId("");
       void loadRooms();
@@ -704,7 +708,8 @@ export default function StudyRooms({ userName }: { userName: string }) {
     const mountStudyRoomExtras = (content: HTMLElement) => {
       const stageWrap = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
       const controlRight = content.querySelector(".study-rooms-rtk-control-right") as HTMLElement | null;
-      if (!stageWrap || !controlRight || !meeting?.self?.id) return;
+      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu") as HTMLElement | null;
+      if (!stageWrap || !controlRight || !moreMenu || !meeting?.self?.id) return;
 
       const reactionOverlay = document.createElement("div");
       reactionOverlay.className = "study-rooms-reaction-overlay";
@@ -762,7 +767,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
         reactionPicker.append(optionButton);
       });
       reactionControl.append(reactionButton, reactionPicker);
-      controlRight.append(reactionControl);
+      moreMenu.append(reactionControl);
 
       const reactionTimers: number[] = [];
       const reactionMessageHandler = (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => {
@@ -827,7 +832,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
             handStore?.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true);
             updateHandButton();
           });
-          controlRight?.append(handButton);
+          moreMenu.append(handButton);
 
           if (joinSession.role === "host" || joinSession.role === "cohost") {
             raisedHandsButton = document.createElement("button");
@@ -845,8 +850,8 @@ export default function StudyRooms({ userName }: { userName: string }) {
               raisedHandsPanel.hidden = !raisedHandsPanel.hidden;
               raisedHandsButton.setAttribute("aria-expanded", String(!raisedHandsPanel.hidden));
             });
-            stageWrap.append(raisedHandsPanel);
-            controlRight.append(raisedHandsButton);
+            moreMenu.append(raisedHandsPanel);
+            moreMenu.append(raisedHandsButton);
           }
 
           const updateHands = () => {
@@ -917,6 +922,10 @@ export default function StudyRooms({ userName }: { userName: string }) {
             '<strong data-room-title></strong>',
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
+          '<div class="study-rooms-rtk-view-actions" aria-label="Meeting window controls">',
+            '<button type="button" id="clerkme-minimize-meeting" class="study-rooms-minimize-button" title="Minimise meeting" aria-label="Minimise meeting">–</button>',
+            '<rtk-fullscreen-toggle id="clerkme-rtk-fullscreen" title="Full screen" aria-label="Full screen"></rtk-fullscreen-toggle>',
+          '</div>',
         '</div>',
         '<main class="study-rooms-rtk-stage-wrap" aria-label="Meeting participants">',
           '<rtk-stage class="study-rooms-rtk-stage">',
@@ -926,7 +935,6 @@ export default function StudyRooms({ userName }: { userName: string }) {
         '</main>',
         '<nav class="study-rooms-rtk-controlbar" aria-label="Meeting controls">',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-left">',
-            '<rtk-fullscreen-toggle id="clerkme-rtk-fullscreen" title="Full screen" aria-label="Full screen"></rtk-fullscreen-toggle>',
             '<rtk-settings-toggle title="Settings" aria-label="Settings"></rtk-settings-toggle>',
             '<rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle>',
           '</div>',
@@ -947,6 +955,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
+      content.querySelector("#clerkme-minimize-meeting")?.addEventListener("click", () => setMeetingMinimized(true));
 
       const moreMenu = content.querySelector(".study-rooms-rtk-more-menu");
       const addMoreAction = (tag: string, label: string) => {
@@ -959,6 +968,35 @@ export default function StudyRooms({ userName }: { userName: string }) {
       addMoreAction("rtk-pip-toggle", "Picture in picture");
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
       if (joinSession.role === "host") addMoreAction("rtk-recording-toggle", "Record meeting");
+
+      const responsiveMoreSelectors = [
+        "rtk-settings-toggle",
+        "rtk-screen-share-toggle",
+        "rtk-polls-toggle",
+        "rtk-participants-toggle"
+      ];
+      const responsiveMoreControls = responsiveMoreSelectors
+        .map(selector => content.querySelector(selector) as HTMLElement | null)
+        .filter((element): element is HTMLElement => Boolean(element))
+        .map(element => {
+          const placeholder = document.createComment("ClerkME responsive meeting control");
+          element.parentNode?.insertBefore(placeholder, element);
+          return { element, placeholder };
+        });
+      const syncResponsiveToolbar = () => {
+        const compact = window.matchMedia("(max-width: 850px)").matches;
+        responsiveMoreControls.forEach(({ element, placeholder }) => {
+          if (compact) {
+            moreMenu?.append(element);
+          } else if (placeholder.parentNode) {
+            placeholder.parentNode.insertBefore(element, placeholder.nextSibling);
+          }
+        });
+      };
+      const onToolbarResize = () => syncResponsiveToolbar();
+      window.addEventListener("resize", onToolbarResize, { passive: true });
+      syncResponsiveToolbar();
+      responsiveToolbarCleanup = () => window.removeEventListener("resize", onToolbarResize);
 
       meetingContent.replaceChildren(content);
 
@@ -1186,6 +1224,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
       cancelled = true;
       if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       try { extrasCleanup?.(); } catch {}
+      try { responsiveToolbarCleanup?.(); } catch {}
       try {
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
@@ -1330,6 +1369,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setCohostMembers([]);
     setCohostNotice("");
     setJoinSession(null);
+    setMeetingMinimized(false);
     setActiveRoomId("");
     void loadRooms();
   };
@@ -1453,7 +1493,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
   return (
     <section className="study-rooms-workspace">
       {joinSession ? (
-        <div className="study-rooms-live-shell">
+        <div className={"study-rooms-live-shell" + (meetingMinimized ? " is-minimized" : "")}>
           {cohostPanelOpen && joinSession.role === "host" && <section className="study-rooms-cohost-panel" aria-label="Manage co-hosts">
             <div className="study-rooms-poll-panel-heading">
               <div><span className="study-rooms-eyebrow">HOST MANAGEMENT</span><h2>Manage co-hosts</h2><p>Promote students who have already joined this room. Their new permissions take effect when they rejoin.</p></div>
@@ -1471,6 +1511,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
 
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
+            {meetingMinimized && <button type="button" className="study-rooms-mini-restore" onClick={() => setMeetingMinimized(false)} aria-label="Return to meeting">↗ Return to meeting</button>}
             {meetingLoading && <div className="study-rooms-meeting-loading-overlay" role="status"><span className="study-rooms-spinner"/><strong>{meetingStage || "Preparing your classroom…"}</strong><span>Connecting your meeting controls and media.</span></div>}
             {meetingError && <div className="study-rooms-meeting-status" role="alert">
               <div className="study-rooms-meeting-status-card">
