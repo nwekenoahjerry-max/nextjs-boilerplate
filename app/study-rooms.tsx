@@ -594,7 +594,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!bounds.width || !bounds.height) return;
       const autoPortrait = bounds.height > bounds.width * 1.08 && bounds.width <= 900;
       const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
-      participantGridElement.aspectRatio = portrait ? "9:16" : "16:9";
+      participantGridElement.aspectRatio = portrait
+        ? (videoLayoutMode === "portrait" ? "9:16" : "4:3")
+        : "16:9";
       participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
       participantGridElement.size = "lg";
       participantGridElement.gap = portrait ? 6 : 10;
@@ -1287,6 +1289,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       };
       addMoreAction("rtk-settings-toggle", "Settings");
       addMoreAction("rtk-pip-toggle", "Picture in picture");
+      if (joinSession.role === "host") {
+        const inviteAction = document.createElement("button");
+        inviteAction.type = "button";
+        inviteAction.className = "study-rooms-extra-button";
+        inviteAction.textContent = "＋ Invite classmates";
+        inviteAction.addEventListener("click", () => void createRoomInvite(activeRoomId, joinSession.title));
+        moreMenu?.append(inviteAction);
+      }
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
       if (joinSession.role === "host") addMoreAction("rtk-recording-toggle", "Record meeting");
 
