@@ -619,6 +619,9 @@ export default function StudyRooms({ userName }: { userName: string }) {
     setPolls([]);
     setPollPanelOpen(false);
     setPollDialogOpen(false);
+    setCohostPanelOpen(false);
+    setCohostMembers([]);
+    setCohostNotice("");
     setMeetingEnhancementNotice("");
     setJoinSession(null);
     setActiveRoomId("");
@@ -784,10 +787,11 @@ export default function StudyRooms({ userName }: { userName: string }) {
             <div>
               <span className="study-rooms-eyebrow">CLERKME VIRTUAL CLASSROOM</span>
               <h1>{joinSession.title}</h1>
-              <p>{joinSession.role === "host" ? "You are the room host." : "You have joined this study room."} Keep patient-identifying information out of shared discussions.</p>
+              <p>{joinSession.role === "host" ? "You are the room host." : joinSession.role === "cohost" ? "You are a co-host and can help manage the session." : "You have joined this study room."} Keep patient-identifying information out of shared discussions.</p>
             </div>
             <div className="study-rooms-live-actions">
               {joinSession.role === "host" && activeRoomId && rooms.find(room => room.id === activeRoomId) && <button type="button" className="study-rooms-secondary study-rooms-live-invite" onClick={() => { const room = rooms.find(item => item.id === activeRoomId); if (room) void copyInvite(room); }}>＋ Invite classmates</button>}
+              {joinSession.role === "host" && <button type="button" className="study-rooms-secondary" onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>}
               <button type="button" className="study-rooms-secondary study-rooms-share-button" onClick={() => void shareSlides()} disabled={screenShareBusy}>{screenShareBusy ? "Opening share…" : "▤ Share slides"}</button>
               <button type="button" className="study-rooms-secondary" onClick={() => setPollPanelOpen(value => !value)} aria-expanded={pollPanelOpen}>◎ Polls{polls.length ? " (" + polls.length + ")" : ""}</button>
               <span className="study-rooms-live-secure"><span/> Private study room</span>
@@ -795,6 +799,20 @@ export default function StudyRooms({ userName }: { userName: string }) {
               <button type="button" className="study-rooms-secondary" onClick={() => void leaveRoom()}>Leave meeting</button>
             </div>
           </header>
+          {cohostPanelOpen && joinSession.role === "host" && <section className="study-rooms-cohost-panel" aria-label="Manage co-hosts">
+            <div className="study-rooms-poll-panel-heading">
+              <div><span className="study-rooms-eyebrow">HOST MANAGEMENT</span><h2>Manage co-hosts</h2><p>Promote students who have already joined this room. Their new permissions take effect when they rejoin.</p></div>
+              <button type="button" className="study-rooms-secondary" onClick={() => void loadCohostMembers()} disabled={loadingCohosts}>↻ Refresh</button>
+            </div>
+            {cohostNotice && <p className="study-rooms-cohost-notice" role="status">{cohostNotice}</p>}
+            {loadingCohosts ? <div className="study-rooms-empty"><span className="study-rooms-spinner"/> <p>Loading classmates…</p></div> : cohostMembers.length ? <div className="study-rooms-cohost-list">
+              {cohostMembers.map(member => <article key={member.user_id}>
+                <div className="study-rooms-cohost-avatar">{(member.full_name || "S").trim().charAt(0).toUpperCase()}</div>
+                <div className="study-rooms-cohost-person"><strong>{member.full_name || "ClerkME student"}</strong><span>{member.is_cohost ? "Co-host" : "Participant"}</span></div>
+                <button type="button" className={member.is_cohost ? "study-rooms-secondary" : "study-rooms-primary"} onClick={() => void updateCohostRole(member)} disabled={cohostBusyUserId === member.user_id}>{cohostBusyUserId === member.user_id ? "Saving…" : member.is_cohost ? "Remove co-host" : "Make co-host"}</button>
+              </article>)}
+            </div> : <div className="study-rooms-poll-empty"><strong>No classmates have joined yet</strong><span>Share your invitation link first. Students will appear here after their first successful join.</span></div>}
+          </section>}
           {meetingEnhancementNotice && <div className="study-rooms-enhancement-note" role="status">{meetingEnhancementNotice}</div>}
           {meetingError && <div className="study-rooms-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
           {meetingLoading && <div className="study-rooms-loading" role="status"><span className="study-rooms-spinner"/> {meetingStage || "Preparing the live meeting…"}</div>}
