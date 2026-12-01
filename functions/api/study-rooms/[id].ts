@@ -20,7 +20,7 @@ export const onRequestPatch = async (context: AppContext) => {
   const status = action === "end" ? "ended" : "cancelled";
   let participantsDisconnected = false;
   let recordingStopped = true;
-  if (action === "end" && room.recording_id && room.recording_status === "recording") {
+  if (action === "end" && room.recording_id && ["recording", "paused"].includes(room.recording_status)) {
     try {
       await stopRealtimeKitRecording(context.env, room.recording_id);
       await context.env.DB.prepare("UPDATE study_rooms SET recording_status = 'uploading', updated_at = unixepoch() WHERE id = ?").bind(roomId).run();
