@@ -187,6 +187,14 @@
 }
 .home-study-rooms-promo>button:hover{background:#f0d995}
 .home-study-rooms-promo>button span{padding-left:9px}
+.home-study-rooms-promo-actions{display:flex;flex:0 0 auto;align-items:center;gap:8px}
+.home-study-rooms-promo-actions>button{min-height:39px;border:1px solid #e3c980;background:#e3c980;color:#0b2348;border-radius:8px;padding:10px 13px;font-size:10px;font-weight:800;white-space:nowrap;cursor:pointer}
+.home-study-rooms-promo-actions>button:hover{background:#f0d995}
+.home-study-rooms-promo-actions>button span{padding-left:8px}
+.home-study-rooms-promo-actions>.home-study-rooms-secondary-action{border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.08);color:#fff}
+.home-study-rooms-promo-actions>.home-study-rooms-secondary-action:hover{background:rgba(255,255,255,.16)}
+@media(max-width:760px){.home-study-rooms-promo-actions{width:100%;flex-wrap:wrap}.home-study-rooms-promo-actions>button{flex:1}}
+
 @media(max-width:760px){
   .home-study-rooms-promo{align-items:flex-start;flex-wrap:wrap;gap:12px;padding:16px;border-radius:14px}
   .home-study-rooms-promo-icon{width:41px;height:41px;flex-basis:41px}
