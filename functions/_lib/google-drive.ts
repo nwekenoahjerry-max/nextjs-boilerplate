@@ -1,4 +1,4 @@
-import type { AppContext, Env } from "./auth";
+import type { Env } from "./auth";
 
 type DriveConnection = {
   user_id: string;
