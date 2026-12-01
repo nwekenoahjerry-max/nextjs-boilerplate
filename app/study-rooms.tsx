@@ -135,6 +135,9 @@ export default function StudyRooms({ userName }: { userName: string }) {
   const [inviteRoomId, setInviteRoomId] = useState("");
   const [activeRoomId, setActiveRoomId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
+  const [roomSearch, setRoomSearch] = useState("");
+  const [roomStatusFilter, setRoomStatusFilter] = useState<"all" | "live" | "scheduled">("all");
+  const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
   const [meetingError, setMeetingError] = useState("");
   const [createTitle, setCreateTitle] = useState("");
@@ -167,6 +170,11 @@ export default function StudyRooms({ userName }: { userName: string }) {
   }, []);
 
   useEffect(() => { void loadRooms(); }, [loadRooms]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setClockNow(Math.floor(Date.now() / 1000)), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   const joinRoom = useCallback(async (roomId: string, inviteToken = "") => {
     if (joiningRoomId) return;
@@ -378,10 +386,22 @@ export default function StudyRooms({ userName }: { userName: string }) {
     }
   };
 
-  const now = Math.floor(Date.now() / 1000);
-  const upcoming = rooms.filter(room => room.status === "scheduled" || room.status === "live");
-  const past = rooms.filter(room => room.status === "ended" || room.status === "cancelled");
+  const now = clockNow;
+  const searchTerm = roomSearch.trim().toLocaleLowerCase();
+  const matchesSearch = (room: Room) => !searchTerm || [
+    room.title, room.description, room.host_name, typeLabels[room.room_type] || ""
+  ].join(" ").toLocaleLowerCase().includes(searchTerm);
+  const upcoming = rooms.filter(room =>
+    (room.status === "scheduled" || room.status === "live")
+    && (roomStatusFilter === "all" || room.status === roomStatusFilter)
+    && matchesSearch(room)
+  );
+  const past = roomStatusFilter === "all"
+    ? rooms.filter(room => (room.status === "ended" || room.status === "cancelled") && matchesSearch(room))
+    : [];
   const liveCount = rooms.filter(room => room.status === "live").length;
+  const upcomingCount = rooms.filter(room => room.status === "scheduled" || room.status === "live").length;
+  const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
 
   return (
     <section className="study-rooms-workspace">
@@ -440,7 +460,7 @@ export default function StudyRooms({ userName }: { userName: string }) {
           <div className="study-rooms-stat-row">
             <div><strong>{rooms.length}</strong><span>Your rooms</span></div>
             <div><strong>{liveCount}</strong><span>Live now</span></div>
-            <div><strong>{upcoming.length}</strong><span>Upcoming</span></div>
+            <div><strong>{upcomingCount}</strong><span>Upcoming</span></div>
           </div>
 
           <section className="study-rooms-feature-grid" aria-label="Study room features">
@@ -454,6 +474,25 @@ export default function StudyRooms({ userName }: { userName: string }) {
             <div className="study-rooms-section-heading">
               <div><span className="study-rooms-eyebrow">YOUR COLLABORATION SPACE</span><h2>My study rooms</h2><p>Rooms you host or have been invited to join.</p></div>
               <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
+            </div>
+            <div className="study-rooms-filters">
+              <label className="study-rooms-search" htmlFor="study-rooms-search">
+                <span aria-hidden="true">⌕</span>
+                <input
+                  id="study-rooms-search"
+                  type="search"
+                  value={roomSearch}
+                  onChange={event => setRoomSearch(event.target.value)}
+                  placeholder="Search by room, topic or host"
+                  autoComplete="off"
+                />
+                {roomSearch && <button type="button" onClick={() => setRoomSearch("")} aria-label="Clear search">×</button>}
+              </label>
+              <div className="study-rooms-filter-options" role="group" aria-label="Filter study rooms">
+                <button type="button" className={roomStatusFilter === "all" ? "is-active" : ""} aria-pressed={roomStatusFilter === "all"} onClick={() => setRoomStatusFilter("all")}>All rooms</button>
+                <button type="button" className={roomStatusFilter === "live" ? "is-active" : ""} aria-pressed={roomStatusFilter === "live"} onClick={() => setRoomStatusFilter("live")}>Live now</button>
+                <button type="button" className={roomStatusFilter === "scheduled" ? "is-active" : ""} aria-pressed={roomStatusFilter === "scheduled"} onClick={() => setRoomStatusFilter("scheduled")}>Scheduled</button>
+              </div>
             </div>
             {loading ? (
               <div className="study-rooms-empty"><span className="study-rooms-spinner"/><p>Loading your rooms…</p></div>
@@ -490,9 +529,11 @@ export default function StudyRooms({ userName }: { userName: string }) {
             ) : (
               <div className="study-rooms-empty">
                 <span className="study-rooms-empty-icon">▦</span>
-                <h3>Your first study room starts here</h3>
-                <p>Create a private revision session, share the link with your classmates and meet when it is time to learn.</p>
-                <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>Create your first room</button>
+                <h3>{hasRoomFilters ? "No rooms match your search" : "Your first study room starts here"}</h3>
+                <p>{hasRoomFilters ? "Try another search or clear the filters to see your rooms." : "Create a private revision session, share the link with your classmates and meet when it is time to learn."}</p>
+                {hasRoomFilters
+                  ? <button type="button" className="study-rooms-secondary" onClick={() => { setRoomSearch(""); setRoomStatusFilter("all"); }}>Clear search and filters</button>
+                  : <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>Create your first room</button>}
               </div>
             )}
           </section>
