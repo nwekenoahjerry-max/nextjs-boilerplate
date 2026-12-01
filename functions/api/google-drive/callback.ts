@@ -10,7 +10,7 @@ export const onRequestGet = async (context: AppContext) => {
   const url = new URL(context.request.url);
   const state = url.searchParams.get("state") || "";
   const code = url.searchParams.get("code") || "";
-  if (!state || !/^[a-f0-9]{64}$/i.test(state) || !code) return redirect(context.request, "error", returnTo);
+  if (!state || !/^[a-f0-9]{64}$/i.test(state) || !code) return redirect(context.request, "error");
   const stored = await context.env.DB.prepare(
     "SELECT state_hash, return_to FROM google_drive_oauth_states WHERE state_hash = ? AND user_id = ? AND expires_at > unixepoch() LIMIT 1"
   ).bind(await sha256(state), user.id).first<{ state_hash: string; return_to: string }>();
