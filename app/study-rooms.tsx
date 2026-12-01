@@ -580,6 +580,25 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let nativeJoinHideTimer = 0;
     let nativeJoinHideAttempts = 0;
     let gridResizeObserver: ResizeObserver | null = null;
+    let participantGridElement: (HTMLElement & {
+      aspectRatio?: string;
+      gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
+      size?: "sm" | "md" | "lg" | "xl";
+      gap?: number;
+    }) | null = null;
+    let participantStageWrap: HTMLElement | null = null;
+    let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
+    const updateParticipantGridLayout = () => {
+      if (!participantGridElement || !participantStageWrap) return;
+      const bounds = participantStageWrap.getBoundingClientRect();
+      if (!bounds.width || !bounds.height) return;
+      const autoPortrait = bounds.height > bounds.width * 1.08 && bounds.width <= 900;
+      const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
+      participantGridElement.aspectRatio = portrait ? "9:16" : "16:9";
+      participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
+      participantGridElement.size = "lg";
+      participantGridElement.gap = portrait ? 6 : 10;
+    };
     let videoBackgroundTransformer: RealtimeKitVideoBackgroundProcessor | null = null;
     let videoBackgroundTransformerPromise: Promise<RealtimeKitVideoBackgroundProcessor> | null = null;
     let uploadedBackgroundObjectUrl: string | null = null;
@@ -886,19 +905,20 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       layoutHeading.textContent = "Video layout";
       const layoutChoices = document.createElement("div");
       layoutChoices.className = "study-rooms-layout-choices";
-      const layoutButtons = [
+      const layoutButtons: HTMLButtonElement[] = [];
+      [
         { value: "auto" as const, label: "Auto" },
         { value: "portrait" as const, label: "Portrait" },
         { value: "widescreen" as const, label: "Widescreen" }
-      ].map(option => {
+      ].forEach(option => {
         const button = makeMenuButton(option.label, "study-rooms-layout-choice");
         button.setAttribute("aria-pressed", String(videoLayoutMode === option.value));
         button.addEventListener("click", () => {
           videoLayoutMode = option.value;
-          layoutButtons.forEach((item, index) => item.setAttribute("aria-pressed", String(index === layoutButtons.indexOf(item))));
+          layoutButtons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
           updateParticipantGridLayout();
         });
-        return button;
+        layoutButtons.push(button);
       });
       layoutChoices.append(...layoutButtons);
       layoutControl.append(layoutHeading, layoutChoices);
@@ -948,11 +968,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         videoBackgroundTransformer = await videoBackgroundTransformerPromise;
         return videoBackgroundTransformer;
       };
-      const applyBackgroundEffect = async (mode: "none" | "blur" | "image", imageUrl?: string) => {
-        if (backgroundBusy) return;
+      const applyBackgroundEffect = async (mode: "none" | "blur" | "image", imageUrl?: string): Promise<boolean> => {
+        if (backgroundBusy) return false;
         if (!meeting?.self?.addVideoMiddleware || !meeting.self.removeVideoMiddleware) {
           backgroundBusyNotice("Background effects are unavailable in this meeting session.");
-          return;
+          return false;
         }
         backgroundBusy = true;
         backgroundButtons.forEach(button => { button.disabled = true; });
@@ -964,7 +984,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               uploadedBackgroundObjectUrl = null;
             }
             backgroundBusyNotice("Original camera background restored.");
-            return;
+            return true;
           }
           if (mode === "image" && !imageUrl) throw new Error("Choose an image file first.");
           backgroundBusyNotice("Preparing camera effect…");
@@ -979,9 +999,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           }
           uploadedBackgroundObjectUrl = imageUrl?.startsWith("blob:") ? imageUrl : null;
           backgroundBusyNotice(mode === "blur" ? "Background blur is on." : "Virtual background applied.");
+          return true;
         } catch (error) {
           const message = error instanceof Error ? error.message : "The camera effect could not be applied.";
           backgroundBusyNotice(message);
+          return false;
         } finally {
           backgroundBusy = false;
           backgroundButtons.forEach(button => { button.disabled = false; });
@@ -1017,10 +1039,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           return;
         }
         const objectUrl = URL.createObjectURL(file);
-        void applyBackgroundEffect("image", objectUrl).then(() => {
-          if (backgroundStatus.textContent?.startsWith("This browser") || backgroundStatus.textContent?.includes("could not")) {
-            if (uploadedBackgroundObjectUrl !== objectUrl) URL.revokeObjectURL(objectUrl);
-          }
+        void applyBackgroundEffect("image", objectUrl).then(applied => {
+          if (!applied && uploadedBackgroundObjectUrl !== objectUrl) URL.revokeObjectURL(objectUrl);
         });
       });
       backgroundPanel.append(backgroundStatus, backgroundOptions, uploadBackgroundButton, uploadBackgroundInput);
@@ -1303,28 +1323,17 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       // RealtimeKit defaults participant tiles to 16:9. In a portrait meeting
       // stage this leaves a large unused area above and below a single speaker.
       // Use a portrait tile in portrait view and a widescreen tile in landscape.
-      const participantGrid = content.querySelector("rtk-grid") as (HTMLElement & {
+      participantGridElement = content.querySelector("rtk-grid") as (HTMLElement & {
         aspectRatio?: string;
         gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
         size?: "sm" | "md" | "lg" | "xl";
         gap?: number;
       }) | null;
-      let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
-      const updateParticipantGridLayout = () => {
-        if (!participantGrid || !stageWrap) return;
-        const bounds = stageWrap.getBoundingClientRect();
-        if (!bounds.width || !bounds.height) return;
-        const autoPortrait = bounds.height > bounds.width * 1.08 && bounds.width <= 900;
-        const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
-        participantGrid.aspectRatio = portrait ? "9:16" : "16:9";
-        participantGrid.gridSize = { spotlight: "lg", mixed: "lg" };
-        participantGrid.size = "lg";
-        participantGrid.gap = portrait ? 6 : 10;
-      };
+      participantStageWrap = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
       gridResizeObserver?.disconnect();
-      if (stageWrap && typeof ResizeObserver !== "undefined") {
+      if (participantStageWrap && typeof ResizeObserver !== "undefined") {
         gridResizeObserver = new ResizeObserver(updateParticipantGridLayout);
-        gridResizeObserver.observe(stageWrap);
+        gridResizeObserver.observe(participantStageWrap);
       }
       updateParticipantGridLayout();
 
