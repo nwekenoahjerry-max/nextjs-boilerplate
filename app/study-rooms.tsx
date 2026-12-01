@@ -371,8 +371,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [inviteRoomTitle, setInviteRoomTitle] = useState("");
   const [inviteCopied, setInviteCopied] = useState(false);
   const [inviteCopyFallback, setInviteCopyFallback] = useState(false);
-  const [checkingConnection, setCheckingConnection] = useState(false);
-  const [connectionStatus, setConnectionStatus] = useState<{ ok: boolean; message: string; latencyMs?: number } | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveEmail, setDriveEmail] = useState("");
   const [driveLoading, setDriveLoading] = useState(false);
@@ -537,38 +535,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     const interval = window.setInterval(() => setClockNow(Math.floor(Date.now() / 1000)), 30_000);
     return () => window.clearInterval(interval);
   }, []);
-
-  const checkConnection = async () => {
-    if (checkingConnection) return;
-    setCheckingConnection(true);
-    setConnectionStatus(null);
-    try {
-      const response = await fetchWithTimeout("/api/study-rooms/health", {
-        credentials: "same-origin", cache: "no-store",
-        headers: { "Accept": "application/json" }
-      }, 18_000);
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.ok) {
-        setConnectionStatus({
-          ok: false,
-          message: typeof data.error === "string" ? data.error : "RealtimeKit connection check failed."
-        });
-        return;
-      }
-      setConnectionStatus({
-        ok: true,
-        message: typeof data.message === "string" ? data.message : "RealtimeKit is reachable.",
-        latencyMs: Number(data.latencyMs) || undefined
-      });
-    } catch (err) {
-      setConnectionStatus({
-        ok: false,
-        message: err instanceof Error ? err.message : "The connection check could not be completed."
-      });
-    } finally {
-      setCheckingConnection(false);
-    }
-  };
 
   const setStudyRoomRecording = async (action: "start" | "stop") => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
@@ -2151,18 +2117,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <div className="study-rooms-section-heading">
               <div><span className="study-rooms-eyebrow">YOUR COLLABORATION SPACE</span><h2>My study rooms</h2><p>Rooms you host or have been invited to join.</p></div>
               <div className="study-rooms-heading-actions">
-                <button type="button" className="study-rooms-secondary" onClick={() => void checkConnection()} disabled={checkingConnection}>
-                  {checkingConnection ? "Checking connection…" : "Test connection"}
-                </button>
                 <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
               </div>
             </div>
-            {connectionStatus && (
-              <div className={connectionStatus.ok ? "study-rooms-connection-ok" : "study-rooms-connection-error"} role="status">
-                <strong>{connectionStatus.ok ? "RealtimeKit connection verified" : "RealtimeKit connection check failed"}</strong>
-                <span>{connectionStatus.message}{connectionStatus.latencyMs ? " Response: " + connectionStatus.latencyMs + " ms." : ""}</span>
-              </div>
-            )}
             <div className="study-rooms-filters">
               <label className="study-rooms-search" htmlFor="study-rooms-search">
                 <span aria-hidden="true">⌕</span>
