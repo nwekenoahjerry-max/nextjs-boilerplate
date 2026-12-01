@@ -94,7 +94,6 @@ type RealtimeKitSDK = {
 declare global {
   interface Window {
     RealtimeKitClient?: RealtimeKitSDK;
-    RealtimeKitVideoBackgroundTransformer?: RealtimeKitVideoBackgroundModule;
   }
 }
 
@@ -273,7 +272,7 @@ async function loadRealtimeKitComponents(): Promise<void> {
     "rtk-participants-audio", "rtk-dialog-manager",
     "rtk-mic-toggle", "rtk-camera-toggle", "rtk-screen-share-toggle",
     "rtk-chat-toggle", "rtk-polls-toggle", "rtk-participants-toggle",
-    "rtk-fullscreen-toggle", "rtk-settings-toggle", "rtk-more-toggle",
+    "rtk-fullscreen-toggle", "rtk-settings-toggle",
     "rtk-pip-toggle", "rtk-recording-toggle", "rtk-mute-all-button", "rtk-leave-button"
   ];
   if (requiredComponents.every(tag => Boolean(customElements.get(tag)))) return;
@@ -306,67 +305,17 @@ function loadRealtimeKitVideoBackgroundModule(): Promise<RealtimeKitVideoBackgro
   if (typeof window === "undefined") {
     return Promise.reject(new Error("Video background effects are only available in a browser."));
   }
-  if (window.RealtimeKitVideoBackgroundTransformer) {
-    return Promise.resolve(window.RealtimeKitVideoBackgroundTransformer);
-  }
   if (realtimeKitVideoBackgroundModulePromise) return realtimeKitVideoBackgroundModulePromise;
-
-  realtimeKitVideoBackgroundModulePromise = (async () => {
-    const sources = [
-      "https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit-virtual-background@0.0.3/+esm",
-      "https://esm.sh/@cloudflare/realtimekit-virtual-background@0.0.3"
-    ];
-    let lastError: unknown;
-    for (const source of sources) {
-      const scriptId = "clerkme-video-background-module-" + (source.includes("jsdelivr") ? "jsdelivr" : "esm");
-      try {
-        await new Promise<void>((resolve, reject) => {
-          document.getElementById(scriptId)?.remove();
-          const script = document.createElement("script");
-          script.id = scriptId;
-          script.type = "module";
-          script.textContent = [
-            "import VideoBackgroundTransformer from " + JSON.stringify(source) + ";",
-            "window.RealtimeKitVideoBackgroundTransformer = VideoBackgroundTransformer;"
-          ].join("\n");
-          let settled = false;
-          const finish = (error?: Error) => {
-            if (settled) return;
-            settled = true;
-            window.clearTimeout(timeout);
-            script.removeEventListener("load", onLoad);
-            script.removeEventListener("error", onError);
-            if (error) {
-              script.remove();
-              reject(error);
-            } else {
-              resolve();
-            }
-          };
-          const onLoad = () => finish();
-          const onError = () => finish(new Error("The video-effects module could not be downloaded."));
-          const timeout = window.setTimeout(
-            () => finish(new Error("The video-effects module took too long to load.")),
-            18_000
-          );
-          script.addEventListener("load", onLoad, { once: true });
-          script.addEventListener("error", onError, { once: true });
-          document.head.appendChild(script);
-        });
-        if (window.RealtimeKitVideoBackgroundTransformer) {
-          return window.RealtimeKitVideoBackgroundTransformer;
-        }
-        throw new Error("The video-effects module loaded without exposing its transformer.");
-      } catch (error) {
-        lastError = error;
-        document.getElementById(scriptId)?.remove();
-      }
-    }
-    throw lastError instanceof Error ? lastError : new Error("Video background effects are temporarily unavailable.");
-  })().catch(error => {
-    realtimeKitVideoBackgroundModulePromise = null;
-    throw error;
-  });
+  // Bundled as an application dependency: no inline module script, CSP exception,
+  // or third-party CDN request is needed when the student selects an effect.
+  realtimeKitVideoBackgroundModulePromise = import("@cloudflare/realtimekit-virtual-background")
+    .then(module => (module.default || module) as RealtimeKitVideoBackgroundModule)
+    .catch(error => {
+      realtimeKitVideoBackgroundModulePromise = null;
+      throw error instanceof Error
+        ? error
+        : new Error("The video background engine could not be loaded.");
+    });
   return realtimeKitVideoBackgroundModulePromise;
 }
 
@@ -376,7 +325,6 @@ function loadRealtimeKit(): Promise<RealtimeKitSDK> {
     window.RealtimeKitClient?.init
     && customElements.get("rtk-ui-provider")
     && customElements.get("rtk-chat-toggle")
-    && customElements.get("rtk-more-toggle")
   ) {
     return Promise.resolve(window.RealtimeKitClient);
   }
@@ -826,11 +774,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       meetingContent.replaceChildren(document.createElement("rtk-ended-screen"));
     };
 
-    const mountStudyRoomExtras = (content: HTMLElement) => {
+    const mountStudyRoomExtras = (content: HTMLElement, moreMenu: HTMLElement) => {
       const stageWrap = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
       const controlRight = content.querySelector(".study-rooms-rtk-control-right") as HTMLElement | null;
-      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu") as HTMLElement | null;
-      if (!stageWrap || !controlRight || !moreMenu || !meeting?.self?.id) return;
+      if (!stageWrap || !controlRight || !meeting?.self?.id) return;
 
       const reactionOverlay = document.createElement("div");
       reactionOverlay.className = "study-rooms-reaction-overlay";
@@ -989,11 +936,22 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             return true;
           }
           if (mode === "image" && !imageUrl) throw new Error("Choose an image file first.");
-          backgroundBusyNotice("Preparing camera effect…");
+          backgroundBusyNotice(mode === "blur" ? "Preparing background blur…" : "Loading background image…");
           const transformer = await getVideoBackgroundTransformer();
+          if (mode === "image") {
+            const probe = new Image();
+            probe.crossOrigin = "anonymous";
+            probe.src = imageUrl as string;
+            await new Promise<void>((resolve, reject) => {
+              probe.onload = () => resolve();
+              probe.onerror = () => reject(new Error("The selected background image could not be read. Choose another image."));
+            });
+          }
           const middleware = mode === "blur"
-            ? await transformer.createBackgroundBlurVideoMiddleware(45)
+            ? await transformer.createBackgroundBlurVideoMiddleware(50)
             : await transformer.createStaticBackgroundVideoMiddleware(imageUrl as string);
+          // Build the replacement first, then replace the previous camera effect.
+          // RealtimeKit's removeVideoMiddleware clears the active middleware chain.
           await meeting.self.removeVideoMiddleware();
           await meeting.self.addVideoMiddleware(middleware);
           if (uploadedBackgroundObjectUrl && uploadedBackgroundObjectUrl !== imageUrl) {
@@ -1036,6 +994,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         const file = uploadBackgroundInput.files?.[0];
         uploadBackgroundInput.value = "";
         if (!file) return;
+        if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+          backgroundBusyNotice("Use a PNG, JPEG or WebP image.");
+          return;
+        }
         if (file.size > 5 * 1024 * 1024) {
           backgroundBusyNotice("Choose an image smaller than 5 MB.");
           return;
@@ -1263,9 +1225,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
             '<rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle>',
             '<rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle>',
-            '<rtk-more-toggle title="More meeting options" aria-label="More meeting options">',
-              '<div slot="more-elements" class="study-rooms-rtk-more-menu"></div>',
-            '</rtk-more-toggle>',
+            '<button type="button" id="clerkme-more-toggle" class="study-rooms-more-trigger" aria-label="More meeting options" aria-haspopup="dialog" aria-expanded="false">',
+              '<span class="study-rooms-more-trigger-icon" aria-hidden="true">•••</span><span>More</span>',
+            '</button>',
+            '<div id="clerkme-more-menu" class="study-rooms-rtk-more-menu" role="dialog" aria-label="More meeting options" hidden></div>',
             '<rtk-leave-button title="Leave meeting" aria-label="Leave meeting"></rtk-leave-button>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-right">',
@@ -1279,7 +1242,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (title) title.textContent = joinSession.title;
       content.querySelector("#clerkme-minimize-meeting")?.addEventListener("click", () => setMeetingMinimized(true));
 
-      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu");
+      const moreMenu = content.querySelector(".study-rooms-rtk-more-menu") as HTMLDivElement | null;
+      const moreButton = content.querySelector("#clerkme-more-toggle") as HTMLButtonElement | null;
+      if (!moreMenu || !moreButton || !provider) {
+        console.error("[ClerkME Study Rooms] More menu controls were not mounted.");
+        setMeetingError("The meeting controls could not be loaded. Please leave and rejoin the room.");
+        return;
+      }
       const addMoreAction = (tag: string, label: string) => {
         if (!moreMenu) return;
         const action = document.createElement(tag);
@@ -1311,54 +1280,86 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
       meetingContent.replaceChildren(content);
 
-      // RealtimeKit's More popover lives in the toggle's Shadow DOM. Styling the
-      // slotted contents alone cannot change that wrapper's fixed 16rem/60vh
-      // limits, so size and position the actual popover when it opens.
-      const moreToggle = content.querySelector("rtk-more-toggle") as HTMLElement | null;
-      const positionMorePopover = () => {
-        const popover = moreToggle?.shadowRoot?.querySelector(".more-menu") as HTMLElement | null;
-        if (!popover || !moreToggle) return;
-        const anchor = moreToggle.getBoundingClientRect();
+      // Move the menu into the provider (not the clipped meeting-content box).
+      // Its UI Kit children remain inside rtk-ui-provider, while the fixed panel
+      // can expand above the toolbar without being clipped by the video stage.
+      const closeMoreMenu = (restoreFocus = false) => {
+        moreMenu.hidden = true;
+        moreButton?.setAttribute("aria-expanded", "false");
+        moreButton?.classList.remove("is-active");
+        document.removeEventListener("pointerdown", onMoreMenuOutsidePointer, true);
+        document.removeEventListener("keydown", onMoreMenuKeyDown, true);
+        window.removeEventListener("resize", positionMoreMenu);
+        window.removeEventListener("scroll", positionMoreMenu, true);
+        if (restoreFocus) moreButton?.focus();
+      };
+      const positionMoreMenu = () => {
+        if (moreMenu.hidden || !moreButton) return;
+        const anchor = moreButton.getBoundingClientRect();
         const viewportWidth = document.documentElement.clientWidth || window.innerWidth;
         const viewportHeight = document.documentElement.clientHeight || window.innerHeight;
-        const width = Math.max(240, Math.min(420, viewportWidth - 24));
-        const right = Math.max(12, viewportWidth - anchor.right);
-        const availableAbove = Math.max(180, anchor.top - 14);
-        const maxHeight = Math.max(180, Math.min(Math.round(viewportHeight * 0.76), availableAbove));
-        popover.style.setProperty("position", "fixed", "important");
-        popover.style.setProperty("top", "auto", "important");
-        popover.style.setProperty("left", "auto", "important");
-        popover.style.setProperty("right", right + "px", "important");
-        popover.style.setProperty("bottom", Math.max(10, viewportHeight - anchor.top + 9) + "px", "important");
-        popover.style.setProperty("width", width + "px", "important");
-        popover.style.setProperty("min-width", "0", "important");
-        popover.style.setProperty("max-width", "calc(100vw - 24px)", "important");
-        popover.style.setProperty("max-height", maxHeight + "px", "important");
-        popover.style.setProperty("overflow-x", "hidden", "important");
-        popover.style.setProperty("overflow-y", "auto", "important");
-        popover.style.setProperty("overscroll-behavior", "contain", "important");
-        popover.style.setProperty("box-sizing", "border-box", "important");
-        popover.style.setProperty("z-index", "100000", "important");
+        const width = Math.min(380, Math.max(0, viewportWidth - 24));
+        const sidePadding = 12;
+        const left = Math.max(sidePadding, Math.min(viewportWidth - width - sidePadding, anchor.right - width));
+        const availableAbove = Math.max(0, anchor.top - 12);
+        const availableBelow = Math.max(0, viewportHeight - anchor.bottom - 12);
+        const preferredHeight = Math.min(540, Math.round(viewportHeight * 0.72));
+        const openAbove = availableAbove >= Math.min(preferredHeight, 260) || availableAbove > availableBelow;
+        const maxHeight = Math.max(140, Math.min(preferredHeight, openAbove ? availableAbove : availableBelow));
+        const top = openAbove
+          ? Math.max(12, anchor.top - maxHeight - 8)
+          : Math.min(viewportHeight - maxHeight - 12, anchor.bottom + 8);
+        moreMenu.style.setProperty("position", "fixed", "important");
+        moreMenu.style.setProperty("left", left + "px", "important");
+        moreMenu.style.setProperty("top", top + "px", "important");
+        moreMenu.style.setProperty("right", "auto", "important");
+        moreMenu.style.setProperty("bottom", "auto", "important");
+        moreMenu.style.setProperty("width", width + "px", "important");
+        moreMenu.style.setProperty("max-width", "calc(100vw - 24px)", "important");
+        moreMenu.style.setProperty("max-height", maxHeight + "px", "important");
+        moreMenu.style.setProperty("overflow-x", "hidden", "important");
+        moreMenu.style.setProperty("overflow-y", "auto", "important");
+        moreMenu.style.setProperty("overscroll-behavior", "contain", "important");
+        moreMenu.style.setProperty("box-sizing", "border-box", "important");
+        moreMenu.style.setProperty("z-index", "100000", "important");
       };
-      const scheduleMorePopoverPosition = () => {
-        window.requestAnimationFrame(() => window.requestAnimationFrame(positionMorePopover));
+      const onMoreMenuOutsidePointer = (event: Event) => {
+        const path = event.composedPath();
+        if (path.includes(moreMenu) || (moreButton && path.includes(moreButton))) return;
+        closeMoreMenu();
       };
-      const moreToggleShadow = moreToggle?.shadowRoot || null;
-      const morePopoverObserver = moreToggleShadow && typeof MutationObserver !== "undefined"
-        ? new MutationObserver(scheduleMorePopoverPosition)
-        : null;
-      morePopoverObserver?.observe(moreToggleShadow as ShadowRoot, { childList: true, subtree: true });
-      const onMorePopoverViewportChange = () => positionMorePopover();
-      const onMorePopoverClick = () => scheduleMorePopoverPosition();
-      window.addEventListener("resize", onMorePopoverViewportChange, { passive: true });
-      window.addEventListener("scroll", onMorePopoverViewportChange, true);
-      moreToggle?.addEventListener("click", onMorePopoverClick, true);
-      scheduleMorePopoverPosition();
+      const onMoreMenuKeyDown = (event: KeyboardEvent) => {
+        if (event.key === "Escape" && !moreMenu.hidden) {
+          event.preventDefault();
+          closeMoreMenu(true);
+        }
+      };
+      const onMoreMenuButtonClick = (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!moreMenu.hidden) {
+          closeMoreMenu();
+          return;
+        }
+        moreMenu.hidden = false;
+        moreButton?.setAttribute("aria-expanded", "true");
+        moreButton?.classList.add("is-active");
+        positionMoreMenu();
+        document.addEventListener("pointerdown", onMoreMenuOutsidePointer, true);
+        document.addEventListener("keydown", onMoreMenuKeyDown, true);
+        window.addEventListener("resize", positionMoreMenu, { passive: true });
+        window.addEventListener("scroll", positionMoreMenu, true);
+        window.requestAnimationFrame(positionMoreMenu);
+      };
+      moreButton?.addEventListener("click", onMoreMenuButtonClick);
+      provider.append(moreMenu);
       moreMenuCleanup = () => {
-        morePopoverObserver?.disconnect();
-        window.removeEventListener("resize", onMorePopoverViewportChange);
-        window.removeEventListener("scroll", onMorePopoverViewportChange, true);
-        moreToggle?.removeEventListener("click", onMorePopoverClick, true);
+        document.removeEventListener("pointerdown", onMoreMenuOutsidePointer, true);
+        document.removeEventListener("keydown", onMoreMenuKeyDown, true);
+        window.removeEventListener("resize", positionMoreMenu);
+        window.removeEventListener("scroll", positionMoreMenu, true);
+        moreButton?.removeEventListener("click", onMoreMenuButtonClick);
+        moreMenu.remove();
       };
 
       // RealtimeKit defaults participant tiles to 16:9. In a portrait meeting
@@ -1384,7 +1385,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
       const sidebar = content.querySelector("rtk-sidebar") as HTMLElement | null;
       if (sidebar) sidebar.style.display = "none";
-      mountStudyRoomExtras(content);
+      mountStudyRoomExtras(content, moreMenu);
     };
 
     const syncUiState = (event: Event) => {
