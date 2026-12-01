@@ -73,7 +73,7 @@ async function processJob(env: Env, job: RecordingJob): Promise<void> {
   ).bind(job.lecture_id).first<RecordingSession>();
   if (!session) throw new Error("The lecture associated with this recording no longer exists.");
 
-  const connection = await getDriveConnection({ request: new Request("https://clerkme.com.ng"), env, params: {} }, session.owner_id);
+  const connection = await getDriveConnection(env, session.owner_id);
   if (!connection) throw new Error("The lecturer must reconnect Google Drive before the recording can be delivered.");
 
   let fileId = session.recording_file_id || "";
