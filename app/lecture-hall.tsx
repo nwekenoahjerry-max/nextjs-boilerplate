@@ -260,7 +260,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setRecordingExpiresAt(typeof recording.expiresAt === "number" ? recording.expiresAt : null);
         setRecordingDriveCopyStatus(typeof recording.driveCopyStatus === "string" ? recording.driveCopyStatus : "not_requested");
         setRecordingDriveCopyUrl(typeof recording.driveCopyUrl === "string" ? recording.driveCopyUrl : "");
-        setRecordingDriveCopyError(typeof recording.driveCopyError === "string" ? recording.driveCopyError : "");
+        const nextDriveCopyError = typeof recording.driveCopyError === "string" ? recording.driveCopyError : "";
+        setRecordingDriveCopyError(nextDriveCopyError);
+        if (/authorisation has expired or was revoked/i.test(nextDriveCopyError)) {
+          setDriveConnected(false);
+        }
         setRecordingFileName(typeof recording.fileName === "string" ? recording.fileName : "");
         setRecordingError(typeof recording.error === "string" ? recording.error : "");
       } catch {
