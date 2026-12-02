@@ -1353,13 +1353,7 @@ export default function Home() {
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">STUDY & PRACTISE</div>
-          {navItems.slice(5, 12).map(([label, id, icon]) => (
-            <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
-              <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
-            </button>
-          ))}
-          <div className="nav-section-label nav-section-spaced">COLLABORATION</div>
-          {navItems.slice(12, 13).map(([label, id, icon]) => (
+          {navItems.slice(5, 14).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1368,13 +1362,13 @@ export default function Home() {
             <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
           </button>
           <div className="nav-section-label nav-section-spaced">MESSAGES</div>
-          {navItems.slice(13, 14).map(([label, id, icon]) => (
+          {navItems.slice(14, 15).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/>{id === "messages" && unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><span className="nav-label">{label}</span>
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">ACCOUNT</div>
-          {navItems.slice(14).map(([label, id, icon]) => (
+          {navItems.slice(15).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1396,7 +1390,7 @@ export default function Home() {
         <button type="button" className={active==="clerking"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("clerking")} aria-current={active==="clerking"?"page":undefined}>
           <span><WorkspaceIcon name="file-plus"/></span><small>Clerk</small>
         </button>
-        <button type="button" className={["study","materials","flashcards","videos","osce","qbank","game"].includes(active)?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("study")} aria-current={["study","materials","flashcards","videos","osce","qbank","game"].includes(active)?"page":undefined}>
+        <button type="button" className={["study","materials","flashcards","videos","osce","qbank","game","rooms","lecture-hall"].includes(active)?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("study")} aria-current={["study","materials","flashcards","videos","osce","qbank","game","rooms","lecture-hall"].includes(active)?"page":undefined}>
           <span><WorkspaceIcon name="book-open"/></span><small>Study</small>
         </button>
         <button type="button" className={active==="messages"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("messages")} aria-current={active==="messages"?"page":undefined} aria-label={unreadMessageCount > 0 ? "Messages, " + unreadMessageCount + " unread" : "Messages"}>
@@ -1567,12 +1561,6 @@ export default function Home() {
   </article>
 </div>
 
-<section className="home-study-rooms-promo" aria-label="Study with classmates">
-  <div className="home-study-rooms-promo-icon"><WorkspaceIcon name="video"/></div>
-  <div className="home-study-rooms-promo-copy"><span>COLLABORATIVE LEARNING</span><h2>Meet, teach and revise together.</h2><p>Start a live class in the Virtual Lecture Hall, or open a private Study Room to collaborate with classmates.</p></div>
-  <div className="home-study-rooms-promo-actions"><button type="button" onClick={() => selectSection("lecture-hall")}>Open Lecture Hall <span aria-hidden="true">→</span></button><button type="button" className="home-study-rooms-secondary-action" onClick={() => selectSection("rooms")}>Study Rooms</button></div>
-</section>
-
 <section className={"home-resume-card" + (resumeStudy ? "" : " is-empty")} aria-label="Continue learning">
   <span className="home-resume-icon" aria-hidden="true"><WorkspaceIcon name={resumeStudy ? (resumeStudy.tab === "questions" ? "list-checks" : "book-open") : "folder-open"}/></span>
   <div className="home-resume-copy">
@@ -1653,6 +1641,22 @@ export default function Home() {
               <button type="button" className="study-hub-format-card" onClick={()=>selectSection("game")}>
                 <span className="study-hub-format-icon flight"><WorkspaceIcon name="plane"/></span>
                 <span><strong>Flight Academy</strong><small>Test your recall through adaptive, unit- and lecture-based questions.</small></span><b aria-hidden="true">→</b>
+              </button>
+            </div>
+
+            <div className="study-hub-section-heading study-hub-more-heading">
+              <div><h2>Study together</h2><p>Meet classmates and learn collaboratively in a shared space.</p></div>
+            </div>
+            <div className="study-hub-secondary-grid study-hub-collaboration-grid">
+              <button type="button" className="study-hub-format-card" onClick={()=>selectSection("rooms")}>
+                <span className="study-hub-format-icon"><WorkspaceIcon name="video"/></span>
+                <span><strong>Study Rooms</strong><small>Create or join a focused live study room with classmates.</small></span>
+                <b aria-hidden="true">→</b>
+              </button>
+              <button type="button" className="study-hub-format-card" onClick={()=>selectSection("lecture-hall")}>
+                <span className="study-hub-format-icon"><WorkspaceIcon name="presentation"/></span>
+                <span><strong>Lecture Hall</strong><small>Host or join a live lecture and present learning materials.</small></span>
+                <b aria-hidden="true">→</b>
               </button>
             </div>
           </>}
