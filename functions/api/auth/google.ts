@@ -7,7 +7,7 @@ const decodePart = (part: string) => {
 };
 const decodeJson = (part: string) => JSON.parse(new TextDecoder().decode(decodePart(part)));
 
-async function verifyGoogleIdToken(token: string, clientId: string) {
+export async function verifyGoogleIdToken(token: string, clientId: string) {
   const parts = token.split(".");
   if (parts.length !== 3) return null;
   try {
