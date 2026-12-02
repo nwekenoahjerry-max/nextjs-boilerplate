@@ -4,11 +4,11 @@ type GoogleCodeResponse = {
   error_description?: string;
 };
 
-type GoogleCodeClient = {
+export type GoogleCodeClient = {
   requestCode: () => void;
 };
 
-type GoogleCodeClientConfig = {
+export type GoogleCodeClientConfig = {
   client_id: string;
   scope: string;
   ux_mode: "popup";
@@ -18,18 +18,6 @@ type GoogleCodeClientConfig = {
   callback: (response: GoogleCodeResponse) => void;
   error_callback?: (error: { type?: string }) => void;
 };
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        oauth2?: {
-          initCodeClient: (config: GoogleCodeClientConfig) => GoogleCodeClient;
-        };
-      };
-    };
-  }
-}
 
 let googleIdentityScriptPromise: Promise<void> | null = null;
 
