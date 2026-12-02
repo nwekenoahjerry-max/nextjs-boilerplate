@@ -12,15 +12,15 @@ const cookieValue = (request: Request, name: string) => {
 };
 const redirect = (request: Request, state: string, returnTo: string = "lecture-hall") => Response.redirect(new URL("/?open=" + (returnTo === "rooms" ? "rooms" : "lecture-hall") + "&drive=" + encodeURIComponent(state), request.url).toString(), 302);
 const redirectGoogleLogin = (request: Request, status: "error" | "cancelled" = "error") => {
-  const response = Response.redirect(new URL("/login?google=" + status, request.url).toString(), 302);
-  response.headers.append("Set-Cookie", CLEAR_STATE_COOKIE);
-  return response;
+  const headers = new Headers({ Location: new URL("/login?google=" + status, request.url).toString() });
+  headers.append("Set-Cookie", CLEAR_STATE_COOKIE);
+  return new Response(null, { status: 302, headers });
 };
 const finishGoogleLogin = (request: Request, sessionToken: string) => {
-  const response = Response.redirect(new URL("/?welcome=1", request.url).toString(), 302);
-  response.headers.append("Set-Cookie", cookieHeader(sessionToken, 60 * 60 * 24 * 7));
-  response.headers.append("Set-Cookie", CLEAR_STATE_COOKIE);
-  return response;
+  const headers = new Headers({ Location: new URL("/?welcome=1", request.url).toString() });
+  headers.append("Set-Cookie", cookieHeader(sessionToken, 60 * 60 * 24 * 7));
+  headers.append("Set-Cookie", CLEAR_STATE_COOKIE);
+  return new Response(null, { status: 302, headers });
 };
 
 async function completeGoogleLogin(context: AppContext, code: string, driveRequested: boolean) {
