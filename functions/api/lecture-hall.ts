@@ -29,8 +29,8 @@ export const onRequestGet = async (context: AppContext) => {
         )) THEN s.recording_web_view_link
         ELSE NULL
       END AS recording_url,
-      (SELECT c.status FROM recording_drive_copies c WHERE c.recording_type = 'lecture' AND c.recording_id = s.id AND c.user_id = ? LIMIT 1) AS recording_drive_copy_status,
-      (SELECT c.drive_web_view_link FROM recording_drive_copies c WHERE c.recording_type = 'lecture' AND c.recording_id = s.id AND c.user_id = ? LIMIT 1) AS recording_drive_copy_url,
+      (SELECT c.status FROM recording_drive_copies c WHERE c.recording_type = 'lecture' AND c.recording_id = s.recording_id AND c.user_id = ? LIMIT 1) AS recording_drive_copy_status,
+      (SELECT c.drive_web_view_link FROM recording_drive_copies c WHERE c.recording_type = 'lecture' AND c.recording_id = s.recording_id AND c.user_id = ? LIMIT 1) AS recording_drive_copy_url,
       p.full_name AS lecturer_name,
       CASE WHEN s.owner_id = ? THEN 'presenter' ELSE 'viewer' END AS member_role,
       CASE WHEN s.owner_id = ? OR EXISTS (
