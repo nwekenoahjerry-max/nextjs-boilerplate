@@ -19,8 +19,6 @@ export const onRequestPost = async (context: AppContext) => {
     recording_id: string | null; recording_status: string;
   }>();
   if (!session) return json({ error: "This lecture could not be found." }, 404);
-  if (action !== "save-to-drive" && session.owner_id !== user.id) return json({ error: "Only the lecturer can control this recording." }, 403);
-
   let action = "";
   try {
     const body = await context.request.json() as { action?: unknown };
@@ -28,6 +26,7 @@ export const onRequestPost = async (context: AppContext) => {
   } catch {}
   if (action === "save-to-drive") return requestRecordingDriveCopy(context, user, "lecture", id);
   if (action !== "start" && action !== "stop") return json({ error: "Choose whether to start, stop or save the recording." }, 400);
+  if (session.owner_id !== user.id) return json({ error: "Only the lecturer can control this recording." }, 403);
 
   if (action === "start") {
     if (session.status !== "live") return json({ error: "Start the live lecture before recording it." }, 409);
