@@ -23,9 +23,6 @@ export const onRequestPost = async (context: AppContext) => {
     recording_id: string | null; recording_status: string;
   }>();
   if (!room) return json({ error: "This study room could not be found." }, 404);
-  if (action !== "save-to-drive" && room.owner_id !== user.id) return json({ error: "Only the room host can control its recording." }, 403);
-  if (room.status === "ended" || room.status === "cancelled") return json({ error: "This room has already ended." }, 409);
-
   let action = "";
   try {
     const body = await context.request.json() as { action?: unknown };
@@ -33,6 +30,8 @@ export const onRequestPost = async (context: AppContext) => {
   } catch {}
   if (action === "save-to-drive") return requestRecordingDriveCopy(context, user, "study_room", id);
   if (action !== "start" && action !== "stop") return json({ error: "Choose whether to start, stop or save the recording." }, 400);
+  if (room.owner_id !== user.id) return json({ error: "Only the room host can control its recording." }, 403);
+  if (room.status === "ended" || room.status === "cancelled") return json({ error: "This room has already ended." }, 409);
 
   if (action === "start") {
     if (room.status !== "live") return json({ error: "Join the live study room before starting its recording." }, 409);
