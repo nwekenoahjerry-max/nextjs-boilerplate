@@ -3,14 +3,22 @@
 import Script from "next/script";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import ClerkMeBrand from "../../components/clerkme-brand";
+import type { GoogleCodeClient, GoogleCodeClientConfig } from "../../components/google-drive-auth";
 
 
 declare global {
   interface Window {
-    google?: { accounts: { id: {
-      initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void;
-      renderButton: (element: HTMLElement, options: Record<string, unknown>) => void;
-    } } };
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void;
+          renderButton: (element: HTMLElement, options: Record<string, unknown>) => void;
+        };
+        oauth2?: {
+          initCodeClient: (config: GoogleCodeClientConfig) => GoogleCodeClient;
+        };
+      };
+    };
   }
 }
 
