@@ -250,7 +250,18 @@ async function processDriveCopy(env: any) {
     ).bind(uploaded.id, driveUrl, job.id).run();
   } catch (error) {
     const message = error instanceof Error ? error.message : "Google Drive copy failed.";
-    if (job.attempts >= 6) {
+    const grantRevoked = /invalid_grant|expired|revoked/i.test(message);
+    if (grantRevoked) {
+      // A stale refresh token must not keep the user trapped in an endless
+      // retry loop. Clear it so the next workspace status check asks for one
+      // fresh Google popup grant, then allow the copy to be retried.
+      await env.DB.prepare("DELETE FROM google_drive_connections WHERE user_id = ?")
+        .bind(job.user_id).run();
+      const reconnectMessage = "Your Google Drive authorisation has expired or was revoked. Connect Google Drive again, then retry this copy.";
+      await env.DB.prepare("UPDATE recording_drive_copies SET status = 'failed', error = ?, locked_until = NULL, updated_at = unixepoch() WHERE id = ?")
+        .bind(reconnectMessage, job.id).run();
+      console.info("[ClerkME recordings] Cleared an expired Google Drive grant for user.", job.user_id);
+    } else if (job.attempts >= 6) {
       await env.DB.prepare("UPDATE recording_drive_copies SET status = 'failed', error = ?, locked_until = NULL, updated_at = unixepoch() WHERE id = ?")
         .bind(message.slice(0, 500), job.id).run();
     } else {
