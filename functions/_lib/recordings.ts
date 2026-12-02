@@ -117,7 +117,7 @@ export async function requestRecordingDriveCopy(
     ).bind(existing.id).run();
   } else {
     await context.env.DB.prepare(
-      "INSERT INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch(), unixepoch())"
+      "INSERT INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
     ).bind(crypto.randomUUID(), copyType(type), row.provider_recording_id, id, user.id).run();
   }
   return json({ ok: true, status: "queued" }, 202);
