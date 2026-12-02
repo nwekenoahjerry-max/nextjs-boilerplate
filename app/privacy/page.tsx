@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import "./legal.css";
+import "../legal.css";
 
 export const metadata: Metadata = {
   title: "Privacy Policy | ClerkMe",
