@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
+import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
 
@@ -97,6 +98,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [providerReady, setProviderReady] = useState(false);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveEmail, setDriveEmail] = useState("");
+  const [driveClientId, setDriveClientId] = useState("");
+  const [driveAccountEmail, setDriveAccountEmail] = useState("");
+  const [driveAuthReady, setDriveAuthReady] = useState(false);
   const [driveLoading, setDriveLoading] = useState(false);
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
   const [recordingUrl, setRecordingUrl] = useState("");
@@ -181,13 +185,34 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       const data = await fetchJson("/api/google-drive/status");
       setDriveConnected(Boolean(data.connected));
       setDriveEmail(typeof data.email === "string" ? data.email : "");
+      setDriveClientId(typeof data.clientId === "string" ? data.clientId : "");
+      setDriveAccountEmail(typeof data.accountEmail === "string" ? data.accountEmail : "");
     } catch {
       setDriveConnected(false);
       setDriveEmail("");
+      setDriveClientId("");
+      setDriveAccountEmail("");
     } finally {
       setDriveLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadGoogleIdentityServices().then(() => {
+      if (active) setDriveAuthReady(true);
+    }).catch(() => {
+      if (active) setDriveAuthReady(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const beginGoogleDriveAuthorisation = () => {
+    if (driveConnected) return null;
+    if (!driveClientId) throw new Error("Google Drive configuration is still loading. Please try again in a moment.");
+    if (!driveAuthReady) throw new Error("Google's secure authorisation window is still loading. Please try again in a moment.");
+    return authoriseGoogleDrive(driveClientId, driveAccountEmail);
+  };
 
   // Lecture Hall and Study Rooms share one host-owned Drive connection.
   // Refresh whenever this persistent workspace becomes active so a Drive
@@ -255,6 +280,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     setRecordingBusy(true);
     setRecordingError("");
     try {
+      // requestCode() is invoked immediately from this click handler, so the
+      // browser can open Google's small consent popup without leaving ClerkMe.
+      const driveAuthorisation = action === "save-to-drive" ? beginGoogleDriveAuthorisation() : null;
+      if (driveAuthorisation) {
+        const connected = await driveAuthorisation;
+        setDriveConnected(true);
+        setDriveEmail(connected.email);
+        setNotice("Google Drive is connected. ClerkMe can now save your recording copy.");
+      }
       const response = await fetch("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording", {
         method: "POST", credentials: "same-origin",
         headers: jsonHeaders(),
@@ -262,9 +296,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       });
       const data = await response.json().catch(() => ({}));
       if (data.code === "DRIVE_NOT_CONNECTED") {
-        setNotice("Connect Google Drive once to save a permanent copy. You will return to the Lecture Hall afterwards.");
-        window.location.assign("/api/google-drive/connect");
-        return;
+        throw new Error("Google Drive is not connected yet. Approve the Google Drive popup and retry.");
       }
       if (!response.ok) throw new Error(data.error || "The recording action could not be completed.");
       if (action === "save-to-drive") {
@@ -302,6 +334,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     if (!lectureId || driveCopyBusyId) return;
     setDriveCopyBusyId(lectureId);
     try {
+      const driveAuthorisation = beginGoogleDriveAuthorisation();
+      if (driveAuthorisation) {
+        const connected = await driveAuthorisation;
+        setDriveConnected(true);
+        setDriveEmail(connected.email);
+      }
       const response = await fetch("/api/lecture-hall/" + encodeURIComponent(lectureId) + "/recording", {
         method: "POST", credentials: "same-origin",
         headers: jsonHeaders(),
@@ -309,9 +347,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       });
       const data = await response.json().catch(() => ({}));
       if (data.code === "DRIVE_NOT_CONNECTED") {
-        setNotice("Connect Google Drive once to save a permanent copy. You will return to the Lecture Hall afterwards.");
-        window.location.assign("/api/google-drive/connect");
-        return;
+        throw new Error("Google Drive is not connected yet. Approve the Google Drive popup and retry.");
       }
       if (!response.ok) throw new Error(data.error || "The recording could not be copied to Google Drive.");
       setSessions(current => current.map(session => session.id === lectureId ? {
