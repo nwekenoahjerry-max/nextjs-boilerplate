@@ -30,10 +30,14 @@ ClerkME uses a dedicated private Cloudflare R2 bucket named `clerkme-recordings`
 Each user chooses whether to save a permanent copy of a recording they hosted or attended.
 
 1. The user chooses **Save to my Google Drive** from the recording card or live recording panel.
-2. If they have not linked Google Drive, ClerkME starts the existing Google OAuth Drive-link flow for that user's ClerkME account.
-3. ClerkME queues a separate `recording_drive_copies` job for that user and session.
-4. The scheduled Worker reads the temporary R2 MP4 and uploads a separate file to that user's `ClerkME Lecture Recordings` Drive folder.
-5. Once Google Drive confirms the file, ClerkME displays the user's Drive copy link.
+2. If Drive is not linked, ClerkME opens Google's authorisation-code popup on the current page. The user stays in the Lecture Hall or Study Rooms; the app does not navigate away.
+3. The popup returns a short-lived authorisation code to ClerkME's browser callback. The browser posts that code to the authenticated same-origin Pages Function with Google's recommended `X-Requested-With` header.
+4. The Pages Function exchanges the code using the OAuth client secret, verifies the Google account, encrypts and stores the refresh token in D1, and returns the connected account email. Access and refresh tokens are never sent to the browser.
+5. ClerkME queues a separate `recording_drive_copies` job for that user and session.
+6. The scheduled Worker reads the temporary R2 MP4 and uploads a separate file to that user's `ClerkME Lecture Recordings` Drive folder.
+7. Once Google Drive confirms the file, ClerkME displays the user's Drive copy link.
+
+The initial Drive connection still requires explicit Google consent for the narrow `drive.file` scope. Once a refresh token has been stored, later saves use it without asking the user to sign into Google again, unless the user revokes access or Google invalidates the grant.
 
 Each attendee who wants their own permanent copy must link their own Google Drive once. The host's Drive connection is not reused to write into attendees' personal accounts. An attendee can still watch and download through ClerkME without linking Google Drive.
 
