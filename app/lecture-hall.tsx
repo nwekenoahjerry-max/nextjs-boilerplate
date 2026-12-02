@@ -93,6 +93,8 @@ function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, width: nu
 
 export default function LectureHall({ userName, isActive = true }: { userName: string; isActive?: boolean }) {
   const [sessions, setSessions] = useState<LectureSession[]>([]);
+  const [sessionSearch, setSessionSearch] = useState("");
+  const [sessionStatusFilter, setSessionStatusFilter] = useState<"all" | "live" | "upcoming" | "past">("all");
   const [loading, setLoading] = useState(true);
   const [canCreate, setCanCreate] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
@@ -961,9 +963,22 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   };
 
   const activePage = currentPage(board);
-  const upcoming = sessions.filter(item => item.status === "scheduled");
-  const live = sessions.filter(item => item.status === "live");
-  const past = sessions.filter(item => item.status === "ended" || item.status === "cancelled");
+  const allLive = sessions.filter(item => item.status === "live");
+  const allUpcoming = sessions.filter(item => item.status === "scheduled");
+  const allPast = sessions.filter(item => item.status === "ended" || item.status === "cancelled");
+  const searchNeedle = sessionSearch.trim().toLocaleLowerCase();
+  const filteredSessions = sessions.filter(item => {
+    const values = [item.title, item.topic, item.description, item.lecturer_name];
+    const matchesSearch = !searchNeedle || values.some(value => typeof value === "string" && value.toLocaleLowerCase().includes(searchNeedle));
+    const matchesStatus = sessionStatusFilter === "all"
+      || (sessionStatusFilter === "live" && item.status === "live")
+      || (sessionStatusFilter === "upcoming" && item.status === "scheduled")
+      || (sessionStatusFilter === "past" && (item.status === "ended" || item.status === "cancelled"));
+    return matchesSearch && matchesStatus;
+  });
+  const upcoming = filteredSessions.filter(item => item.status === "scheduled");
+  const live = filteredSessions.filter(item => item.status === "live");
+  const past = filteredSessions.filter(item => item.status === "ended" || item.status === "cancelled");
   const lectureRecordings = sessions.filter(item => Boolean(item.recording_url));
 
   return (
@@ -977,26 +992,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
               <a className="lecture-hall-outline" href="#lecture-hall-recordings">My recordings <span aria-hidden="true">↓</span></a>
-              {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => {
-                if (driveConnected) return;
-                try {
-                  const authorisation = beginGoogleDriveAuthorisation();
-                  if (authorisation) void authorisation.then(connection => {
-                    setDriveConnected(true);
-                    setDriveEmail(connection.email);
-                    setNotice("Google Drive is connected. You can now save permanent copies of recordings.");
-                  }).catch(error => setPageError(error instanceof Error ? error.message : "Google Drive could not be connected."));
-                } catch (error) {
-                  setPageError(error instanceof Error ? error.message : "Google Drive could not be connected.");
-                }
-              }} disabled={driveLoading || !driveAuthReady || !driveClientId || driveConnected}>
-                {driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive linked · Optional copies" : !driveAuthReady ? "Loading secure Google connection…" : "Link Google Drive (optional)"}
-              </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
-            {canCreate && <p className="lecture-hall-drive-caption">{driveConnected
-              ? "Google Drive is linked for optional permanent copies: " + (driveEmail || "your Google account") + ". Recording and seven-day playback work without it."
-              : "Recording works without Google Drive. Link it only when you want to save a permanent personal copy."}</p>}
           </div>
           <div className="lecture-hall-hero-art" aria-hidden="true">
             <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
@@ -1006,11 +1003,48 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         </header>
 
 
-        <div className="lecture-hall-stat-grid">
-          <article><span className="lecture-hall-stat-icon">◉</span><div><strong>{live.length}</strong><span>Live now</span></div></article>
-          <article><span className="lecture-hall-stat-icon">▣</span><div><strong>{upcoming.length}</strong><span>Upcoming lectures</span></div></article>
-          <article><span className="lecture-hall-stat-icon">♧</span><div><strong>{sessions.length}</strong><span>In your lecture list</span></div></article>
+        <div className="lecture-hall-stat-grid" aria-label="Lecture overview">
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">◉</span><div><strong>{allLive.length}</strong><span>Live now</span></div></article>
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">▣</span><div><strong>{allUpcoming.length}</strong><span>Upcoming</span></div></article>
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">♧</span><div><strong>{sessions.length}</strong><span>Total sessions</span></div></article>
         </div>
+
+
+
+        {pageError && <div className="lecture-hall-alert" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}>Dismiss</button></div>}
+        {notice && <div className="lecture-hall-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
+        {!providerReady && <div className="lecture-hall-setup-alert"><strong>Lecture connection needs attention</strong><p>The server could not verify the webinar presets. Ask the ClerkME administrator to check the RealtimeKit credential and webinar preset configuration before starting a new session.</p></div>}
+
+        <div className="lecture-hall-section-heading">
+          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
+          <div className="lecture-hall-heading-actions">
+            <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
+          </div>
+        </div>
+
+        {sessions.length > 0 && <div className="lecture-hall-filters" role="search" aria-label="Search and filter lectures">
+          <label className="lecture-hall-search" htmlFor="lecture-hall-search">
+            <span aria-hidden="true">⌕</span>
+            <input id="lecture-hall-search" type="search" value={sessionSearch}
+              onChange={event => setSessionSearch(event.target.value)}
+              placeholder="Search by lecture, topic or lecturer" autoComplete="off"/>
+            {sessionSearch && <button type="button" onClick={() => setSessionSearch("")} aria-label="Clear lecture search">×</button>}
+          </label>
+          <div className="lecture-hall-filter-options" role="group" aria-label="Filter lectures by status">
+            <button type="button" className={sessionStatusFilter === "all" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "all"} onClick={() => setSessionStatusFilter("all")}>All <span>{sessions.length}</span></button>
+            <button type="button" className={sessionStatusFilter === "live" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "live"} onClick={() => setSessionStatusFilter("live")}>Live <span>{allLive.length}</span></button>
+            <button type="button" className={sessionStatusFilter === "upcoming" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "upcoming"} onClick={() => setSessionStatusFilter("upcoming")}>Upcoming <span>{allUpcoming.length}</span></button>
+            <button type="button" className={sessionStatusFilter === "past" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "past"} onClick={() => setSessionStatusFilter("past")}>Past <span>{allPast.length}</span></button>
+          </div>
+        </div>}
+        {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading your lecture hall…</strong></div>
+          : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
+          : filteredSessions.length === 0 ? <div className="lecture-hall-empty-state lecture-hall-filter-empty"><span className="lecture-hall-empty-icon">⌕</span><h3>No lectures match those filters</h3><p>Try another search term or show all lecture sessions.</p><button type="button" className="lecture-hall-outline" onClick={() => { setSessionSearch(""); setSessionStatusFilter("all"); }}>Clear filters</button></div>
+          : <div className="lecture-hall-session-groups">
+              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {past.length > 0 && <section><div className="lecture-hall-subheading"><h3>Recent sessions</h3><span>{past.length} past</span></div><div className="lecture-hall-session-grid">{past.slice(0, 6).map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+            </div>}
 
         <section className="lecture-hall-recordings" id="lecture-hall-recordings" aria-labelledby="lecture-hall-recordings-title">
           <div className="lecture-hall-section-heading">
@@ -1036,26 +1070,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           )}
         </section>
 
-        {pageError && <div className="lecture-hall-alert" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}>Dismiss</button></div>}
-        {notice && <div className="lecture-hall-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
-        {!providerReady && <div className="lecture-hall-setup-alert"><strong>Lecture connection needs attention</strong><p>The server could not verify the webinar presets. Ask the ClerkME administrator to check the RealtimeKit credential and webinar preset configuration before starting a new session.</p></div>}
-
-        <div className="lecture-hall-section-heading">
-          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
-          <div className="lecture-hall-heading-actions">
-            <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
-          </div>
-        </div>
-
-        {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading your lecture hall…</strong></div>
-          : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
-          : <div className="lecture-hall-session-groups">
-              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {past.length > 0 && <section><div className="lecture-hall-subheading"><h3>Recent sessions</h3><span>{past.length} past</span></div><div className="lecture-hall-session-grid">{past.slice(0, 6).map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-            </div>}
-
-        <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
+                <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
       </> : <div className="lecture-hall-live-workspace">
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => void leaveLecture()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
@@ -1240,3 +1255,54 @@ function LectureSessionCard({ session, onJoin, onInvite, onSaveRecording, busy, 
     </div>
   </article>;
 }
+
+/* Lecture Hall refresh: teaching hierarchy, discoverability, responsive controls */
+.lecture-hall-workspace{gap:22px}.lecture-hall-hero{min-height:246px;padding:clamp(24px,3.1vw,36px) clamp(22px,3.8vw,42px);border-radius:20px}
+.lecture-hall-hero-copy{max-width:690px}.lecture-hall-hero h1{font-size:clamp(30px,3.4vw,41px);letter-spacing:-1.25px}
+.lecture-hall-hero p{font-size:14px;line-height:1.68;max-width:590px}.lecture-hall-hero-actions{gap:10px;margin-top:20px}
+.lecture-hall-primary,.lecture-hall-outline,.lecture-hall-card-invite{min-height:44px;padding:10px 15px;border-radius:10px;font-size:12px}
+.lecture-hall-capacity{padding:8px 11px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.07)}
+.lecture-hall-stat-grid{gap:12px}.lecture-hall-stat-grid article{min-height:78px;padding:15px 17px;border-radius:14px;box-shadow:0 4px 18px rgba(17,42,76,.035)}
+.lecture-hall-stat-icon{width:39px;height:39px;flex-basis:39px;font-size:18px}.lecture-hall-stat-grid article strong{font-size:23px;letter-spacing:-.5px}
+.lecture-hall-stat-grid article div>span{font-size:11px}.lecture-hall-section-heading{align-items:flex-end;gap:16px;margin-top:2px}
+.lecture-hall-section-heading h2{font-size:21px;letter-spacing:-.5px}.lecture-hall-section-heading p{max-width:670px;font-size:12px;line-height:1.55}
+.lecture-hall-filters{display:grid;grid-template-columns:minmax(220px,1fr) auto;align-items:center;gap:12px;margin:-7px 0 3px}
+.lecture-hall-search{display:flex;align-items:center;gap:10px;min-width:0;min-height:46px;padding:0 13px;border:1px solid #dce5ef;border-radius:11px;background:#fff;color:#6c7e94}
+.lecture-hall-search>span{font-size:20px;line-height:1}.lecture-hall-search input{width:100%;min-width:0;min-height:42px;border:0;outline:0;background:transparent;color:#102d5a;font:500 12px "DM Sans",sans-serif}
+.lecture-hall-search input::placeholder{color:#8593a5}.lecture-hall-search button{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border:0;border-radius:8px;background:#eef3f8;color:#52647c;font-size:20px;cursor:pointer}
+.lecture-hall-filter-options{display:flex;align-items:center;gap:5px;padding:4px;border:1px solid #e0e7f0;border-radius:12px;background:#f3f6fa}
+.lecture-hall-filter-options button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:7px 11px;border:0;border-radius:8px;background:transparent;color:#61738a;font:750 10px "DM Sans",sans-serif;white-space:nowrap;cursor:pointer}
+.lecture-hall-filter-options button span{display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 4px;border-radius:999px;background:#e4eaf2;color:#5c6e83;font-size:9px}
+.lecture-hall-filter-options button.is-active{background:#fff;color:#102d5a;box-shadow:0 2px 7px rgba(17,42,76,.1)}.lecture-hall-filter-options button.is-active span{background:#e8eef7;color:#173b70}
+.lecture-hall-session-groups{gap:24px}.lecture-hall-session-groups>section{gap:13px}.lecture-hall-subheading{padding-bottom:2px}.lecture-hall-subheading h3{font-size:15px}
+.lecture-hall-session-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px}.lecture-hall-session-card{gap:11px;padding:17px;border-radius:15px;border-color:#dfe7f0;box-shadow:0 5px 18px rgba(17,42,76,.045)}
+.lecture-hall-session-card h3{font-size:15px;line-height:1.35;letter-spacing:-.15px}.lecture-hall-session-card p{font-size:11px;line-height:1.6}
+.lecture-hall-session-meta{gap:8px 13px;font-size:10px}.lecture-hall-session-actions{gap:7px}
+.lecture-hall-session-actions .lecture-hall-primary,.lecture-hall-session-actions .lecture-hall-card-invite{min-height:40px}.lecture-hall-card-invite{font-size:10px}
+.lecture-hall-recordings{padding:19px;border:1px solid #e0e7ef;border-radius:16px;background:#fff;box-shadow:0 5px 20px rgba(17,42,76,.035);scroll-margin-top:90px}
+.lecture-hall-recordings-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.lecture-hall-recording-card{min-height:78px;padding:14px;border-radius:12px;background:#f9fbfd}
+.lecture-hall-recording-card-copy strong{font-size:13px}.lecture-hall-recording-card-copy small{font-size:10px}.lecture-hall-recording-watch{min-height:40px;font-size:11px}
+.lecture-hall-empty-state{padding:30px 20px;border-radius:15px}.lecture-hall-empty-state h3{font-size:17px}.lecture-hall-empty-state p{max-width:520px;font-size:12px;line-height:1.65}
+.lecture-hall-workspace button:focus-visible,.lecture-hall-workspace a:focus-visible,.lecture-hall-workspace input:focus-visible,.lecture-hall-workspace select:focus-visible,.lecture-hall-workspace textarea:focus-visible{outline:3px solid rgba(40,93,153,.28);outline-offset:3px}
+@media(max-width:980px){.lecture-hall-filters{grid-template-columns:minmax(0,1fr)}.lecture-hall-filter-options{width:max-content;max-width:100%;overflow-x:auto}}
+@media(max-width:760px){
+ .lecture-hall-workspace{gap:17px}.lecture-hall-hero{min-height:0;padding:25px 21px;border-radius:17px}.lecture-hall-hero h1{font-size:30px}
+ .lecture-hall-hero p{font-size:12px;line-height:1.65}.lecture-hall-hero-art{transform:scale(.78);transform-origin:right center;margin-left:-48px}.lecture-hall-hero-actions{gap:8px}
+ .lecture-hall-stat-grid{gap:7px}.lecture-hall-stat-grid article{min-height:72px;gap:8px;padding:11px 9px}.lecture-hall-stat-icon{width:31px;height:31px;flex-basis:31px;border-radius:9px;font-size:14px}
+ .lecture-hall-stat-grid article strong{font-size:19px}.lecture-hall-stat-grid article div>span{font-size:9px}
+ .lecture-hall-section-heading{align-items:flex-start;flex-direction:column;gap:9px}.lecture-hall-section-heading h2{font-size:19px}.lecture-hall-section-heading p{font-size:11px}
+ .lecture-hall-filters{gap:8px;margin:0}.lecture-hall-search{min-height:46px}.lecture-hall-filter-options{width:100%;justify-content:flex-start}
+ .lecture-hall-filter-options button{flex:1 0 auto;min-height:40px;padding:7px 9px}.lecture-hall-session-grid,.lecture-hall-recordings-grid{grid-template-columns:minmax(0,1fr)}
+ .lecture-hall-session-card{padding:15px}.lecture-hall-session-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.lecture-hall-session-actions>*{min-width:0}
+ .lecture-hall-recordings{padding:14px}.lecture-hall-recording-card{flex-wrap:wrap;align-items:flex-start}.lecture-hall-recording-card-copy{flex-basis:calc(100% - 58px)}.lecture-hall-recording-watch{margin-left:54px}
+}
+@media(max-width:420px){.lecture-hall-hero-art{display:none}.lecture-hall-hero-actions .lecture-hall-primary,.lecture-hall-hero-actions .lecture-hall-outline{width:100%}
+ .lecture-hall-capacity{font-size:10px}.lecture-hall-stat-grid article{display:grid;justify-items:start;gap:5px}.lecture-hall-filter-options button{font-size:9px;padding:7px 6px}
+ .lecture-hall-filter-options button span{min-width:17px;height:17px}.lecture-hall-session-actions{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.lecture-hall-workspace *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+html[data-theme="dark"] .lecture-hall-stat-grid article,html[data-theme="dark"] .lecture-hall-recordings,html[data-theme="dark"] .lecture-hall-session-card,html[data-theme="dark"] .lecture-hall-recording-card{background:#162941;border-color:#30455f;color:#e5edf8}
+html[data-theme="dark"] .lecture-hall-section-heading h2,html[data-theme="dark"] .lecture-hall-session-card h3,html[data-theme="dark"] .lecture-hall-recording-card-copy strong{color:#e6eef8}
+html[data-theme="dark"] .lecture-hall-section-heading p,html[data-theme="dark"] .lecture-hall-session-card p,html[data-theme="dark"] .lecture-hall-session-meta,html[data-theme="dark"] .lecture-hall-recording-card-copy small{color:#a9bad0}
+html[data-theme="dark"] .lecture-hall-search,html[data-theme="dark"] .lecture-hall-search input{background:#172b43;color:#e6eef8;border-color:#344a65}
+html[data-theme="dark"] .lecture-hall-filter-options{background:#14243a;border-color:#344a65}html[data-theme="dark"] .lecture-hall-filter-options button{color:#b8c8da}
+html[data-theme="dark"] .lecture-hall-filter-options button.is-active{background:#29415e;color:#fff}html[data-theme="dark"] .lecture-hall-filter-options button span{background:#203650;color:#c8d8e9}
