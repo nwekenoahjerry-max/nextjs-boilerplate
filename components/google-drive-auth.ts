@@ -32,7 +32,7 @@ export function loadGoogleIdentityServices(): Promise<void> {
     const finish = (error?: Error) => {
       if (error) {
         googleIdentityScriptPromise = null;
-        if (!existing) script.remove();
+        script.remove();
         reject(error);
         return;
       }
