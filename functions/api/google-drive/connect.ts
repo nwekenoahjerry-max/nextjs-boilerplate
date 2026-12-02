@@ -22,7 +22,6 @@ export const onRequestGet = async (context: AppContext) => {
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", "openid email https://www.googleapis.com/auth/drive.file");
   url.searchParams.set("access_type", "offline");
-  url.searchParams.set("prompt", "consent");
   url.searchParams.set("include_granted_scopes", "true");
   url.searchParams.set("state", state);
   return Response.redirect(url.toString(), 302);
