@@ -4,14 +4,6 @@ import { createRealtimeKitMeeting, checkRealtimeKitWebinarPresets } from "../_li
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const makeToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
 
-async function canCreateLecture(context: AppContext, userId: string, role: string) {
-  if (role === "admin") return true;
-  const row = await context.env.DB.prepare(
-    "SELECT user_id FROM lecture_instructors WHERE user_id = ? AND is_active = 1 LIMIT 1"
-  ).bind(userId).first<{ user_id: string }>();
-  return Boolean(row);
-}
-
 export const onRequestGet = async (context: AppContext) => {
   const user = await requireUser(context);
   if (isResponse(user)) return user;
@@ -44,15 +36,13 @@ export const onRequestGet = async (context: AppContext) => {
     LIMIT 80
   `).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.id).all<Record<string, unknown>>();
 
-  const allowed = await canCreateLecture(context, user.id, user.role);
   let presetsReady = false;
   if (context.env.CLOUDFLARE_API_TOKEN?.trim()) {
     try { await checkRealtimeKitWebinarPresets(context.env); presetsReady = true; } catch { presetsReady = false; }
   }
   return json({
     sessions: result.results,
-    canCreate: allowed,
-    isAdmin: user.role === "admin",
+    canCreate: true,
     providerReady: presetsReady
   });
 };
@@ -61,10 +51,6 @@ export const onRequestPost = async (context: AppContext) => {
   if (!validSameOrigin(context.request)) return json({ error: "Invalid request origin." }, 403);
   const user = await requireUser(context);
   if (isResponse(user)) return user;
-  if (!await canCreateLecture(context, user.id, user.role)) {
-    return json({ error: "Lecture creation is available to verified ClerkME lecturers. Ask a ClerkME administrator to grant your lecturer access." }, 403);
-  }
-
   let body: Record<string, unknown>;
   try {
     const parsed = await context.request.json();
