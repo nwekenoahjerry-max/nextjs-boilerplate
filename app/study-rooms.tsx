@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
 
 type Room = {
@@ -383,6 +384,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [connectionStatus, setConnectionStatus] = useState<{ ok: boolean; message: string; latencyMs?: number } | null>(null);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveEmail, setDriveEmail] = useState("");
+  const [driveClientId, setDriveClientId] = useState("");
+  const [driveAccountEmail, setDriveAccountEmail] = useState("");
+  const [driveAuthReady, setDriveAuthReady] = useState(false);
   const [driveLoading, setDriveLoading] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
@@ -485,13 +489,34 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!response.ok) throw new Error(data.error || "Google Drive status could not be checked.");
       setDriveConnected(Boolean(data.connected));
       setDriveEmail(typeof data.email === "string" ? data.email : "");
+      setDriveClientId(typeof data.clientId === "string" ? data.clientId : "");
+      setDriveAccountEmail(typeof data.accountEmail === "string" ? data.accountEmail : "");
     } catch {
       setDriveConnected(false);
       setDriveEmail("");
+      setDriveClientId("");
+      setDriveAccountEmail("");
     } finally {
       setDriveLoading(false);
     }
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void loadGoogleIdentityServices().then(() => {
+      if (active) setDriveAuthReady(true);
+    }).catch(() => {
+      if (active) setDriveAuthReady(false);
+    });
+    return () => { active = false; };
+  }, []);
+
+  const beginGoogleDriveAuthorisation = () => {
+    if (driveConnected) return null;
+    if (!driveClientId) throw new Error("Google Drive configuration is still loading. Please try again in a moment.");
+    if (!driveAuthReady) throw new Error("Google's secure authorisation window is still loading. Please try again in a moment.");
+    return authoriseGoogleDrive(driveClientId, driveAccountEmail);
+  };
 
   const refreshStudyRoomRecording = useCallback(async (roomId: string) => {
     if (!roomId) return;
@@ -589,6 +614,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     if (!roomId || driveCopyBusyId) return;
     setDriveCopyBusyId(roomId);
     try {
+      // Open Google's permission popup immediately from the Save to Drive click.
+      const driveAuthorisation = beginGoogleDriveAuthorisation();
+      if (driveAuthorisation) {
+        const connected = await driveAuthorisation;
+        setDriveConnected(true);
+        setDriveEmail(connected.email);
+      }
       const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/recording", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -596,9 +628,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       }, 20_000);
       const data = await response.json().catch(() => ({}));
       if (data.code === "DRIVE_NOT_CONNECTED") {
-        setNotice("Connect Google Drive once to save a permanent copy. ClerkMe will return you to Study Rooms afterwards.");
-        window.location.assign("/api/google-drive/connect?returnTo=rooms");
-        return;
+        throw new Error("Google Drive is not connected yet. Approve the Google Drive popup and retry.");
       }
       if (!response.ok) throw new Error(data.error || "The recording could not be copied to Google Drive.");
       setRooms(current => current.map(room => room.id === roomId ? {
