@@ -1,18 +1,9 @@
 "use client";
 
-import Script from "next/script";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import ClerkMeBrand from "../../components/clerkme-brand";
+import "./google-auth.css";
 
-
-declare global {
-  interface Window {
-    google?: { accounts: { id: {
-      initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void;
-      renderButton: (element: HTMLElement, options: Record<string, unknown>) => void;
-    } } };
-  }
-}
 
 type AuthMode = "signin" | "signup" | "forgot" | "pending";
 
@@ -21,7 +12,6 @@ type ApiResponse = {
   message?: string;
   code?: string;
   verificationPending?: boolean;
-  clientId?: string;
   ok?: boolean;
   verificationRequired?: boolean;
   user?: unknown;
@@ -49,11 +39,7 @@ async function readApiResponse(response: Response): Promise<ApiResponse> {
 }
 
 export default function LoginPage() {
-  const buttonRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<AuthMode>("signin");
-  const [clientId, setClientId] = useState("");
-  const [scriptReady, setScriptReady] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(false);
   const [googleError, setGoogleError] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -66,18 +52,6 @@ export default function LoginPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   useEffect(() => {
-    const root = document.documentElement;
-    const update = () => setIsDarkMode(root.dataset.theme === "dark");
-    update();
-    const observer = new MutationObserver(update);
-    observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    fetch("/api/auth/config", { cache: "no-store" }).then(r => r.ok ? readApiResponse(r) : null)
-      .then(d => { if (d?.clientId) setClientId(d.clientId); })
-      .catch(() => {});
     fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" })
       .then(r => { if (r.ok) { rememberAuthenticatedSession(); window.location.replace("/"); } })
       .catch(() => {});
@@ -86,37 +60,12 @@ export default function LoginPage() {
     if (params.get("verified") === "1") {
       setNotice("Your email address is verified. You can now sign in.");
     }
+    if (params.get("google") === "error") {
+      setGoogleError("Google sign-in could not be completed. Please try again.");
+    } else if (params.get("google") === "cancelled") {
+      setGoogleError("Google sign-in was cancelled. You can try again whenever you are ready.");
+    }
   }, []);
-
-  useEffect(() => {
-    if (!clientId || !scriptReady || !window.google || !buttonRef.current) return;
-    window.google.accounts.id.initialize({
-      client_id: clientId,
-      callback: async ({ credential }) => {
-        setBusy(true);
-        setGoogleError("");
-        try {
-          const response = await fetch("/api/auth/google", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            credentials: "same-origin",
-            body: JSON.stringify({ credential })
-          });
-          const data = await readApiResponse(response);
-          if (!response.ok) throw new Error(data.error || "Google sign-in failed.");
-          rememberAuthenticatedSession();
-          window.location.replace("/?welcome=1");
-        } catch (e) {
-          setGoogleError(e instanceof Error ? e.message : "Google sign-in failed.");
-          setBusy(false);
-        }
-      }
-    });
-    buttonRef.current.innerHTML = "";
-    window.google.accounts.id.renderButton(buttonRef.current, {
-      theme: isDarkMode ? "filled_black" : "outline", size: "large", shape: "rectangular", text: "continue_with", width: 310
-    });
-  }, [clientId, scriptReady, mode, isDarkMode]);
 
   const clearMessages = () => { setError(""); setNotice(""); };
 
@@ -201,7 +150,6 @@ export default function LoginPage() {
 
   return (
     <main className="auth-page">
-      {clientId && <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" onLoad={() => setScriptReady(true)} />}
       <section className="auth-card">
         <ClerkMeBrand caption="CLINICAL COMPANION" className="auth-brand"/>
         <div className="eyebrow">WELCOME TO CLERKME · EMAIL AND GOOGLE SIGN-IN</div>
@@ -280,7 +228,16 @@ export default function LoginPage() {
               <button className="auth-submit" type="submit" disabled={busy || (isSignup && password !== confirmPassword)}>{busy ? "Please wait…" : isSignup ? "Create account" : "Sign in with email"}</button>
             </form>
             <div className="auth-divider"><span>or continue with Google</span></div>
-            {clientId ? <div className="google-button" ref={buttonRef}/> : <p className="auth-google-unavailable">Google sign-in is temporarily unavailable. You can still use email and password.</p>}
+            <a className="auth-google-oauth-button" href="/api/auth/google/start">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.55-.2-2.27H12v4.3h6.44a5.5 5.5 0 0 1-2.39 3.61v2.79h3.87c2.27-2.09 3.57-5.17 3.57-8.43Z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.9l-3.87-2.79c-1.07.72-2.43 1.14-4.08 1.14-3.14 0-5.8-2.12-6.75-4.97H1.25v2.88A12 12 0 0 0 12 24Z"/>
+                <path fill="#FBBC05" d="M5.25 14.48A7.2 7.2 0 0 1 4.88 12c0-.86.15-1.7.37-2.48V6.64H1.25A12 12 0 0 0 0 12c0 1.94.47 3.77 1.25 5.36l4-2.88Z"/>
+                <path fill="#EA4335" d="M12 4.75c1.77 0 3.36.61 4.61 1.82l3.45-3.45C17.95 1.16 15.24 0 12 0A12 12 0 0 0 1.25 6.64l4 2.88C6.2 6.87 8.86 4.75 12 4.75Z"/>
+              </svg>
+              <span>Continue with Google</span>
+            </a>
+            <p className="auth-google-note">One Google sign-in for ClerkMe. Approve Drive access once so your lecture recordings can be saved to your Google Drive.</p>
           </>
         )}
 
