@@ -15,9 +15,8 @@ export const onRequestGet = async (context: AppContext) => {
     "INSERT INTO google_drive_oauth_states (state_hash, user_id, return_to, expires_at, created_at) VALUES (?, ?, ?, unixepoch() + 600, unixepoch())"
   ).bind(await sha256(state), user.id, returnTo).run();
 
-  const requestUrl = new URL(context.request.url);
-  const oauthOrigin = requestUrl.hostname.toLowerCase() === "www.clerkme.com.ng" ? "https://clerkme.com.ng" : requestUrl.origin;
-  const redirectUri = new URL("/api/google-drive/callback", oauthOrigin).toString();
+  // Keep OAuth on the same host so the host-only ClerkMe session cookie is preserved.
+  const redirectUri = new URL("/api/google-drive/callback", context.request.url).toString();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", context.env.GOOGLE_CLIENT_ID);
   url.searchParams.set("redirect_uri", redirectUri);
