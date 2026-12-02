@@ -12,8 +12,7 @@ export type GoogleCodeClientConfig = {
   client_id: string;
   scope: string;
   ux_mode: "popup";
-  access_type: "offline";
-  prompt: "consent";
+  prompt?: "consent" | "select_account" | "none" | "";
   include_granted_scopes: boolean;
   select_account: boolean;
   login_hint?: string;
@@ -109,6 +108,7 @@ export function authoriseGoogleDrive(clientId: string, accountHint?: string): Pr
       client_id: clientId,
       scope: "openid email https://www.googleapis.com/auth/drive.file",
       ux_mode: "popup",
+      prompt: "consent",
       include_granted_scopes: true,
       select_account: false,
       ...(accountHint ? { login_hint: accountHint } : {}),
