@@ -1,117 +1,94 @@
-# ClerkME Lecture Recordings → Google Drive
+# ClerkME session recordings: private R2 delivery and optional Google Drive copies
 
-## Architecture
+## Recording and retention model
 
-ClerkME does not store the lecture MP4 in its own application database or R2 material library.
+ClerkME uses a dedicated private Cloudflare R2 bucket named `clerkme-recordings` for completed Lecture Hall and Study Room videos.
 
-1. A host connects a Google Drive account once per ClerkME account, from either Study Rooms or Lecture Hall. The saved connection is shared by both workspaces, so connecting in one does not require connecting again in the other.
-2. The lecturer starts/stops recording from the live Lecture Hall.
-3. RealtimeKit records the meeting and temporarily stores the finished MP4 in its R2 bucket.
-4. The signed \`recording.statusUpdate\` webhook adds a small durable job to ClerkME's D1 database.
-5. The separate \`clerkme-lecture-recordings\` Worker transfers the MP4 to the lecturer's \`ClerkME Lecture Recordings\` Drive folder.
-6. The Worker grants view access to students who actually joined the lecture. It processes access grants in small batches and retries individual failures.
-7. ClerkME shows the Drive watch link only to the lecturer and attendees whose Drive permission was confirmed.
+1. The lecturer or Study Room host starts and stops recording inside the live session. Google Drive is **not required** to start a recording.
+2. RealtimeKit records the meeting and temporarily stages the finished MP4 in its recording service.
+3. The signed `recording.statusUpdate` webhook queues a durable D1 job.
+4. The `clerkme-lecture-recordings` scheduled Worker streams the MP4 into the private `RECORDINGS` R2 binding under the `recordings/` prefix.
+5. Once R2 confirms the upload, ClerkME marks the recording ready and sets `recording_expires_at` to seven days after upload.
+6. Only the host and users who actually joined the session can watch or download it. The file is streamed through a ClerkMe-authenticated route with HTTP Range support; the R2 bucket is not public.
+7. Users can watch or manually download the MP4 while it remains in ClerkME. They can also request a separate copy in their own Google Drive. That action is optional and is not needed for playback.
+8. The Worker deletes expired R2 objects and clears their active R2 key. A bucket lifecycle rule also deletes objects under `recordings/` after 604800 seconds as a backstop.
 
-### Study Room recordings
+**The seven-day limit applies to ClerkME's temporary R2 copy.** A Drive copy a user requested and successfully saved to their own Drive is a separate file in that user's account; the ClerkME expiry does not delete that personal Drive copy.
 
-The same pipeline also supports Study Rooms. The room host acts as the lecturer and owns the recording; co-hosts do not control recording. The host uses the same Google Drive connection shared with Lecture Hall, then starts or stops recording from the Study Room dock. Participants see a recording indicator while capture is active. When the room recording finishes, the signed RealtimeKit webhook queues a separate Study Room delivery job. The Worker uploads the MP4 to the host's existing ClerkME Drive folder and shares view-only access only with members whose `study_room_members.joined_at` is populated. The host's file remains the single original; each participant receives a Drive invitation and a ClerkME watch link only after the permission grant is confirmed.
+## Access and privacy
 
-Study Rooms use their own `study_room_recording_jobs` and `study_room_recording_access` tables and their own recording status columns on `study_rooms`. This keeps room attendance and sharing isolated from Lecture Hall attendance. The same per-host Google Drive connection, OAuth flow, RealtimeKit webhook and scheduled Worker are reused. A host who connected Drive from Study Rooms can record a Lecture Hall session without connecting again, and vice versa.
+- The bucket is private. Do not enable public access or create long-lived public download links.
+- The recording-file endpoints verify the ClerkME session, session membership and actual attendance on every request.
+- A non-attendee cannot retrieve a recording by guessing its URL.
+- Video playback supports byte-range requests so browser seeking can work without downloading the entire MP4 first.
+- A download request is served with attachment disposition. A watch request is served inline.
+- Expired recordings are denied by the API as soon as their database expiry time is reached. R2 lifecycle deletion is a storage backstop; lifecycle execution can take additional time after the nominal expiry.
+- Only educational or de-identified session content may be recorded. Never record patient-identifiable information without the required lawful basis and consent.
 
-**How the student receives it:** the lecturer remains the owner of one MP4 in the lecturer's Google Drive. Each attendee receives an email invitation and view-only permission; the video appears in that attendee's Google Drive under **Shared with me**. This does not create a second physical copy inside every attendee's My Drive. An attendee can add a shortcut to My Drive. Automatically copying independent files into each student's personal Drive would require each student to connect their own Google Drive account and grant ClerkME permission.
+## Optional personal Google Drive copies
 
-RealtimeKit's temporary download URL is retained only while a transfer is pending; its recording guide states that these provider-side files are removed after seven days. The worker therefore needs to be deployed and its cron trigger enabled.
+Each user chooses whether to save a permanent copy of a recording they hosted or attended.
 
-## Google Cloud setup
+1. The user chooses **Save to my Google Drive** from the recording card or live recording panel.
+2. If they have not linked Google Drive, ClerkME starts the existing Google OAuth Drive-link flow for that user's ClerkME account.
+3. ClerkME queues a separate `recording_drive_copies` job for that user and session.
+4. The scheduled Worker reads the temporary R2 MP4 and uploads a separate file to that user's `ClerkME Lecture Recordings` Drive folder.
+5. Once Google Drive confirms the file, ClerkME displays the user's Drive copy link.
 
-Use the existing Google OAuth **Web application** client already associated with ClerkME where possible. This avoids changing the Google client ID used by student sign-in.
+Each attendee who wants their own permanent copy must link their own Google Drive once. The host's Drive connection is not reused to write into attendees' personal accounts. An attendee can still watch and download through ClerkME without linking Google Drive.
 
-1. In Google Cloud Console, select the project used for ClerkME and enable **Google Drive API**.
-2. Open **APIs & Services → Credentials** and edit the existing OAuth 2.0 Web client.
-3. Add these authorised JavaScript origins:
-   - \`https://clerkme.com.ng\`
-   - \`https://www.clerkme.com.ng\`
-4. Add these authorised redirect URIs:
-   - \`https://clerkme.com.ng/api/google-drive/callback\`
-   - \`https://www.clerkme.com.ng/api/google-drive/callback\`
-5. In the OAuth consent configuration, make sure the app requests \`openid\`, \`email\` and \`https://www.googleapis.com/auth/drive.file\`. ClerkME requests the narrow \`drive.file\` scope rather than access to a lecturer's entire Drive.
-6. Copy the OAuth client **secret**. Do not put it in source code, a browser variable, a GitHub commit or a message.
+## Cloudflare bindings and scheduled Worker
 
-For a short development test, the OAuth consent screen can remain in Testing and the lecturer Google account can be added as a test user. **Do not leave a production lecturer account on a Testing-only OAuth app:** Google's current OAuth rules limit refresh tokens issued to external apps in Testing to seven days when the app requests scopes beyond basic profile/email. Publish the app to Production before relying on long-lived Drive connections. The `drive.file` scope is the narrow, non-sensitive Drive scope and is recommended by Google; follow the basic OAuth app verification steps presented in Google Cloud Console. See [Google's refresh-token lifetime guidance](https://developers.google.com/identity/protocols/oauth2) and [Drive scope guidance](https://developers.google.com/workspace/drive/api/guides/api-specific-auth).
+The dedicated bucket binding is:
 
-## Cloudflare Pages production secrets
+| Environment | Binding | Bucket |
+|---|---|---|
+| Pages production | `RECORDINGS` | `clerkme-recordings` |
+| Pages preview | `RECORDINGS` | `clerkme-recordings` |
+| `clerkme-lecture-recordings` Worker | `RECORDINGS` | `clerkme-recordings` |
 
-In **Cloudflare → Workers & Pages → clerkmd → Settings → Variables and Secrets → Production**, add:
+The Worker also uses the existing production D1 database and these existing variables/secrets:
 
-- \`GOOGLE_CLIENT_SECRET\`: the OAuth Web client secret copied from Google Cloud.
-- \`GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY\`: a base64-encoded 32-byte random key.
+- `GOOGLE_CLIENT_ID` — existing ClerkME Google OAuth client ID.
+- `GOOGLE_CLIENT_SECRET` — the matching OAuth client secret.
+- `GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY` — the same base64-encoded 32-byte key used by Pages to encrypt Drive refresh tokens.
 
-The existing \`GOOGLE_CLIENT_ID\` value is reused. Do not replace it unless you are deliberately changing ClerkME's sign-in OAuth client.
+The scheduled trigger is every minute (`* * * * *`). It processes the lecture and Study Room delivery queues, processes one optional personal Drive-copy job, and deletes expired R2 objects. Keep the cron trigger active.
 
-Generate an encryption key locally; do not send it in chat or commit it to GitHub.
-
-PowerShell:
-\`\`\`powershell
-[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-\`\`\`
-
-OpenSSL:
-\`\`\`bash
-openssl rand -base64 32
-\`\`\`
-
-Keep a secure backup of the encryption key. Refresh tokens already stored in D1 cannot be decrypted if this key is lost or changed.
+The R2 lifecycle rule is scoped only to the `recordings/` prefix with an age of 604800 seconds. It does not apply to ClerkME source materials or status media.
 
 ## Database migration
 
-Apply \`migrations/0025_lecture_recordings_google_drive.sql\` to the **production** \`clerkme\` D1 database after the code is deployed and before using the new endpoints.
+The R2 storage fields and per-user Drive-copy queue are introduced in:
 
-Use the D1 database's SQL console in Cloudflare and execute the migration file exactly once. Do not apply it to the preview database when you intend to connect the production ClerkME domain.
+`migrations/0027_private_r2_recordings.sql`
 
-## Deploy the scheduled recording Worker
+The migration adds `recording_r2_key` and `recording_expires_at` to `lecture_sessions` and `study_rooms`, and creates `recording_drive_copies` with per-user idempotency and retry state.
 
-Deploy the separate worker from the repository root:
+Apply it once to the production `clerkme` D1 database before deploying code that reads these fields. It has already been applied to the current production database.
 
-\`\`\`bash
-npx wrangler deploy --config workers/lecture-recordings/wrangler.toml
-\`\`\`
+## RealtimeKit webhook
 
-In **Cloudflare → Workers & Pages → clerkme-lecture-recordings → Settings → Variables and Secrets**, add the following secrets/variables to the Worker as well:
+The registered webhook remains:
 
-- \`GOOGLE_CLIENT_ID\`: the same Web OAuth client ID used by ClerkME.
-- \`GOOGLE_CLIENT_SECRET\`: the same OAuth client secret.
-- \`GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY\`: the exact same encryption key used by Pages.
-
-The Worker already declares the production D1 binding to \`clerkme\` and runs a scheduled trigger every minute. Confirm the deployment is active and the cron trigger is visible.
-
-## Register the RealtimeKit webhook
-
-In Cloudflare RealtimeKit, open the ClerkME app's **Webhooks** settings and register:
-
-- URL: \`https://clerkme.com.ng/api/webhooks/realtimekit\`
-- Event: \`recording.statusUpdate\`
+- URL: `https://clerkme.com.ng/api/webhooks/realtimekit`
+- Event: `recording.statusUpdate`
 - Enabled: Yes
 
-The endpoint verifies the \`rtk-signature\` against RealtimeKit's published RSA public key before it accepts any event. It returns a success response only after the event has been stored as a D1 job.
+The endpoint verifies the `rtk-signature` before queuing an upload. It stores the temporary download URL and file metadata in D1 so the scheduled Worker can transfer the video independently of the live meeting.
 
-## Test plan
+## Operational checks
 
-Use a short test lecture with consenting test participants and no patient-identifiable material.
+After a deployment, verify:
 
-1. Sign in as a lecturer and open the Virtual Lecture Hall.
-2. Connect Google Drive and confirm the connected account shown in ClerkME.
-3. Start a short test lecture with a second ClerkME account.
-4. The lecturer starts recording. Confirm the recording notice is visible to all participants.
-5. Stop the recording, or end the lecture. The room should remain usable while the upload runs in the background.
-6. Wait for the recording state to reach **Recording ready**. Verify that the MP4 appears in the lecturer's Drive folder.
-7. Confirm that the lecturer and the attendee can open the recording, and that a non-attendee cannot see its URL.
-8. Confirm a new test lecture can be recorded after the first transfer has completed.
+1. The `clerkme-recordings` bucket exists and remains private.
+2. Pages production and preview both have the `RECORDINGS` R2 binding.
+3. The `clerkme-lecture-recordings` Worker has its `DB`, Google credentials and `RECORDINGS` bindings and its one-minute cron trigger is active.
+4. A short test lecture can be recorded without connecting Google Drive.
+5. The completed video appears in the ClerkME recording list for the host and a test participant who actually joined.
+6. Watch, seek and download work while the recording is within its seven-day window.
+7. A test user can request a Drive copy and sees a personal Drive link after the asynchronous upload is complete.
+8. A non-attendee cannot open the recording URL.
+9. Expired records are no longer served, and the Worker deletes their R2 objects.
 
-## Operational notes
-
-- Each lecturer owns the Drive copy for their lectures. If that Google account is disconnected, deleted or loses access, its recordings may become unavailable.
-- The MP4 is shared with the Google email on the attendee's ClerkME profile. The attendee should open Drive with that same Google account.
-- A student's access grant can fail independently. ClerkME retries failed grants and only exposes the watch link after that attendee's permission has succeeded.
-- RealtimeKit keeps its copy temporarily while ClerkME transfers it; the worker should be monitored for failed jobs.
-- The worker sends at most eight attendee permission requests per scheduled execution to avoid a large burst of subrequests.
-- This first version records the RealtimeKit meeting output. Do not discuss patient-identifiable cases or display identifiable patient information during a recorded lecture.
+Use consenting test accounts and non-clinical or fully de-identified test content.
