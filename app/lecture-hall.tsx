@@ -182,14 +182,19 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     }
   }, []);
 
-  useEffect(() => { void loadDriveStatus(); }, [loadDriveStatus]);
+  // Lecture Hall and Study Rooms share one host-owned Drive connection.
+  // Refresh whenever this persistent workspace becomes active so a Drive
+  // connection made from Study Rooms is picked up without reconnecting.
+  useEffect(() => {
+    if (isActive) void loadDriveStatus();
+  }, [isActive, loadDriveStatus]);
 
   useEffect(() => {
     const url = new URL(window.location.href);
     const result = url.searchParams.get("drive");
     if (!result) return;
     setNotice(
-      result === "connected" ? "Google Drive is connected. New lecture recordings will be saved to its ClerkME Lecture Recordings folder."
+      result === "connected" ? "Google Drive is connected for both Study Rooms and Lecture Hall. Recordings will use the same ClerkME Lecture Recordings folder."
         : result === "reauthorise" ? "Google did not return offline access. Remove ClerkME from your Google Account connections, then connect Drive again."
         : result === "expired" ? "The Google Drive connection attempt expired. Please try again."
         : "Google Drive could not be connected. Check the OAuth setup and try again."
@@ -228,7 +233,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const setLectureRecording = async (action: "start" | "stop") => {
     if (!joinSession || joinSession.role !== "presenter" || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. The video and audio will be saved to your connected Google Drive and shared with attendees who joined."
+      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. The video and audio will be saved to the host Drive already connected to your ClerkME account (the same connection used by Study Rooms) and shared with attendees who joined."
     )) return;
     setRecordingBusy(true);
     setRecordingError("");
@@ -862,11 +867,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
               {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => window.location.assign("/api/google-drive/connect")} disabled={driveLoading}>
-                {driveLoading ? "Checking Drive…" : driveConnected ? "Drive connected · Change account" : "Connect Google Drive"}
+                {driveLoading ? "Checking host Drive…" : driveConnected ? "Host Drive connected · Change account" : "Connect host Drive once"}
               </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
-            {canCreate && <p className="lecture-hall-drive-caption">{driveConnected ? "Recordings will be saved to " + (driveEmail || "your connected Google Drive") + "." : "Connect Drive once to save lecture recordings outside ClerkME."}</p>}
+            {canCreate && <p className="lecture-hall-drive-caption">{driveConnected
+              ? "Using the same host Drive already connected for Study Rooms: " + (driveEmail || "your Google account") + ". No second connection is needed."
+              : "Connect Google Drive once for your host account. ClerkME reuses that same connection for Study Rooms and Lecture Hall; attendees do not connect their own Drive."}</p>}
           </div>
           <div className="lecture-hall-hero-art" aria-hidden="true">
             <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
@@ -930,8 +937,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       : recordingStatus === "error"
                         ? (recordingError || "The recording could not be delivered.")
                         : joinSession.role === "presenter"
-                          ? "Save this lecture to the Google Drive account connected by the lecturer."
-                          : "The lecturer has not started a recording."}</p>
+                          ? driveConnected
+                            ? "Save this lecture to your existing host Drive connection. It is the same Drive used for Study Rooms."
+                            : "Connect Google Drive once for your host account. A connection made from Study Rooms is reused here."
+                          : "The lecturer has not started a recording. If one is made, it will be saved to the lecturer's Drive and shared with attendees; you do not need to connect your own Drive."}</p>
                 <small>Everyone in the room must be informed before recording. Use fictional or de-identified clinical material only.</small>
                 {recordingError && recordingStatus !== "error" && <small className="lecture-hall-recording-error">{recordingError}</small>}
               </div>
@@ -939,7 +948,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy || !driveConnected}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
                 {recordingStatus === "ready" && recordingUrl && <a className="lecture-hall-primary lecture-hall-recording-watch" href={recordingUrl} target="_blank" rel="noreferrer">Watch recording</a>}
-                {joinSession.role === "presenter" && !driveConnected && recordingStatus !== "recording" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Connect Drive</button>}
+                {joinSession.role === "presenter" && !driveConnected && recordingStatus !== "recording" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Connect host Drive once</button>}
               </div>
             </section>}
             <section className="lecture-hall-learning-tools">
