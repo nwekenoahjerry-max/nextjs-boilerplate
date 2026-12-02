@@ -613,6 +613,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }
   };
 
+  // Verify RealtimeKit quietly in the background; users do not need a test button.
+  useEffect(() => {
+    if (!isActive) return;
+    void checkConnection();
+    const interval = window.setInterval(() => void checkConnection(), 60_000);
+    return () => window.clearInterval(interval);
+  }, [isActive]);
+
   const saveRoomRecordingToDrive = async (roomId: string) => {
     if (!roomId || driveCopyBusyId) return;
     setDriveCopyBusyId(roomId);
@@ -2241,9 +2249,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <div className="study-rooms-section-heading">
               <div><span className="study-rooms-eyebrow">YOUR COLLABORATION SPACE</span><h2>My study rooms</h2><p>Rooms you host or have been invited to join.</p></div>
               <div className="study-rooms-heading-actions">
-                <button type="button" className="study-rooms-secondary" onClick={() => void checkConnection()} disabled={checkingConnection}>
-                  {checkingConnection ? "Checking connection…" : "Test connection"}
-                </button>
                 <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
               </div>
             </div>

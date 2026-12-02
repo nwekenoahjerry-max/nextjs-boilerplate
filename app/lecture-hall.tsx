@@ -964,6 +964,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const upcoming = sessions.filter(item => item.status === "scheduled");
   const live = sessions.filter(item => item.status === "live");
   const past = sessions.filter(item => item.status === "ended" || item.status === "cancelled");
+  const lectureRecordings = sessions.filter(item => Boolean(item.recording_url));
 
   return (
     <section className={"lecture-hall-workspace" + (joinSession ? " is-in-session" : "")} aria-label="ClerkME Virtual Lecture Hall">
@@ -975,6 +976,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <p>A focused teaching space for live lectures, shared blackboards, class questions and quick knowledge checks — all inside ClerkME.</p>
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
+              <a className="lecture-hall-outline" href="#lecture-hall-recordings">My recordings <span aria-hidden="true">↓</span></a>
               {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => {
                 if (driveConnected) return;
                 try {
@@ -1009,6 +1011,30 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <article><span className="lecture-hall-stat-icon">▣</span><div><strong>{upcoming.length}</strong><span>Upcoming lectures</span></div></article>
           <article><span className="lecture-hall-stat-icon">♧</span><div><strong>{sessions.length}</strong><span>In your lecture list</span></div></article>
         </div>
+
+        <section className="lecture-hall-recordings" id="lecture-hall-recordings" aria-labelledby="lecture-hall-recordings-title">
+          <div className="lecture-hall-section-heading">
+            <div><span className="lecture-hall-eyebrow">READY TO WATCH</span><h2 id="lecture-hall-recordings-title">Lecture Hall recordings</h2><p>Recordings of lectures you hosted or joined. Videos remain available in ClerkME for seven days unless you save a personal Google Drive copy.</p></div>
+            <span className="lecture-hall-recordings-count">{lectureRecordings.length} available</span>
+          </div>
+          {lectureRecordings.length ? (
+            <div className="lecture-hall-recordings-grid">
+              {lectureRecordings.map(item => (
+                <article className="lecture-hall-recording-card" key={item.id}>
+                  <span className="lecture-hall-recording-card-icon" aria-hidden="true">▶</span>
+                  <div className="lecture-hall-recording-card-copy">
+                    <strong>{item.title}</strong>
+                    <small>{item.lecturer_name} · {new Date(item.ends_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small>
+                    {item.recording_expires_at && <small>Available until {new Date(item.recording_expires_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}
+                  </div>
+                  <a className="lecture-hall-recording-watch" href={item.recording_url || "#"} target="_blank" rel="noreferrer">Watch recording <span aria-hidden="true">↗</span></a>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="lecture-hall-recordings-empty"><span aria-hidden="true">▣</span><strong>No lecture recordings yet</strong><p>When a lecture you joined has finished recording and your access is ready, it will appear here automatically. You do not need to connect Google Drive.</p></div>
+          )}
+        </section>
 
         {pageError && <div className="lecture-hall-alert" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}>Dismiss</button></div>}
         {notice && <div className="lecture-hall-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
