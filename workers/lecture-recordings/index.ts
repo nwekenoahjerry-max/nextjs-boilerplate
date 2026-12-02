@@ -77,6 +77,14 @@ async function processRecordingJob(env: any, table: string, sessionTable: string
     ).bind(job.session_id).first();
     if (!session) throw new Error("The session associated with this recording no longer exists.");
 
+    // A session may be recorded again before an earlier upload finishes.
+    // Never let an older queued file replace the session's current recording.
+    if (session.recording_id !== job.recording_id) {
+      await env.DB.prepare("UPDATE " + table + " SET status = 'failed', download_url = '', locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
+        .bind("This upload was superseded by a newer recording in the same session.", job.id).run();
+      return;
+    }
+
     if (session.recording_r2_key && Number(session.recording_expires_at || 0) > Math.floor(Date.now() / 1000)) {
       await env.DB.prepare("UPDATE " + table + " SET status = 'completed', download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?")
         .bind(job.id).run();
