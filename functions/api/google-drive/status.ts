@@ -7,6 +7,8 @@ export const onRequestGet = async (context: AppContext) => {
   const connection = await getDriveConnection(context.env, user.id);
   return json({
     connected: Boolean(connection),
-    email: connection?.google_email || null
+    email: connection?.google_email || null,
+    clientId: context.env.GOOGLE_CLIENT_ID || null,
+    accountEmail: user.email
   });
 };
