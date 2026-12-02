@@ -539,6 +539,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         error: typeof recording.error === "string" ? recording.error : "",
         completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null
       });
+      if (/authorisation has expired or was revoked/i.test(String(recording.driveCopyError || ""))) {
+        setDriveConnected(false);
+      }
     } catch {
       // A short-lived status refresh failure must not interrupt the live room.
     }
