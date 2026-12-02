@@ -18,7 +18,6 @@ type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; a
 type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
 type Quiz = { id: string; title: string; durationMinutes: number; status: string; questions: { id: string; prompt: string; options: { id: string; text: string }[] }[]; startsAt: number; endsAt: number; submitted: boolean; result: { score: number; total: number; submittedAt: number } | null; isLecturer: boolean; expired: boolean };
 type Attendee = { user_id: string; full_name: string; participant_role: string; first_joined_at: number; last_joined_at: number; attended_seconds: number; join_count: number; active_since: number | null };
-type Instructor = { user_id: string; full_name: string; email: string; is_active: number; created_at: number };
 type MeetingLike = {
   join?: () => Promise<unknown>;
   leave?: () => Promise<unknown> | unknown;
@@ -94,7 +93,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [sessions, setSessions] = useState<LectureSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [canCreate, setCanCreate] = useState(false);
-  const [isAdmin, setIsAdmin] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
   const [driveConnected, setDriveConnected] = useState(false);
   const [driveEmail, setDriveEmail] = useState("");
@@ -149,10 +147,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [questionDraft, setQuestionDraft] = useState("");
   const [questionBusy, setQuestionBusy] = useState(false);
-  const [instructorPanel, setInstructorPanel] = useState(false);
-  const [instructors, setInstructors] = useState<Instructor[]>([]);
-  const [instructorEmail, setInstructorEmail] = useState("");
-  const [instructorBusy, setInstructorBusy] = useState(false);
   const [hostBusy, setHostBusy] = useState(false);
   const meetingMountRef = useRef<HTMLDivElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
@@ -168,7 +162,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       const data = await fetchJson("/api/lecture-hall");
       setSessions(Array.isArray(data.sessions) ? data.sessions as LectureSession[] : []);
       setCanCreate(Boolean(data.canCreate));
-      setIsAdmin(Boolean(data.isAdmin));
       setProviderReady(Boolean(data.providerReady));
     } catch (error) { setPageError(error instanceof Error ? error.message : "Your lectures could not be loaded."); }
     finally { setLoading(false); }
@@ -853,27 +846,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     finally { setHostBusy(false); }
   };
 
-  const openInstructorPanel = async () => {
-    setInstructorPanel(current => !current);
-    try {
-      const data = await fetchJson("/api/lecture-hall/instructors");
-      setInstructors(Array.isArray(data.instructors) ? data.instructors as Instructor[] : []);
-    } catch (error) { setPageError(error instanceof Error ? error.message : "Lecturer access could not be loaded."); }
-  };
-  const grantInstructor = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (instructorBusy) return;
-    setInstructorBusy(true);
-    try {
-      await fetchJson("/api/lecture-hall/instructors", { method: "POST", headers: jsonHeaders(), body: JSON.stringify({ email: instructorEmail, active: true }) });
-      setInstructorEmail("");
-      const data = await fetchJson("/api/lecture-hall/instructors");
-      setInstructors(Array.isArray(data.instructors) ? data.instructors as Instructor[] : []);
-      setNotice("Lecturer access has been granted.");
-    } catch (error) { setPageError(error instanceof Error ? error.message : "Lecturer access could not be granted."); }
-    finally { setInstructorBusy(false); }
-  };
-
   const activePage = currentPage(board);
   const upcoming = sessions.filter(item => item.status === "scheduled");
   const live = sessions.filter(item => item.status === "live");
@@ -915,18 +887,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         {!providerReady && <div className="lecture-hall-setup-alert"><strong>Lecture connection needs attention</strong><p>The server could not verify the webinar presets. Ask the ClerkME administrator to check the RealtimeKit credential and webinar preset configuration before starting a new session.</p></div>}
 
         <div className="lecture-hall-section-heading">
-          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Join a class you have been invited to, or open one of your own lectures.</p></div>
+          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
           <div className="lecture-hall-heading-actions">
-            {isAdmin && <button type="button" className="lecture-hall-outline" onClick={() => void openInstructorPanel()}>Manage lecturer access</button>}
             <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
           </div>
         </div>
-
-        {instructorPanel && isAdmin && <section className="lecture-hall-instructor-panel">
-          <div><span className="lecture-hall-eyebrow">LECTURER ACCESS</span><h3>Grant a verified ClerkME account permission to create lectures</h3><p>Only an administrator can grant or disable this capability. Students cannot promote themselves.</p></div>
-          <form onSubmit={grantInstructor}><input type="email" value={instructorEmail} onChange={event => setInstructorEmail(event.target.value)} placeholder="student@example.com" required/><button type="submit" className="lecture-hall-primary" disabled={instructorBusy}>{instructorBusy ? "Granting…" : "Grant lecturer access"}</button></form>
-          <div className="lecture-hall-instructor-list">{instructors.map(item => <div key={item.user_id}><span><strong>{item.full_name}</strong><small>{item.email}</small></span><span className={item.is_active ? "is-granted" : "is-revoked"}>{item.is_active ? "Lecturer" : "Disabled"}</span></div>)}</div>
-        </section>}
 
         {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading your lecture hall…</strong></div>
           : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
