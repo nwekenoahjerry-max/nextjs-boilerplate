@@ -15,11 +15,22 @@ export const onRequestGet = async (context: AppContext) => {
   const result = await context.env.DB.prepare(`
     SELECT s.id, s.owner_id, s.title, s.description, s.topic, s.visibility, s.status,
       s.starts_at, s.ends_at, s.timezone, s.max_participants, s.created_at,
-      s.recording_status, s.recording_file_name,
-      CASE WHEN s.owner_id = ? OR EXISTS (
-        SELECT 1 FROM lecture_recording_access ra
-        WHERE ra.lecture_id = s.id AND ra.user_id = ? AND ra.status = 'shared'
-      ) THEN s.recording_web_view_link ELSE NULL END AS recording_url,
+      s.recording_status, s.recording_file_name, s.recording_expires_at,
+      CASE
+        WHEN s.recording_r2_key IS NOT NULL AND s.recording_expires_at > unixepoch()
+          AND (s.owner_id = ? OR EXISTS (
+            SELECT 1 FROM lecture_attendance a2
+            WHERE a2.lecture_id = s.id AND a2.user_id = ? AND a2.first_joined_at IS NOT NULL
+          ))
+          THEN '/api/lecture-hall/' || s.id || '/recording-file'
+        WHEN s.recording_r2_key IS NULL AND (s.owner_id = ? OR EXISTS (
+          SELECT 1 FROM lecture_recording_access ra
+          WHERE ra.lecture_id = s.id AND ra.user_id = ? AND ra.status = 'shared'
+        )) THEN s.recording_web_view_link
+        ELSE NULL
+      END AS recording_url,
+      (SELECT c.status FROM recording_drive_copies c WHERE c.recording_type = 'lecture' AND c.recording_id = s.id AND c.user_id = ? LIMIT 1) AS recording_drive_copy_status,
+      (SELECT c.drive_web_view_link FROM recording_drive_copies c WHERE c.recording_type = 'lecture' AND c.recording_id = s.id AND c.user_id = ? LIMIT 1) AS recording_drive_copy_url,
       p.full_name AS lecturer_name,
       CASE WHEN s.owner_id = ? THEN 'presenter' ELSE 'viewer' END AS member_role,
       CASE WHEN s.owner_id = ? OR EXISTS (
@@ -34,7 +45,7 @@ export const onRequestGet = async (context: AppContext) => {
     ) OR (s.visibility = 'public' AND s.status IN ('scheduled','live'))
     ORDER BY CASE s.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, s.starts_at DESC
     LIMIT 80
-  `).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.id).all<Record<string, unknown>>();
+  `).bind(user.id, user.id, user.id, user.id, user.id, user.id, user.id, user.id, user.id, user.id, user.id).all<Record<string, unknown>>();
 
   let presetsReady = false;
   if (context.env.CLOUDFLARE_API_TOKEN?.trim()) {
