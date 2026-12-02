@@ -751,3 +751,22 @@ html[data-theme="dark"] .lecture-hall-back{background:#22364e;border-color:#3248
 }
 .lecture-hall-session-actions .lecture-hall-card-invite:disabled{opacity:.6;cursor:wait}
 .lecture-hall-session-actions .lecture-hall-recording-expiry{flex:1 0 100%}
+
+
+/* Lecture Hall recording library */
+.lecture-hall-recordings{display:grid;gap:14px;padding:22px;border:1px solid #e0e8f2;border-radius:17px;background:#fff;box-shadow:0 8px 28px rgba(16,45,90,.04);scroll-margin-top:24px}
+.lecture-hall-recordings .lecture-hall-section-heading{margin:0}
+.lecture-hall-recordings-count{flex:0 0 auto;padding:7px 11px;border-radius:999px;background:#edf3fb;color:#173b70;font-size:10px;font-weight:800}
+.lecture-hall-recordings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.lecture-hall-recording-card{display:flex;align-items:center;gap:12px;min-width:0;padding:14px;border:1px solid #e3eaf2;border-radius:13px;background:#fbfcfe}
+.lecture-hall-recording-card-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:12px;background:#102d5a;color:#fff;font-size:14px}
+.lecture-hall-recording-card-copy{display:grid;gap:5px;flex:1 1 auto;min-width:0}
+.lecture-hall-recording-card-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#102d5a;font-size:12px;font-weight:800}
+.lecture-hall-recording-card-copy small{color:#718197;font-size:10px;line-height:1.45}
+.lecture-hall-recording-watch{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;padding:10px 12px;border-radius:9px;background:#eaf4ef;color:#176a4c;font-size:10px;font-weight:800;text-decoration:none}
+.lecture-hall-recording-watch:hover{background:#dcefe5}
+.lecture-hall-recordings-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:112px;padding:20px;border:1px dashed #d2dce8;border-radius:13px;background:#fafcff;text-align:center}
+.lecture-hall-recordings-empty>span{color:#8192a8;font-size:23px}
+.lecture-hall-recordings-empty strong{color:#284766;font-size:12px}
+.lecture-hall-recordings-empty p{max-width:540px;margin:0;color:#718197;font-size:10px;line-height:1.65}
+@media(max-width:760px){.lecture-hall-recordings{padding:15px;border-radius:14px}.lecture-hall-recordings-grid{grid-template-columns:minmax(0,1fr)}.lecture-hall-recording-card{align-items:flex-start;flex-wrap:wrap}.lecture-hall-recording-card-copy{flex-basis:calc(100% - 58px)}.lecture-hall-recording-watch{margin-left:54px}}
