@@ -201,7 +201,7 @@ async function claimDriveCopy(env: any) {
     "UPDATE recording_drive_copies SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
     "WHERE id = (SELECT id FROM recording_drive_copies WHERE ((status IN ('queued','retry') AND next_attempt_at <= unixepoch()) " +
     "OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch())) ORDER BY created_at ASC LIMIT 1) " +
-    "RETURNING id, recording_type, recording_id, user_id, attempts"
+    "RETURNING id, recording_type, recording_id, session_id, user_id, attempts"
   ).first();
 }
 
@@ -212,9 +212,12 @@ async function processDriveCopy(env: any) {
     const type = job.recording_type === "study_room" ? "study_room" : "lecture";
     const table = type === "study_room" ? "study_rooms" : "lecture_sessions";
     const session = await env.DB.prepare(
-      "SELECT id, title, recording_r2_key, recording_expires_at, recording_file_name FROM " + table + " WHERE id = ? LIMIT 1"
-    ).bind(job.recording_id).first();
-    if (!session?.recording_r2_key || Number(session.recording_expires_at || 0) <= Math.floor(Date.now() / 1000)) {
+      "SELECT id, recording_id, title, recording_r2_key, recording_expires_at, recording_file_name FROM " + table + " WHERE id = ? LIMIT 1"
+    ).bind(job.session_id).first();
+    if (!session || session.recording_id !== job.recording_id) {
+      throw new Error("The recording was replaced by a newer session recording. Request a copy of the current recording instead.");
+    }
+    if (!session.recording_r2_key || Number(session.recording_expires_at || 0) <= Math.floor(Date.now() / 1000)) {
       throw new Error("This temporary recording expired before the Drive copy could be completed.");
     }
     const connection = await env.DB.prepare("SELECT google_email, refresh_token_encrypted FROM google_drive_connections WHERE user_id = ? LIMIT 1")
