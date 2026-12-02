@@ -443,8 +443,8 @@ function PublicLanding() {
         </p>
         <nav className="public-footer-contact" aria-label="Legal and contact links">
           <strong>Legal & contact</strong>
-          <a href="/privacy">Privacy Policy</a>
-          <a href="/terms">Terms of Service</a>
+          <a href="/privacy-policy.html">Privacy Policy</a>
+          <a href="/terms-of-service.html">Terms of Service</a>
           <a href="mailto:nwekenoahjerry@gmail.com">nwekenoahjerry@gmail.com</a>
           <small>Designed by Noah Chidindu Nweke</small>
         </nav>
