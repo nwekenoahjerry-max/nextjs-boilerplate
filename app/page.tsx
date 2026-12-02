@@ -436,11 +436,18 @@ function PublicLanding() {
           ClerkME is an educational learning companion. AI-generated content may contain errors and should be checked
           against original learning resources, current local guidance and clinical supervision. Do not upload identifiable patient information.
         </p>
-        <div className="public-footer-contact">
-          <strong>Contact</strong>
+        <p className="public-footer-disclaimer">
+          Connecting Google Drive is optional. When you connect it, ClerkMe uses the Google permissions shown on the consent screen
+          only to provide the Drive features you request. Our use of information received from Google APIs complies with the
+          Google API Services User Data Policy, including Limited Use requirements.
+        </p>
+        <nav className="public-footer-contact" aria-label="Legal and contact links">
+          <strong>Legal & contact</strong>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
           <a href="mailto:nwekenoahjerry@gmail.com">nwekenoahjerry@gmail.com</a>
           <small>Designed by Noah Chidindu Nweke</small>
-        </div>
+        </nav>
       </footer>
     </main>
   );
