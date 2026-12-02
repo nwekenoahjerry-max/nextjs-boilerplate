@@ -1731,3 +1731,5 @@ html[data-theme="dark"] .study-rooms-filter-options{background:#14243a;border-co
 html[data-theme="dark"] .study-rooms-filter-options button.is-active{background:#29415e;color:#fff}
 html[data-theme="dark"] .study-rooms-quiet-link{color:#d7e6f7}html[data-theme="dark"] .study-rooms-quiet-link:hover{background:#263c55}
 html[data-theme="dark"] .study-rooms-primary{background:#d8e5f4;border-color:#d8e5f4;color:#102d5a}
+
+html[data-theme="dark"] .study-rooms-stat-row strong{color:#e6eef8}
