@@ -971,8 +971,20 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <p>A focused teaching space for live lectures, shared blackboards, class questions and quick knowledge checks — all inside ClerkME.</p>
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
-              {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => window.location.assign("/api/google-drive/connect")} disabled={driveLoading}>
-                {driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive linked · Optional copies" : "Link Google Drive (optional)"}
+              {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => {
+                if (driveConnected) return;
+                try {
+                  const authorisation = beginGoogleDriveAuthorisation();
+                  if (authorisation) void authorisation.then(connection => {
+                    setDriveConnected(true);
+                    setDriveEmail(connection.email);
+                    setNotice("Google Drive is connected. You can now save permanent copies of recordings.");
+                  }).catch(error => setPageError(error instanceof Error ? error.message : "Google Drive could not be connected."));
+                } catch (error) {
+                  setPageError(error instanceof Error ? error.message : "Google Drive could not be connected.");
+                }
+              }} disabled={driveLoading || !driveAuthReady || !driveClientId || driveConnected}>
+                {driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive linked · Optional copies" : !driveAuthReady ? "Loading secure Google connection…" : "Link Google Drive (optional)"}
               </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
