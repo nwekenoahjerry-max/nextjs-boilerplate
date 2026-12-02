@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { clinicalUnits } from "../lib/learning-content";
 import type { QuestionBankItem } from "../lib/question-bank";
@@ -20,14 +20,6 @@ const loadAskClerkMePanel = () => import("./ask-clerkme");
 const loadStudyRooms = () => import("./study-rooms");
 const loadLectureHall = () => import("./lecture-hall");
 const loadMessagingHub = () => import("./messaging-hub");
-const loadUnitClerkingData = () => import("../lib/unit-clerking");
-
-const workspacePreloaders: Array<() => Promise<unknown>> = [
-  loadMaterialsPanel, loadVideoLibraryPanel, loadClinicalGuides,
-  loadFlashcardsPanel, loadLearningQuestionBank, loadMessagingHub,
-  loadClinicalSimulation, loadAdaptiveFlightGame, loadAskClerkMePanel, loadStudyRooms, loadLectureHall,
-  loadUnitClerkingData
-];
 // Keep the fallback quiet and still; the workspace chunks are warmed together
 // after authentication so normal navigation does not show a rolling loader.
 const deferredPanel = () => <div className="cmh-panel-loading" role="status" aria-live="polite"><span>Opening workspace…</span></div>;
@@ -736,6 +728,10 @@ export default function Home() {
 
   const mobileAccountCloseRef = useRef<HTMLButtonElement>(null);
   const selectSection = (id: string, messagingSection?: "chats"|"connections") => {
+    if (id !== active) {
+      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+    }
     setActive(id);
     setVisitedSections(current => current.has(id) ? current : new Set(current).add(id));
     if (id === "messages") setMessagingInitialSection(messagingSection || "chats");
@@ -796,17 +792,6 @@ export default function Home() {
   const [complaint, setComplaint] = useState("");
   const [saved, setSaved] = useState(false);
   const [authUser, setAuthUser] = useState<{id:string;name:string;email:string;profileComplete:number;role?:string}|null>(null);
-  // Warm every major workspace chunk in parallel immediately after sign-in.
-  // This avoids serial chunk-loading pauses when students move between tools.
-  useEffect(() => {
-    if (!authUser?.id) return;
-    let cancelled = false;
-    const timer = window.setTimeout(() => {
-      if (!cancelled) void Promise.allSettled(workspacePreloaders.map(load => load()));
-    }, 100);
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [authUser?.id]);
-
   // Keep the student's reminder schedule aligned with the device's IANA timezone.
   // The server only writes when the timezone actually changes.
   useEffect(() => {
@@ -1082,7 +1067,7 @@ export default function Home() {
     }
   }, []);
 
-  useLayoutEffect(() => {
+  useEffect(() => {
     void checkAuthSession();
   }, [checkAuthSession]);
 

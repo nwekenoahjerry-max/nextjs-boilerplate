@@ -2244,3 +2244,44 @@ html[data-theme="dark"] .home-dashboard-refresh .home-progress-copy span { color
   .home-dashboard-refresh .home-progress-card { transition: none; }
   .home-dashboard-refresh .home-progress-card:hover { transform: none; }
 }
+
+
+/* UX repair: keep Home naturally scrollable on phones.
+   The previous viewport-locked Home panel clipped dashboard content below the fold. */
+@media (max-width: 760px) {
+  .app-shell.home-overview-shell {
+    height: auto !important;
+    min-height: 100vh !important;
+    min-height: 100dvh !important;
+    padding-bottom: calc(86px + env(safe-area-inset-bottom)) !important;
+    overflow: visible !important;
+  }
+  .app-shell.home-overview-shell .main-area.home-dashboard-active {
+    height: auto !important;
+    min-height: calc(100dvh - 74px - env(safe-area-inset-bottom)) !important;
+    overflow: visible !important;
+  }
+  .app-shell.home-overview-shell .main-area.home-dashboard-active > .content {
+    height: auto !important;
+    min-height: 0 !important;
+    padding-bottom: 24px !important;
+    overflow: visible !important;
+  }
+}
+
+/* Keep the full desktop workspace menu reachable on short screens. */
+@media (min-width: 761px) {
+  .app-shell > .sidebar {
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #c4d0de transparent;
+  }
+}
+
+/* Do not translate the Home dashboard into place after authentication. */
+.home-overview-shell .main-area.home-dashboard-active > .content {
+  animation: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}

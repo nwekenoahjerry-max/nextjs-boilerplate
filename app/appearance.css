@@ -2858,3 +2858,9 @@ html[data-theme="dark"] .profile-page .profile-card .profile-search-picker-optio
 }
 
 
+
+
+/* Keep the authentication hand-off calm and avoid a pulsing loading screen. */
+.session-check-logo-loader {
+  animation: none !important;
+}

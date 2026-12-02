@@ -511,9 +511,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     if (driveResult) {
       setNotice(
         driveResult === "connected" ? "Google Drive is connected. Study Room recordings will be saved to your Drive."
-          : driveResult === "reauthorise" ? "Google did not return offline access. Please reconnect Drive and approve offline access."
+          : driveResult === "reauthorise" ? "Google did not grant ongoing recording permission. Please approve recording storage once more."
           : driveResult === "expired" ? "The Google Drive connection attempt expired. Please try again."
-          : "Google Drive could not be connected. Check the OAuth configuration and try again."
+          : "Recording storage could not be enabled. Please try again."
       );
       url.searchParams.delete("drive");
       window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -2062,7 +2062,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                 <button type="button" className="study-rooms-dock-button" onClick={() => void createRoomInvite(activeRoomId, joinSession.title)} disabled={!activeRoomId || inviteRoomId === activeRoomId}>{inviteRoomId === activeRoomId ? "Preparing link…" : "＋ Invite classmates"}</button>
                 <button type="button" className={"study-rooms-dock-button" + (cohostPanelOpen ? " is-active" : "")} onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>
                 {!driveConnected
-                  ? <button type="button" className="study-rooms-dock-button study-rooms-record-button" onClick={() => window.location.assign("/api/google-drive/connect?returnTo=rooms")} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : "Connect Google Drive"}</button>
+                  ? <button type="button" className="study-rooms-dock-button study-rooms-record-button" onClick={() => window.location.assign("/api/google-drive/connect?returnTo=rooms")} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : "Enable recording storage"}</button>
                   : <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>}
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}

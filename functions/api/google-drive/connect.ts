@@ -15,13 +15,16 @@ export const onRequestGet = async (context: AppContext) => {
     "INSERT INTO google_drive_oauth_states (state_hash, user_id, return_to, expires_at, created_at) VALUES (?, ?, ?, unixepoch() + 600, unixepoch())"
   ).bind(await sha256(state), user.id, returnTo).run();
 
-  const redirectUri = new URL("/api/google-drive/callback", context.request.url).toString();
+  const requestUrl = new URL(context.request.url);
+  const oauthOrigin = requestUrl.hostname.toLowerCase() === "www.clerkme.com.ng" ? "https://clerkme.com.ng" : requestUrl.origin;
+  const redirectUri = new URL("/api/google-drive/callback", oauthOrigin).toString();
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", context.env.GOOGLE_CLIENT_ID);
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("response_type", "code");
   url.searchParams.set("scope", "openid email https://www.googleapis.com/auth/drive.file");
   url.searchParams.set("access_type", "offline");
+  url.searchParams.set("login_hint", user.email);
   url.searchParams.set("include_granted_scopes", "true");
   url.searchParams.set("state", state);
   return Response.redirect(url.toString(), 302);

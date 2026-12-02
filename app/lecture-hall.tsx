@@ -197,7 +197,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       result === "connected" ? "Google Drive is connected for both Study Rooms and Lecture Hall. Recordings will use the same ClerkME Lecture Recordings folder."
         : result === "reauthorise" ? "Google did not return offline access. Remove ClerkME from your Google Account connections, then connect Drive again."
         : result === "expired" ? "The Google Drive connection attempt expired. Please try again."
-        : "Google Drive could not be connected. Check the OAuth setup and try again."
+        : "Recording storage could not be enabled. Please try again."
     );
     url.searchParams.delete("drive");
     window.history.replaceState({}, "", url.pathname + url.search + url.hash);
@@ -867,7 +867,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
               {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => window.location.assign("/api/google-drive/connect")} disabled={driveLoading}>
-                {driveLoading ? "Checking host Drive…" : driveConnected ? "Host Drive connected · Change account" : "Connect host Drive once"}
+                {driveLoading ? "Checking recording storage…" : driveConnected ? "Recording storage enabled · Change account" : "Enable recording storage"}
               </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
@@ -939,7 +939,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                         : joinSession.role === "presenter"
                           ? driveConnected
                             ? "Save this lecture to your existing host Drive connection. It is the same Drive used for Study Rooms."
-                            : "Connect Google Drive once for your host account. A connection made from Study Rooms is reused here."
+                            : "Enable recording storage once. Permission already approved in Study Rooms is reused here."
                           : "The lecturer has not started a recording. If one is made, it will be saved to the lecturer's Drive and shared with attendees; you do not need to connect your own Drive."}</p>
                 <small>Everyone in the room must be informed before recording. Use fictional or de-identified clinical material only.</small>
                 {recordingError && recordingStatus !== "error" && <small className="lecture-hall-recording-error">{recordingError}</small>}
