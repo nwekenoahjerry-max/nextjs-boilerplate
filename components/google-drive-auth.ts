@@ -14,7 +14,7 @@ type GoogleCodeClientConfig = {
   ux_mode: "popup";
   include_granted_scopes: boolean;
   select_account: boolean;
-  hint?: string;
+  login_hint?: string;
   callback: (response: GoogleCodeResponse) => void;
   error_callback?: (error: { type?: string }) => void;
 };
@@ -111,7 +111,7 @@ export function authoriseGoogleDrive(clientId: string, accountHint?: string): Pr
       ux_mode: "popup",
       include_granted_scopes: true,
       select_account: false,
-      ...(accountHint ? { hint: accountHint } : {}),
+      ...(accountHint ? { login_hint: accountHint } : {}),
       callback: async (response) => {
         if (response.error) {
           fail(response.error_description || "Google did not approve the Drive permission request.");
