@@ -6,21 +6,19 @@ import ClerkMeBrand from "../../components/clerkme-brand";
 import type { GoogleCodeClient, GoogleCodeClientConfig } from "../../components/google-drive-auth";
 
 
-declare global {
-  interface Window {
-    google?: {
-      accounts: {
-        id: {
-          initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void;
-          renderButton: (element: HTMLElement, options: Record<string, unknown>) => void;
-        };
-        oauth2?: {
-          initCodeClient: (config: GoogleCodeClientConfig) => GoogleCodeClient;
-        };
+type LoginGoogleWindow = Window & {
+  google?: {
+    accounts: {
+      id: {
+        initialize: (config: { client_id: string; callback: (response: { credential: string }) => void }) => void;
+        renderButton: (element: HTMLElement, options: Record<string, unknown>) => void;
+      };
+      oauth2?: {
+        initCodeClient: (config: GoogleCodeClientConfig) => GoogleCodeClient;
       };
     };
-  }
-}
+  };
+};
 
 type AuthMode = "signin" | "signup" | "forgot" | "pending";
 
@@ -97,8 +95,9 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (!clientId || !scriptReady || !window.google || !buttonRef.current) return;
-    window.google.accounts.id.initialize({
+    const googleWindow = window as LoginGoogleWindow;
+    if (!clientId || !scriptReady || !googleWindow.google || !buttonRef.current) return;
+    googleWindow.google.accounts.id.initialize({
       client_id: clientId,
       callback: async ({ credential }) => {
         setBusy(true);
@@ -121,7 +120,7 @@ export default function LoginPage() {
       }
     });
     buttonRef.current.innerHTML = "";
-    window.google.accounts.id.renderButton(buttonRef.current, {
+    googleWindow.google.accounts.id.renderButton(buttonRef.current, {
       theme: isDarkMode ? "filled_black" : "outline", size: "large", shape: "rectangular", text: "continue_with", width: 310
     });
   }, [clientId, scriptReady, mode, isDarkMode]);
