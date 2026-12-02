@@ -10,7 +10,8 @@ type LectureSession = {
   starts_at: number; ends_at: number; timezone: string; max_participants: number;
   lecturer_name: string; member_role: "presenter" | "viewer";
   participant_count: number; live_count: number; is_member: number | boolean;
-  recording_status?: string; recording_file_name?: string | null; recording_url?: string | null;
+  recording_status?: string; recording_file_name?: string | null; recording_expires_at?: number | null;
+  recording_url?: string | null; recording_drive_copy_status?: string | null; recording_drive_copy_url?: string | null;
 };
 type JoinSession = { authToken: string; meetingId: string; title: string; role: "presenter" | "viewer"; lectureId: string; expiresAt: number };
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
@@ -99,9 +100,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [driveLoading, setDriveLoading] = useState(false);
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
   const [recordingUrl, setRecordingUrl] = useState("");
+  const [recordingDownloadUrl, setRecordingDownloadUrl] = useState("");
+  const [recordingExpiresAt, setRecordingExpiresAt] = useState<number | null>(null);
+  const [recordingDriveCopyStatus, setRecordingDriveCopyStatus] = useState("not_requested");
+  const [recordingDriveCopyUrl, setRecordingDriveCopyUrl] = useState("");
+  const [recordingDriveCopyError, setRecordingDriveCopyError] = useState("");
   const [recordingFileName, setRecordingFileName] = useState("");
   const [recordingError, setRecordingError] = useState("");
   const [recordingBusy, setRecordingBusy] = useState(false);
+  const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -207,6 +214,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     if (!joinSession) {
       setRecordingStatus("not_recorded");
       setRecordingUrl("");
+      setRecordingDownloadUrl("");
+      setRecordingExpiresAt(null);
+      setRecordingDriveCopyStatus("not_requested");
+      setRecordingDriveCopyUrl("");
+      setRecordingDriveCopyError("");
       setRecordingFileName("");
       setRecordingError("");
       return;
@@ -219,6 +231,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const recording = data.recording || {};
         setRecordingStatus(typeof recording.status === "string" ? recording.status : "not_recorded");
         setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+        setRecordingDownloadUrl(typeof recording.downloadUrl === "string" ? recording.downloadUrl : "");
+        setRecordingExpiresAt(typeof recording.expiresAt === "number" ? recording.expiresAt : null);
+        setRecordingDriveCopyStatus(typeof recording.driveCopyStatus === "string" ? recording.driveCopyStatus : "not_requested");
+        setRecordingDriveCopyUrl(typeof recording.driveCopyUrl === "string" ? recording.driveCopyUrl : "");
+        setRecordingDriveCopyError(typeof recording.driveCopyError === "string" ? recording.driveCopyError : "");
         setRecordingFileName(typeof recording.fileName === "string" ? recording.fileName : "");
         setRecordingError(typeof recording.error === "string" ? recording.error : "");
       } catch {
@@ -231,30 +248,82 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   }, [joinSession]);
 
   const setLectureRecording = async (action: "start" | "stop") => {
-    if (!joinSession || joinSession.role !== "presenter" || recordingBusy) return;
+    if (!joinSession || (joinSession.role !== "presenter" && action !== "save-to-drive") || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. The video and audio will be saved to the host Drive already connected to your ClerkME account (the same connection used by Study Rooms) and shared with attendees who joined."
+      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. ClerkMe will keep the video in private temporary storage for seven days. The host and students who joined can watch or download it, and anyone can optionally save a permanent copy to their own Google Drive."
     )) return;
     setRecordingBusy(true);
     setRecordingError("");
     try {
-      const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording", {
-        method: "POST",
+      const response = await fetch("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording", {
+        method: "POST", credentials: "same-origin",
         headers: jsonHeaders(),
         body: JSON.stringify({ action })
       });
-      setRecordingStatus(typeof data.status === "string" ? data.status : (action === "start" ? "recording" : "uploading"));
+      const data = await response.json().catch(() => ({}));
+      if (data.code === "DRIVE_NOT_CONNECTED") {
+        setNotice("Connect Google Drive once to save a permanent copy. You will return to the Lecture Hall afterwards.");
+        window.location.assign("/api/google-drive/connect");
+        return;
+      }
+      if (!response.ok) throw new Error(data.error || "The recording action could not be completed.");
+      if (action === "save-to-drive") {
+        setRecordingDriveCopyStatus(data.status || "queued");
+        if (typeof data.driveCopyUrl === "string") setRecordingDriveCopyUrl(data.driveCopyUrl);
+      } else {
+        setRecordingStatus(typeof data.status === "string" ? data.status : (action === "start" ? "recording" : "uploading"));
+      }
       const refreshed = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording");
       const recording = refreshed.recording || {};
       setRecordingStatus(typeof recording.status === "string" ? recording.status : "not_recorded");
       setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+      setRecordingDownloadUrl(typeof recording.downloadUrl === "string" ? recording.downloadUrl : "");
+      setRecordingExpiresAt(typeof recording.expiresAt === "number" ? recording.expiresAt : null);
+      setRecordingDriveCopyStatus(typeof recording.driveCopyStatus === "string" ? recording.driveCopyStatus : "not_requested");
+      setRecordingDriveCopyUrl(typeof recording.driveCopyUrl === "string" ? recording.driveCopyUrl : "");
+      setRecordingDriveCopyError(typeof recording.driveCopyError === "string" ? recording.driveCopyError : "");
       setRecordingFileName(typeof recording.fileName === "string" ? recording.fileName : "");
       setRecordingError(typeof recording.error === "string" ? recording.error : "");
-      setNotice(action === "start" ? "Lecture recording has started." : "Recording stopped. ClerkME will transfer the finished video to Google Drive.");
+      setNotice(action === "start"
+        ? "Lecture recording has started."
+        : action === "stop"
+          ? "Recording stopped. ClerkMe is saving it to private temporary storage. It will be available to joined students for seven days."
+          : data.status === "completed"
+            ? "A permanent copy is already available in your Google Drive."
+            : "Your Google Drive copy has been queued. It will appear here when the transfer finishes.");
     } catch (error) {
       setRecordingError(error instanceof Error ? error.message : "The recording action could not be completed.");
     } finally {
       setRecordingBusy(false);
+    }
+  };
+
+  const saveLectureRecordingToDrive = async (lectureId: string) => {
+    if (!lectureId || driveCopyBusyId) return;
+    setDriveCopyBusyId(lectureId);
+    try {
+      const response = await fetch("/api/lecture-hall/" + encodeURIComponent(lectureId) + "/recording", {
+        method: "POST", credentials: "same-origin",
+        headers: jsonHeaders(),
+        body: JSON.stringify({ action: "save-to-drive" })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (data.code === "DRIVE_NOT_CONNECTED") {
+        setNotice("Connect Google Drive once to save a permanent copy. You will return to the Lecture Hall afterwards.");
+        window.location.assign("/api/google-drive/connect");
+        return;
+      }
+      if (!response.ok) throw new Error(data.error || "The recording could not be copied to Google Drive.");
+      setSessions(current => current.map(session => session.id === lectureId ? {
+        ...session,
+        recording_drive_copy_status: data.status || "queued",
+        recording_drive_copy_url: data.driveCopyUrl || session.recording_drive_copy_url || null
+      } : session));
+      setNotice(data.status === "completed" ? "A permanent copy is already available in your Google Drive." : "Your Drive copy has been queued. It will appear here when the transfer finishes.");
+    } catch (error) {
+      setPageError(error instanceof Error ? error.message : "The recording could not be copied to Google Drive.");
+    } finally {
+      setDriveCopyBusyId("");
     }
   };
 
@@ -867,13 +936,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
               {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => window.location.assign("/api/google-drive/connect")} disabled={driveLoading}>
-                {driveLoading ? "Checking recording storage…" : driveConnected ? "Recording storage enabled · Change account" : "Enable recording storage"}
+                {driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive linked · Optional copies" : "Link Google Drive (optional)"}
               </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
             {canCreate && <p className="lecture-hall-drive-caption">{driveConnected
-              ? "Using the same host Drive already connected for Study Rooms: " + (driveEmail || "your Google account") + ". No second connection is needed."
-              : "Enable recording storage once. Google uses your ClerkME email as the account hint where possible and asks only for permission to save recordings. The same Drive is used in Study Rooms and Lecture Hall; attendees do not need to connect their own Drive."}</p>}
+              ? "Google Drive is linked for optional permanent copies: " + (driveEmail || "your Google account") + ". Recording and seven-day playback work without it."
+              : "Recording works without Google Drive. Link it only when you want to save a permanent personal copy."}</p>}
           </div>
           <div className="lecture-hall-hero-art" aria-hidden="true">
             <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
@@ -931,24 +1000,27 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <p>{recordingStatus === "recording"
                   ? "Audio, video and shared screen content are being recorded."
                   : recordingStatus === "uploading" || recordingStatus === "sharing"
-                    ? "The finished video is being moved to Google Drive. This can take a little time for longer lectures."
+                    ? "The finished video is being saved to ClerkMe's private temporary storage."
                     : recordingStatus === "ready"
-                      ? (recordingFileName || "The lecture video has been saved to Google Drive.")
+                      ? (recordingFileName || "The lecture video is ready in ClerkMe for seven days.")
                       : recordingStatus === "error"
                         ? (recordingError || "The recording could not be delivered.")
                         : joinSession.role === "presenter"
-                          ? driveConnected
-                            ? "Save this lecture to your existing host Drive connection. It is the same Drive used for Study Rooms."
-                            : "Enable recording storage once. Permission already approved in Study Rooms is reused here."
-                          : "The lecturer has not started a recording. If one is made, it will be saved to the lecturer's Drive and shared with attendees; you do not need to connect your own Drive."}</p>
+                          ? "Start a recording without connecting Google Drive. Joined students can watch or download it for seven days; saving a permanent Drive copy is optional."
+                          : "The lecturer has not started a recording. Once ready, you can watch or download it here for seven days, or save a permanent copy to your own Drive."}</p>
                 <small>Everyone in the room must be informed before recording. Use fictional or de-identified clinical material only.</small>
                 {recordingError && recordingStatus !== "error" && <small className="lecture-hall-recording-error">{recordingError}</small>}
               </div>
               <div className="lecture-hall-recording-actions">
-                {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy || !driveConnected}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
+                {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
                 {recordingStatus === "ready" && recordingUrl && <a className="lecture-hall-primary lecture-hall-recording-watch" href={recordingUrl} target="_blank" rel="noreferrer">Watch recording</a>}
-                {joinSession.role === "presenter" && !driveConnected && recordingStatus !== "recording" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Enable recording storage</button>}
+                {recordingStatus === "ready" && recordingDownloadUrl && <a className="lecture-hall-outline" href={recordingDownloadUrl}>Download video</a>}
+                {recordingStatus === "ready" && recordingDriveCopyStatus === "completed" && recordingDriveCopyUrl
+                  ? <a className="lecture-hall-outline" href={recordingDriveCopyUrl} target="_blank" rel="noreferrer">Open my Drive copy</a>
+                  : recordingStatus === "ready" && <button type="button" className="lecture-hall-outline" onClick={() => void setLectureRecording("save-to-drive")} disabled={recordingBusy || ["queued", "processing", "retry"].includes(recordingDriveCopyStatus)}>{recordingBusy || ["queued", "processing", "retry"].includes(recordingDriveCopyStatus) ? "Preparing Drive copy…" : "Save to my Google Drive"}</button>}
+                {recordingExpiresAt && <small className="lecture-hall-recording-expiry">Temporary video expires {new Date(recordingExpiresAt * 1000).toLocaleString("en-GB")}</small>}
+                {recordingDriveCopyError && <small className="lecture-hall-recording-error">{recordingDriveCopyError}</small>}
               </div>
             </section>}
             <section className="lecture-hall-learning-tools">
@@ -1056,7 +1128,7 @@ function LectureHallIcon({ name }: { name: LectureHallIconName }) {
   return <svg className="lecture-hall-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{artwork[name]}</svg>;
 }
 
-function LectureSessionCard({ session, onJoin, onInvite, busy }: { session: LectureSession; onJoin: () => void; onInvite: () => void; busy: boolean }) {
+function LectureSessionCard({ session, onJoin, onInvite, onSaveRecording, busy, savingCopy }: { session: LectureSession; onJoin: () => void; onInvite: () => void; onSaveRecording: () => void; busy: boolean; savingCopy: boolean }) {
   const host = session.member_role === "presenter";
   const alreadyJoined = Boolean(session.is_member);
   const opensAt = session.starts_at - 10 * 60;
@@ -1079,7 +1151,14 @@ function LectureSessionCard({ session, onJoin, onInvite, busy }: { session: Lect
     <div className="lecture-hall-session-actions">
       <button type="button" className="lecture-hall-primary" onClick={onJoin} disabled={disabled} title={waitingForWindow ? "The room opens ten minutes before the scheduled start." : full ? "This lecture has reached its participant limit." : undefined}>{actionLabel}</button>
       {host && session.visibility === "invite" && !closed && <button type="button" className="lecture-hall-card-invite" onClick={onInvite}>Share invitation</button>}
-      {session.recording_url && <a className="lecture-hall-card-invite" href={session.recording_url} target="_blank" rel="noreferrer">Watch recording</a>}
+      {session.recording_url && <>
+        <a className="lecture-hall-card-invite" href={session.recording_url} target="_blank" rel="noreferrer">Watch recording</a>
+        {session.recording_expires_at && <a className="lecture-hall-card-invite" href={session.recording_url + "?download=1"}>Download</a>}
+        {session.recording_expires_at && session.recording_drive_copy_status === "completed" && session.recording_drive_copy_url
+          ? <a className="lecture-hall-card-invite" href={session.recording_drive_copy_url} target="_blank" rel="noreferrer">My Drive copy</a>
+          : session.recording_expires_at && <button type="button" className="lecture-hall-card-invite" onClick={onSaveRecording} disabled={savingCopy || ["queued", "processing", "retry"].includes(session.recording_drive_copy_status || "")}>{savingCopy || ["queued", "processing", "retry"].includes(session.recording_drive_copy_status || "") ? "Saving…" : "Save to Drive"}</button>}
+        {session.recording_expires_at && <small className="lecture-hall-recording-expiry">Available until {new Date(session.recording_expires_at * 1000).toLocaleString("en-GB")}</small>}
+      </>}
     </div>
   </article>;
 }
