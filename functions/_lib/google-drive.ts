@@ -163,6 +163,90 @@ export async function uploadRecordingToDrive(
   }
   return uploaded;
 }
+export async function findDriveCopy(
+  env: Env,
+  connection: DriveConnection,
+  recordingId: string,
+  userId: string,
+  recordingType: "lecture" | "study_room"
+): Promise<DriveFile | null> {
+  const token = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
+  const propertyKey = recordingType === "study_room" ? "clerkmeStudyRoomId" : "clerkmeLectureId";
+  const escapeQuery = (value: string) => value.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const query = "appProperties has { key='" + propertyKey + "' and value='" + escapeQuery(recordingId) + "' } and appProperties has { key='clerkmeSavedByUserId' and value='" + escapeQuery(userId) + "' } and trashed = false";
+  const url = new URL("https://www.googleapis.com/drive/v3/files");
+  url.searchParams.set("q", query);
+  url.searchParams.set("pageSize", "5");
+  url.searchParams.set("orderBy", "createdTime desc");
+  url.searchParams.set("fields", "files(id,name,webViewLink,size)");
+  const result = await driveRequest<{ files?: DriveFile[] }>(token, url.toString());
+  return result.files?.[0] || null;
+}
+
+export async function uploadRecordingStreamToDrive(
+  env: Env,
+  connection: DriveConnection,
+  input: { body: ReadableStream; fileName: string; fileSize: number; userId: string; lectureId?: string; studyRoomId?: string }
+): Promise<DriveFile> {
+  if (!input.lectureId && !input.studyRoomId) throw new Error("A lecture or Study Room ID is required to identify this recording.");
+  if (!Number.isSafeInteger(input.fileSize) || input.fileSize <= 0 || input.fileSize > 2_000_000_000) {
+    throw new Error("The recording file size is unavailable or exceeds the current 2 GB transfer limit.");
+  }
+  const token = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
+  let folderId = connection.folder_id;
+  if (!folderId) {
+    folderId = await createDriveFolder(env, connection.refresh_token_encrypted);
+    await env.DB.prepare("UPDATE google_drive_connections SET folder_id = ?, updated_at = unixepoch() WHERE user_id = ? AND folder_id IS NULL")
+      .bind(folderId, connection.user_id)
+      .run();
+  }
+  const metadata = {
+    name: input.fileName,
+    mimeType: "video/mp4",
+    parents: [folderId],
+    appProperties: {
+      ...(input.studyRoomId ? { clerkmeStudyRoomId: input.studyRoomId } : { clerkmeLectureId: input.lectureId || "" }),
+      clerkmeSavedByUserId: input.userId
+    }
+  };
+  const initResponse = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,webViewLink,size",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + token,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": "video/mp4",
+        "X-Upload-Content-Length": String(input.fileSize)
+      },
+      body: JSON.stringify(metadata)
+    }
+  );
+  if (!initResponse.ok) {
+    await input.body.cancel().catch(() => undefined);
+    throw new Error("Google Drive could not initialise the video upload (HTTP " + initResponse.status + ").");
+  }
+  const uploadUrl = initResponse.headers.get("Location");
+  if (!uploadUrl) {
+    await input.body.cancel().catch(() => undefined);
+    throw new Error("Google Drive did not return a resumable upload address.");
+  }
+  const uploadResponse = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": "video/mp4",
+      "Content-Length": String(input.fileSize),
+      "Content-Range": "bytes 0-" + (input.fileSize - 1) + "/" + input.fileSize
+    },
+    body: input.body
+  });
+  const uploaded = await uploadResponse.json().catch(() => ({})) as DriveFile & { error?: { message?: string } };
+  if (!uploadResponse.ok || !uploaded.id) {
+    throw new Error(uploaded.error?.message || "Google Drive could not finish the video upload (HTTP " + uploadResponse.status + ").");
+  }
+  return uploaded;
+}
+
 export async function shareDriveRecording(
   accessToken: string,
   fileId: string,
