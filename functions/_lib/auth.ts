@@ -4,15 +4,20 @@ export interface WorkersAI {
 export interface R2StoredObject {
   body: ReadableStream;
   size: number;
+  range?: { offset: number; length: number };
+  httpEtag?: string;
   httpMetadata?: { contentType?: string };
 }
 export interface R2BucketLike {
   put(
     key: string,
     value: ArrayBuffer | ArrayBufferView | Blob | ReadableStream | string,
-    options?: { httpMetadata?: { contentType?: string }; customMetadata?: Record<string, string> }
+    options?: {
+      httpMetadata?: { contentType?: string; contentDisposition?: string; cacheControl?: string };
+      customMetadata?: Record<string, string>;
+    }
   ): Promise<unknown>;
-  get(key: string): Promise<R2StoredObject | null>;
+  get(key: string, options?: { range?: Headers | { offset?: number; length?: number; suffix?: number } }): Promise<R2StoredObject | null>;
   delete(key: string): Promise<void>;
 }
 export interface DurableObjectNamespaceLike {
@@ -35,6 +40,7 @@ export interface Env {
   ZAI_API_KEY?: string;
   SOURCE_FILES?: R2BucketLike;
   STATUS_MEDIA?: R2BucketLike;
+  RECORDINGS?: R2BucketLike;
   AI?: WorkersAI;
 }
 export interface AppUser {
