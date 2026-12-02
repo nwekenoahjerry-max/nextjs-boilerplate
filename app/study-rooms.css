@@ -1651,3 +1651,25 @@
   .study-rooms-recording-card-copy{flex-basis:calc(100% - 58px)!important}
   .study-rooms-recording-card-watch{margin-left:54px!important}
 }
+
+
+/* Seven-day recording delivery: compact action row with expiry information. */
+.study-rooms-recording-card-actions{
+  display:flex!important;align-items:center!important;justify-content:flex-end!important;
+  flex-wrap:wrap!important;gap:6px!important;min-width:0!important;
+}
+.study-rooms-recording-card-actions .study-rooms-recording-card-watch{
+  min-height:34px!important;padding:8px 10px!important;border:0!important;
+  font:inherit!important;font-size:10px!important;cursor:pointer!important;
+}
+.study-rooms-recording-expires{
+  flex:1 0 100%!important;color:#75859a!important;font-size:9px!important;text-align:right!important;
+}
+.study-rooms-dock-button:disabled,
+.study-rooms-recording-card-actions button:disabled{
+  opacity:.62!important;cursor:wait!important;
+}
+@media(max-width:760px){
+  .study-rooms-recording-card-actions{justify-content:flex-start!important}
+  .study-rooms-recording-expires{text-align:left!important}
+}
