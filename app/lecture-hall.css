@@ -737,3 +737,17 @@ html[data-theme="dark"] .lecture-hall-back{background:#22364e;border-color:#3248
   .lecture-hall-recording-actions{display:grid;grid-template-columns:1fr}
   .lecture-hall-recording-actions>*{width:100%}
 }
+
+
+/* Private R2 recording controls: watch, download and optional personal Drive copy. */
+.lecture-hall-recording-expiry{
+  display:block;flex:1 0 100%;margin-top:5px;color:#75859a;font-size:10px;line-height:1.4
+}
+.lecture-hall-session-actions .lecture-hall-card-invite{
+  display:inline-flex;align-items:center;justify-content:center;min-height:34px;
+  border:1px solid #dce6f1;border-radius:9px;padding:8px 10px;
+  background:#f5f8fc;color:#173a63;font-size:10px;font-weight:750;
+  text-decoration:none;cursor:pointer
+}
+.lecture-hall-session-actions .lecture-hall-card-invite:disabled{opacity:.6;cursor:wait}
+.lecture-hall-session-actions .lecture-hall-recording-expiry{flex:1 0 100%}
