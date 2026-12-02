@@ -2189,7 +2189,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           {!providerReady && (
             <div className="study-rooms-setup-alert" role="status">
               <strong>Live meeting credentials are not configured.</strong>
-              <span>Room scheduling and invitations are separate from the video service. Run the connection check below to confirm the production RealtimeKit secret and presets.</span>
+              <span>Live meetings are temporarily unavailable. Please try again later or contact support if the problem continues.</span>
             </div>
           )}
           {notice && <div className="study-rooms-notice" role="status">{notice}</div>}
@@ -2252,12 +2252,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                 <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
               </div>
             </div>
-            {connectionStatus && (
-              <div className={connectionStatus.ok ? "study-rooms-connection-ok" : "study-rooms-connection-error"} role="status">
-                <strong>{connectionStatus.ok ? "RealtimeKit connection verified" : "RealtimeKit connection check failed"}</strong>
-                <span>{connectionStatus.message}{connectionStatus.latencyMs ? " Response: " + connectionStatus.latencyMs + " ms." : ""}</span>
-              </div>
-            )}
             <div className="study-rooms-filters">
               <label className="study-rooms-search" htmlFor="study-rooms-search">
                 <span aria-hidden="true">⌕</span>
