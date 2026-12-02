@@ -19,11 +19,21 @@ export type GoogleCodeClientConfig = {
   error_callback?: (error: { type?: string }) => void;
 };
 
+type GoogleDriveWindow = Window & {
+  google?: {
+    accounts?: {
+      oauth2?: {
+        initCodeClient: (config: GoogleCodeClientConfig) => GoogleCodeClient;
+      };
+    };
+  };
+};
+
 let googleIdentityScriptPromise: Promise<void> | null = null;
 
 export function loadGoogleIdentityServices(): Promise<void> {
   if (typeof window === "undefined") return Promise.reject(new Error("Google Drive authorisation is only available in a browser."));
-  if (window.google?.accounts?.oauth2?.initCodeClient) return Promise.resolve();
+  if ((window as GoogleDriveWindow).google?.accounts?.oauth2?.initCodeClient) return Promise.resolve();
   if (googleIdentityScriptPromise) return googleIdentityScriptPromise;
 
   googleIdentityScriptPromise = new Promise<void>((resolve, reject) => {
@@ -36,7 +46,7 @@ export function loadGoogleIdentityServices(): Promise<void> {
         reject(error);
         return;
       }
-      if (window.google?.accounts?.oauth2?.initCodeClient) {
+      if ((window as GoogleDriveWindow).google?.accounts?.oauth2?.initCodeClient) {
         resolve();
       } else {
         googleIdentityScriptPromise = null;
@@ -75,7 +85,7 @@ export type GoogleDriveConnectionResult = {
 };
 
 export function authoriseGoogleDrive(clientId: string, accountHint?: string): Promise<GoogleDriveConnectionResult> {
-  const oauth = typeof window !== "undefined" ? window.google?.accounts?.oauth2 : undefined;
+  const oauth = typeof window !== "undefined" ? (window as GoogleDriveWindow).google?.accounts?.oauth2 : undefined;
   if (!oauth?.initCodeClient) {
     return Promise.reject(new Error("Google's secure authorisation window is still loading. Please try again in a moment."));
   }
