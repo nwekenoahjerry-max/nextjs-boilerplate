@@ -2,10 +2,10 @@ const RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const MAX_RECORDING_BYTES = 2_000_000_000;
 const DRIVE_COPY_BATCH = 1;
 
-const safeFileName = (value, fallback) => (value || fallback).replace(/[^a-z0-9 _.-]/gi, "").replace(/\s+/g, " ").trim().slice(0, 140) || fallback;
-const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
+const safeFileName = (value: string, fallback: string) => (value || fallback).replace(/[^a-z0-9 _.-]/gi, "").replace(/\s+/g, " ").trim().slice(0, 140) || fallback;
+const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
 
-async function claimJob(env, table, idColumn) {
+async function claimJob(env: any, table: string, idColumn: string) {
   const sql =
     "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
     "WHERE id = (SELECT id FROM " + table + " WHERE ((status IN ('queued','retry','sharing') AND next_attempt_at <= unixepoch()) " +
@@ -14,7 +14,7 @@ async function claimJob(env, table, idColumn) {
   return env.DB.prepare(sql).first();
 }
 
-async function markJobFailure(env, job, table, sessionTable, idColumn, message) {
+async function markJobFailure(env: any, job: any, table: string, sessionTable: string, idColumn: string, message: string) {
   const detail = String(message || "Recording transfer failed.").slice(0, 500);
   if (job.attempts >= 6) {
     await env.DB.prepare("UPDATE " + table + " SET status = 'failed', download_url = '', locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
@@ -30,7 +30,7 @@ async function markJobFailure(env, job, table, sessionTable, idColumn, message) 
     .bind(detail, job.session_id).run();
 }
 
-async function putRecordingInR2(env, job, recordingType, title) {
+async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | 'study_room', title: string) {
   if (!env.RECORDINGS) throw new Error("The private recording storage binding is unavailable.");
   if (!/^https:\/\//i.test(job.download_url || "")) throw new Error("The temporary recording download address is invalid.");
   const fileSize = Number(job.file_size_bytes || 0);
@@ -41,7 +41,7 @@ async function putRecordingInR2(env, job, recordingType, title) {
   const source = await fetch(job.download_url, { headers: { Accept: "video/mp4" } });
   if (!source.ok || !source.body) throw new Error("RealtimeKit recording download failed (HTTP " + source.status + ").");
 
-  const FixedLength = globalThis.FixedLengthStream;
+  const FixedLength = (globalThis as unknown as { FixedLengthStream?: new (length: number) => { readable: ReadableStream; writable: WritableStream } }).FixedLengthStream;
   if (typeof FixedLength !== "function") {
     await source.body.cancel().catch(() => undefined);
     throw new Error("The recording stream could not be prepared for secure R2 storage.");
@@ -71,7 +71,7 @@ async function putRecordingInR2(env, job, recordingType, title) {
   return { key, expiresAt, fileName };
 }
 
-async function processRecordingJob(env, table, sessionTable, idColumn, recordingType) {
+async function processRecordingJob(env: any, table: string, sessionTable: string, idColumn: string, recordingType: 'lecture' | 'study_room') {
   const job = await claimJob(env, table, idColumn);
   if (!job) return;
   try {
@@ -96,16 +96,16 @@ async function processRecordingJob(env, table, sessionTable, idColumn, recording
   }
 }
 
-function decodeBase64(value) {
+function decodeBase64(value: string) {
   const binary = atob(value);
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
-function toArrayBuffer(value) {
+function toArrayBuffer(value: Uint8Array) {
   const copy = new Uint8Array(value.byteLength);
   copy.set(value);
   return copy.buffer;
 }
-async function decryptDriveRefreshToken(env, value) {
+async function decryptDriveRefreshToken(env: any, value: string): Promise<string> {
   if (!env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY) throw new Error("Google Drive encryption is not configured.");
   const parts = value.split(".");
   if (!parts[0] || !parts[1]) throw new Error("The saved Google Drive connection is invalid.");
@@ -115,7 +115,7 @@ async function decryptDriveRefreshToken(env, value) {
   const plain = await crypto.subtle.decrypt({ name: "AES-GCM", iv: toArrayBuffer(decodeBase64(parts[0])) }, key, toArrayBuffer(decodeBase64(parts[1])));
   return new TextDecoder().decode(plain);
 }
-async function getGoogleAccessToken(env, encryptedRefreshToken) {
+async function getGoogleAccessToken(env: any, encryptedRefreshToken: string): Promise<string> {
   const refreshToken = await decryptDriveRefreshToken(env, encryptedRefreshToken);
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -131,7 +131,7 @@ async function getGoogleAccessToken(env, encryptedRefreshToken) {
   if (!response.ok || !payload.access_token) throw new Error(payload.error_description || payload.error || "Google Drive authorisation could not be refreshed.");
   return payload.access_token;
 }
-async function driveApi(token, url, init = {}) {
+async function driveApi(token: string, url: string, init: RequestInit = {}) {
   const response = await fetch(url, {
     ...init,
     headers: { Authorization: "Bearer " + token, Accept: "application/json", ...(init.headers || {}) }
@@ -140,7 +140,7 @@ async function driveApi(token, url, init = {}) {
   if (!response.ok) throw new Error(data.error?.message || "Google Drive request failed (HTTP " + response.status + ").");
   return data;
 }
-async function ensureDriveFolder(env, userId, token) {
+async function ensureDriveFolder(env: any, userId: string, token: string): Promise<string> {
   const connection = await env.DB.prepare("SELECT folder_id FROM google_drive_connections WHERE user_id = ? LIMIT 1")
     .bind(userId).first();
   if (connection?.folder_id) return connection.folder_id;
@@ -154,9 +154,9 @@ async function ensureDriveFolder(env, userId, token) {
     .bind(folder.id, userId).run();
   return folder.id;
 }
-async function existingDriveCopy(token, recordingType, recordingId, userId) {
+async function existingDriveCopy(token: string, recordingType: string, recordingId: string, userId: string): Promise<any> {
   const key = recordingType === "study_room" ? "clerkmeStudyRoomId" : "clerkmeLectureId";
-  const escape = value => String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+  const escape = (value: string) => String(value).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
   const query = "appProperties has { key='" + key + "' and value='" + escape(recordingId) + "' } and appProperties has { key='clerkmeSavedByUserId' and value='" + escape(userId) + "' } and trashed = false";
   const url = new URL("https://www.googleapis.com/drive/v3/files");
   url.searchParams.set("q", query);
@@ -166,7 +166,7 @@ async function existingDriveCopy(token, recordingType, recordingId, userId) {
   const result = await driveApi(token, url.toString());
   return result.files?.[0] || null;
 }
-async function uploadR2ObjectToDrive(env, token, userId, recordingType, recordingId, object, fileName) {
+async function uploadR2ObjectToDrive(env: any, token: string, userId: string, recordingType: 'lecture' | 'study_room', recordingId: string, object: any, fileName: string): Promise<any> {
   const folderId = await ensureDriveFolder(env, userId, token);
   const appProperties = recordingType === "study_room"
     ? { clerkmeStudyRoomId: recordingId, clerkmeSavedByUserId: userId }
@@ -199,7 +199,7 @@ async function uploadR2ObjectToDrive(env, token, userId, recordingType, recordin
   return payload;
 }
 
-async function claimDriveCopy(env) {
+async function claimDriveCopy(env: any) {
   return env.DB.prepare(
     "UPDATE recording_drive_copies SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
     "WHERE id = (SELECT id FROM recording_drive_copies WHERE ((status IN ('queued','retry') AND next_attempt_at <= unixepoch()) " +
@@ -208,7 +208,7 @@ async function claimDriveCopy(env) {
   ).first();
 }
 
-async function processDriveCopy(env) {
+async function processDriveCopy(env: any) {
   const job = await claimDriveCopy(env);
   if (!job) return;
   try {
@@ -254,7 +254,7 @@ async function processDriveCopy(env) {
   }
 }
 
-async function expireR2Recordings(env, table) {
+async function expireR2Recordings(env: any, table: string) {
   const rows = await env.DB.prepare(
     "SELECT id, recording_r2_key FROM " + table + " WHERE recording_r2_key IS NOT NULL AND recording_expires_at <= unixepoch() ORDER BY recording_expires_at ASC LIMIT 50"
   ).all();
@@ -272,7 +272,7 @@ async function expireR2Recordings(env, table) {
 }
 
 export default {
-  async scheduled(_controller, env, context) {
+  async scheduled(_controller: unknown, env: any, context: { waitUntil(promise: Promise<unknown>): void }) {
     context.waitUntil(Promise.allSettled([
       processRecordingJob(env, "lecture_recording_jobs", "lecture_sessions", "lecture_id", "lecture"),
       processRecordingJob(env, "study_room_recording_jobs", "study_rooms", "room_id", "study_room"),
