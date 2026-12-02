@@ -121,7 +121,7 @@ export const onRequestPost = async (context: AppContext) => {
       ).bind(deliveryId, event.event).run();
     }
     await context.env.DB.prepare(
-      "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = CASE WHEN recording_file_id IS NULL THEN 'uploading' ELSE 'sharing' END, recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
+      "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = 'uploading', recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
     ).bind(recordingId, session.id).run();
     return new Response(null, { status: 202 });
   }
