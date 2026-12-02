@@ -39,6 +39,15 @@ Each user chooses whether to save a permanent copy of a recording they hosted or
 
 The initial Drive connection still requires explicit Google consent for the narrow `drive.file` scope. Once a refresh token has been stored, later saves use it without asking the user to sign into Google again, unless the user revokes access or Google invalidates the grant.
 
+### Google OAuth client configuration
+
+The popup code flow uses the same Google OAuth web client ID as ClerkME's existing Google sign-in. In Google Cloud Console, that OAuth client must list these **Authorised JavaScript origins**:
+
+- `https://clerkme.com.ng`
+- `https://www.clerkme.com.ng`
+
+The popup flow does not use a full-page callback redirect URI. The backend exchanges the code using the exact origin of the ClerkME page that opened the popup. If the OAuth consent screen is still in **Testing** mode with an External audience, only accounts listed as test users can approve Drive access; the basic Google sign-in can still work for other users because it requests identity scopes only. For public ClerkME use, publish the OAuth app to Production and complete any brand verification Google requires. The `drive.file` scope is the recommended, non-sensitive per-file scope.
+
 Each attendee who wants their own permanent copy must link their own Google Drive once. The host's Drive connection is not reused to write into attendees' personal accounts. An attendee can still watch and download through ClerkME without linking Google Drive.
 
 ## Cloudflare bindings and scheduled Worker
