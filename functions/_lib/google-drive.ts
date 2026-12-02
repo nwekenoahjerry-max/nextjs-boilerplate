@@ -109,12 +109,19 @@ export async function uploadRecordingToDrive(
     throw new Error("The recording file size is unavailable or exceeds the current 2 GB transfer limit.");
   }
   const token = await googleDriveAccessToken(env, connection.refresh_token_encrypted);
+  let folderId = connection.folder_id;
+  if (!folderId) {
+    folderId = await createDriveFolder(env, connection.refresh_token_encrypted);
+    await env.DB.prepare("UPDATE google_drive_connections SET folder_id = ?, updated_at = unixepoch() WHERE user_id = ? AND folder_id IS NULL")
+      .bind(folderId, connection.user_id)
+      .run();
+  }
   const source = await fetch(input.downloadUrl, { headers: { Accept: "video/mp4" } });
   if (!source.ok || !source.body) throw new Error("The RealtimeKit recording could not be downloaded (HTTP " + source.status + ").");
   const metadata = {
     name: input.fileName,
     mimeType: "video/mp4",
-    parents: connection.folder_id ? [connection.folder_id] : undefined,
+    parents: [folderId],
     appProperties: input.studyRoomId
       ? { clerkmeStudyRoomId: input.studyRoomId }
       : { clerkmeLectureId: input.lectureId || "" }
