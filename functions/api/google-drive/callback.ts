@@ -1,58 +1,11 @@
-import { json, requireUser, isResponse, sha256, type AppContext } from "../../_lib/auth";
-import { createDriveFolder, encryptDriveRefreshToken, getDriveConnection } from "../../_lib/google-drive";
+import { json, requireUser, isResponse, type AppContext } from "../../_lib/auth";
+import { encryptDriveRefreshToken, getDriveConnection } from "../../_lib/google-drive";
 
 type GoogleTokenPayload = { access_token?: string; refresh_token?: string; error?: string; error_description?: string };
-const redirect = (request: Request, state: string, returnTo: string = "lecture-hall") => Response.redirect(new URL("/?open=" + (returnTo === "rooms" ? "rooms" : "lecture-hall") + "&drive=" + encodeURIComponent(state), request.url).toString(), 302);
 
-export const onRequestGet = async (context: AppContext) => {
-  const user = await requireUser(context);
-  if (isResponse(user)) return user;
-  const url = new URL(context.request.url);
-  const state = url.searchParams.get("state") || "";
-  const code = url.searchParams.get("code") || "";
-  if (!state || !/^[a-f0-9]{64}$/i.test(state) || !code) return redirect(context.request, "error");
-  const stored = await context.env.DB.prepare(
-    "SELECT state_hash, return_to FROM google_drive_oauth_states WHERE state_hash = ? AND user_id = ? AND expires_at > unixepoch() LIMIT 1"
-  ).bind(await sha256(state), user.id).first<{ state_hash: string; return_to: string }>();
-  if (!stored) return redirect(context.request, "expired");
-  const returnTo = stored.return_to === "rooms" ? "rooms" : "lecture-hall";
-  await context.env.DB.prepare("DELETE FROM google_drive_oauth_states WHERE state_hash = ?").bind(stored.state_hash).run();
-
-  const redirectUri = new URL("/api/google-drive/callback", context.request.url).toString();
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
-    body: new URLSearchParams({
-      code,
-      client_id: context.env.GOOGLE_CLIENT_ID,
-      client_secret: context.env.GOOGLE_CLIENT_SECRET || "",
-      redirect_uri: redirectUri,
-      grant_type: "authorization_code"
-    })
-  });
-  const tokenData = await tokenResponse.json().catch(() => ({})) as GoogleTokenPayload;
-  if (!tokenResponse.ok || !tokenData.access_token) {
-    console.error("[Google Drive] OAuth token exchange failed.", tokenData.error || tokenResponse.status);
-    return redirect(context.request, "error", returnTo);
-  }
-  const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
-    headers: { Authorization: "Bearer " + tokenData.access_token, Accept: "application/json" }
-  });
-  const profile = await profileResponse.json().catch(() => ({})) as { email?: string; verified_email?: boolean };
-  if (!profileResponse.ok || !profile.email || profile.verified_email === false) return redirect(context.request, "error", returnTo);
-
-  const previous = await getDriveConnection(context.env, user.id);
-  const encrypted = tokenData.refresh_token
-    ? await encryptDriveRefreshToken(context.env, tokenData.refresh_token)
-    : previous?.refresh_token_encrypted || "";
-  if (!encrypted) return redirect(context.request, "reauthorise", returnTo);
-  let folderId = previous?.folder_id || null;
-  if (!folderId) folderId = await createDriveFolder(context.env, encrypted);
-  await context.env.DB.prepare(
-    "INSERT INTO google_drive_connections (user_id, google_email, refresh_token_encrypted, folder_id, created_at, updated_at) VALUES (?, ?, ?, ?, unixepoch(), unixepoch()) ON CONFLICT(user_id) DO UPDATE SET google_email = excluded.google_email, refresh_token_encrypted = excluded.refresh_token_encrypted, folder_id = COALESCE(google_drive_connections.folder_id, excluded.folder_id), updated_at = unixepoch()"
-  ).bind(user.id, profile.email.toLowerCase(), encrypted, folderId).run();
-  return redirect(context.request, "connected", returnTo);
-};
+export const onRequestGet = async () => json({
+  error: "This Google Drive callback no longer accepts full-page redirects. Start Drive linking from inside ClerkMe."
+}, 410);
 
 /**
  * GIS popup authorisation endpoint.
