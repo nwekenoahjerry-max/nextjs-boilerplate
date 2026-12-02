@@ -1,0 +1,21 @@
+import type { AppContext } from "../../../_lib/auth";
+const STATE_COOKIE = "__Host-clerkme_google_login_state";
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+const randomState = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
+export const onRequestGet = async ({ request, env }: AppContext) => {
+  if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return Response.redirect(new URL("/login?google=error", request.url).toString(), 302);
+  const driveEnabled = Boolean(env.GOOGLE_DRIVE_TOKEN_ENCRYPTION_KEY?.trim());
+  const state = randomState();
+  const redirectUri = new URL("/api/google-drive/callback", request.url).toString();
+  const googleUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  googleUrl.searchParams.set("client_id", env.GOOGLE_CLIENT_ID);
+  googleUrl.searchParams.set("redirect_uri", redirectUri);
+  googleUrl.searchParams.set("response_type", "code");
+  googleUrl.searchParams.set("scope", ["openid", "email", "profile", ...(driveEnabled ? [DRIVE_SCOPE] : [])].join(" "));
+  googleUrl.searchParams.set("access_type", "offline");
+  googleUrl.searchParams.set("include_granted_scopes", "true");
+  googleUrl.searchParams.set("state", state);
+  const headers = new Headers({ Location: googleUrl.toString() });
+  headers.append("Set-Cookie", STATE_COOKIE + "=" + state + "." + (driveEnabled ? "drive" : "identity") + "; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600");
+  return new Response(null, { status: 302, headers });
+};
