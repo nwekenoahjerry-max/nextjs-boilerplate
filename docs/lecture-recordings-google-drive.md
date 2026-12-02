@@ -4,7 +4,7 @@
 
 ClerkME does not store the lecture MP4 in its own application database or R2 material library.
 
-1. A lecturer connects a Google Drive account once.
+1. A host connects a Google Drive account once per ClerkME account, from either Study Rooms or Lecture Hall. The saved connection is shared by both workspaces, so connecting in one does not require connecting again in the other.
 2. The lecturer starts/stops recording from the live Lecture Hall.
 3. RealtimeKit records the meeting and temporarily stores the finished MP4 in its R2 bucket.
 4. The signed \`recording.statusUpdate\` webhook adds a small durable job to ClerkME's D1 database.
@@ -14,9 +14,9 @@ ClerkME does not store the lecture MP4 in its own application database or R2 mat
 
 ### Study Room recordings
 
-The same pipeline also supports Study Rooms. The room host acts as the lecturer and owns the recording; co-hosts do not control recording. The host connects Google Drive once, then starts or stops recording from the Study Room dock. Participants see a recording indicator while capture is active. When the room recording finishes, the signed RealtimeKit webhook queues a separate Study Room delivery job. The Worker uploads the MP4 to the host's existing ClerkME Drive folder and shares view-only access only with members whose `study_room_members.joined_at` is populated. The host's file remains the single original; each participant receives a Drive invitation and a ClerkME watch link only after the permission grant is confirmed.
+The same pipeline also supports Study Rooms. The room host acts as the lecturer and owns the recording; co-hosts do not control recording. The host uses the same Google Drive connection shared with Lecture Hall, then starts or stops recording from the Study Room dock. Participants see a recording indicator while capture is active. When the room recording finishes, the signed RealtimeKit webhook queues a separate Study Room delivery job. The Worker uploads the MP4 to the host's existing ClerkME Drive folder and shares view-only access only with members whose `study_room_members.joined_at` is populated. The host's file remains the single original; each participant receives a Drive invitation and a ClerkME watch link only after the permission grant is confirmed.
 
-Study Rooms use their own `study_room_recording_jobs` and `study_room_recording_access` tables and their own recording status columns on `study_rooms`. This keeps room attendance and sharing isolated from Lecture Hall attendance. The same Google Drive connection, OAuth flow, RealtimeKit webhook and scheduled Worker are reused.
+Study Rooms use their own `study_room_recording_jobs` and `study_room_recording_access` tables and their own recording status columns on `study_rooms`. This keeps room attendance and sharing isolated from Lecture Hall attendance. The same per-host Google Drive connection, OAuth flow, RealtimeKit webhook and scheduled Worker are reused. A host who connected Drive from Study Rooms can record a Lecture Hall session without connecting again, and vice versa.
 
 **How the student receives it:** the lecturer remains the owner of one MP4 in the lecturer's Google Drive. Each attendee receives an email invitation and view-only permission; the video appears in that attendee's Google Drive under **Shared with me**. This does not create a second physical copy inside every attendee's My Drive. An attendee can add a shortcut to My Drive. Automatically copying independent files into each student's personal Drive would require each student to connect their own Google Drive account and grant ClerkME permission.
 
