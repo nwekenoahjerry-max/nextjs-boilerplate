@@ -821,3 +821,5 @@ html[data-theme="dark"] .lecture-hall-section-heading p,html[data-theme="dark"] 
 html[data-theme="dark"] .lecture-hall-search,html[data-theme="dark"] .lecture-hall-search input{background:#172b43;color:#e6eef8;border-color:#344a65}
 html[data-theme="dark"] .lecture-hall-filter-options{background:#14243a;border-color:#344a65}html[data-theme="dark"] .lecture-hall-filter-options button{color:#b8c8da}
 html[data-theme="dark"] .lecture-hall-filter-options button.is-active{background:#29415e;color:#fff}html[data-theme="dark"] .lecture-hall-filter-options button span{background:#203650;color:#c8d8e9}
+
+html[data-theme="dark"] .lecture-hall-stat-grid article strong{color:#e6eef8}
