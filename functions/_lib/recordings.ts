@@ -6,6 +6,7 @@ type RecordingType = "lecture" | "study_room";
 type RecordingRow = {
   id: string;
   owner_id: string;
+  provider_recording_id: string | null;
   recording_status: string;
   recording_r2_key: string | null;
   recording_expires_at: number | null;
@@ -34,7 +35,7 @@ async function getRecordingRow(context: AppContext, user: AppUser, type: Recordi
   const idColumn = membershipIdColumn(type);
   const joined = joinedColumn(type);
   return context.env.DB.prepare(
-    "SELECT s.id, s.owner_id, s.recording_status, s.recording_r2_key, s.recording_expires_at, " +
+    "SELECT s.id, s.owner_id, s.recording_id AS provider_recording_id, s.recording_status, s.recording_r2_key, s.recording_expires_at, " +
     "s.recording_web_view_link, s.recording_file_name, s.recording_error, s.recording_completed_at, s.recording_size_bytes, " +
     "CASE WHEN s.owner_id = ? OR EXISTS (SELECT 1 FROM " + membership + " m WHERE m." + idColumn + " = s.id AND m.user_id = ?) THEN 1 ELSE 0 END AS is_member, " +
     "CASE WHEN s.owner_id = ? OR EXISTS (SELECT 1 FROM " + membership + " m WHERE m." + idColumn + " = s.id AND m.user_id = ? AND m." + joined + " IS NOT NULL) THEN 1 ELSE 0 END AS has_attended, " +
@@ -64,7 +65,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
 
   const copy = await context.env.DB.prepare(
     "SELECT status, drive_web_view_link, error FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
-  ).bind(copyType(type), id, user.id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>();
+  ).bind(copyType(type), row.provider_recording_id || "", user.id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>();
 
   return json({
     recording: {
@@ -95,6 +96,7 @@ export async function requestRecordingDriveCopy(
   if (!row.recording_r2_key || !row.recording_expires_at || row.recording_expires_at <= now) {
     return json({ error: "This temporary recording is no longer available in ClerkME." }, 410);
   }
+  if (!row.provider_recording_id) return json({ error: "No completed recording is ready to copy yet." }, 409);
   const connection = await getDriveConnection(context.env, user.id);
   if (!connection) {
     return json({ error: "Connect Google Drive once to save a permanent copy to your Drive.", code: "DRIVE_NOT_CONNECTED" }, 409);
@@ -102,7 +104,7 @@ export async function requestRecordingDriveCopy(
 
   const existing = await context.env.DB.prepare(
     "SELECT id, status, drive_web_view_link FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
-  ).bind(copyType(type), id, user.id).first<{ id: string; status: string; drive_web_view_link: string | null }>();
+  ).bind(copyType(type), row.provider_recording_id, user.id).first<{ id: string; status: string; drive_web_view_link: string | null }>();
   if (existing?.status === "completed" && existing.drive_web_view_link) {
     return json({ ok: true, status: "completed", driveCopyUrl: existing.drive_web_view_link });
   }
@@ -115,8 +117,8 @@ export async function requestRecordingDriveCopy(
     ).bind(existing.id).run();
   } else {
     await context.env.DB.prepare(
-      "INSERT INTO recording_drive_copies (id, recording_type, recording_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
-    ).bind(crypto.randomUUID(), copyType(type), id, user.id).run();
+      "INSERT INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch(), unixepoch())"
+    ).bind(crypto.randomUUID(), copyType(type), row.provider_recording_id, id, user.id).run();
   }
   return json({ ok: true, status: "queued" }, 202);
 }
