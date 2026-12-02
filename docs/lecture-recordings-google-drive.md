@@ -61,11 +61,11 @@ The R2 lifecycle rule is scoped only to the `recordings/` prefix with an age of 
 
 The R2 storage fields and per-user Drive-copy queue are introduced in:
 
-`migrations/0027_private_r2_recordings.sql`
+`migrations/0027_private_r2_recordings.sql` and `migrations/0028_recording_drive_copy_versions.sql`.
 
-The migration adds `recording_r2_key` and `recording_expires_at` to `lecture_sessions` and `study_rooms`, and creates `recording_drive_copies` with per-user idempotency and retry state.
+Migration 0027 adds `recording_r2_key` and `recording_expires_at` to `lecture_sessions` and `study_rooms`, and creates `recording_drive_copies` with per-user idempotency and retry state.
 
-Apply it once to the production `clerkme` D1 database before deploying code that reads these fields. It has already been applied to the current production database.
+Apply both migrations once to the production `clerkme` D1 database before deploying code that reads these fields. Migration 0027 creates the seven-day R2 fields and Drive-copy queue; migration 0028 adds `session_id` so every personal Drive copy is bound to the exact RealtimeKit recording version. Both migrations have been applied to the current production database.
 
 ## RealtimeKit webhook
 
