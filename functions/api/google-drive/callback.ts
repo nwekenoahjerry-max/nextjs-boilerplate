@@ -118,9 +118,10 @@ export const onRequestPost = async (context: AppContext) => {
   }
 
   const previous = await getDriveConnection(context.env, user.id);
+  const previousMatchesAuthorisedAccount = previous?.google_email.toLowerCase() === profile.email.toLowerCase();
   const encrypted = tokenData.refresh_token
     ? await encryptDriveRefreshToken(context.env, tokenData.refresh_token)
-    : previous?.refresh_token_encrypted || "";
+    : previousMatchesAuthorisedAccount ? previous?.refresh_token_encrypted || "" : "";
   if (!encrypted) {
     return json({
       error: "Google did not issue ongoing Drive access. This can happen when ClerkMe was authorised before. Remove ClerkMe from your Google Account's third-party connections, then connect Drive once more."
