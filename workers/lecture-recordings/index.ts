@@ -1,10 +1,7 @@
 const RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const MAX_RECORDING_BYTES = 2_000_000_000;
-const DRIVE_COPY_BATCH = 1;
 
 const safeFileName = (value: string, fallback: string) => (value || fallback).replace(/[^a-z0-9 _.-]/gi, "").replace(/\s+/g, " ").trim().slice(0, 140) || fallback;
-const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });
-
 async function claimJob(env: any, table: string, idColumn: string) {
   const sql =
     "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
