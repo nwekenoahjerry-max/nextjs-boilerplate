@@ -8,7 +8,7 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), { stat
 async function claimJob(env, table, idColumn) {
   const sql =
     "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
-    "WHERE id = (SELECT id FROM " + table + " WHERE ((status IN ('queued','retry') AND next_attempt_at <= unixepoch()) " +
+    "WHERE id = (SELECT id FROM " + table + " WHERE ((status IN ('queued','retry','sharing') AND next_attempt_at <= unixepoch()) " +
     "OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch())) ORDER BY created_at ASC LIMIT 1) " +
     "RETURNING id, recording_id, " + idColumn + " AS session_id, download_url, file_size_bytes, duration_seconds, output_file_name, attempts";
   return env.DB.prepare(sql).first();
