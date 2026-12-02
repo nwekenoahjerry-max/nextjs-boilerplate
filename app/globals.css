@@ -8651,3 +8651,70 @@ input,select,textarea{accent-color:var(--clerkme-navy)}
 [data-theme="dark"] .profile-identity-copy span,[data-theme="dark"] .profile-identity-copy small,[data-theme="dark"] .profile-photo-actions small{color:#aabbd0}
 [data-theme="dark"] .profile-photo-remove{background:#30252b;border-color:#68414a;color:#ffc4cb}
 [data-theme="dark"] .profile-photo-notice{background:#1b2d43;border-color:#354b67;color:#d8e6f8}
+
+
+/* ClerkMe public welcome page: allow the complete page to scroll on touch and desktop. */
+html:has(.clerkme-public-home),
+body:has(.clerkme-public-home) {
+  min-height: 100%;
+  height: auto !important;
+  overflow-x: clip !important;
+  overflow-y: auto !important;
+  overscroll-behavior-y: auto;
+}
+body:has(.clerkme-public-home) {
+  position: static !important;
+  touch-action: pan-y;
+}
+.clerkme-public-home {
+  display: flow-root;
+  min-height: 100svh;
+  height: auto !important;
+  max-height: none !important;
+  overflow-x: clip !important;
+  overflow-y: visible !important;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.clerkme-public-home .public-footer {
+  grid-template-columns: minmax(0,1fr) minmax(0,1.5fr);
+  align-items: start;
+  padding-top: 30px;
+  padding-bottom: max(36px, env(safe-area-inset-bottom));
+}
+.clerkme-public-home .public-footer-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.clerkme-public-home .public-footer-contact strong {
+  flex-basis: 100%;
+  color: #102D5A;
+}
+.clerkme-public-home .public-footer-contact a {
+  color: #24466f;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 650;
+}
+.clerkme-public-home .public-footer-contact a:hover { text-decoration: underline; }
+.clerkme-public-home .public-footer-contact small {
+  flex-basis: 100%;
+  color: #64748b;
+}
+@media (max-width: 700px) {
+  .clerkme-public-home .public-footer {
+    grid-template-columns: minmax(0,1fr);
+    gap: 16px;
+    padding: 26px 20px max(42px, env(safe-area-inset-bottom));
+  }
+  .clerkme-public-home .public-footer-contact {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 11px;
+  }
+  .clerkme-public-home .public-footer-contact strong,
+  .clerkme-public-home .public-footer-contact small { flex-basis: auto; }
+  .clerkme-public-home .public-footer-disclaimer { max-width: none; }
+}
