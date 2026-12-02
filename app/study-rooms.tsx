@@ -2290,7 +2290,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <div>
                 <span className="study-rooms-eyebrow">READY TO WATCH</span>
                 <h2 id="study-rooms-recordings-title">Your recordings</h2>
-                <p>Watch or download sessions you joined. Videos stay in ClerkMe for seven days; save a personal Google Drive copy to keep one beyond that period.</p>
+                <p>Watch or download sessions you joined directly in ClerkMe for seven days; you do not need to connect Google Drive to watch. Save a personal Drive copy to keep a recording for longer.</p>
               </div>
               <span className="study-rooms-recordings-count">{recordings.length} available</span>
             </div>
