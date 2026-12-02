@@ -12,6 +12,8 @@ export type GoogleCodeClientConfig = {
   client_id: string;
   scope: string;
   ux_mode: "popup";
+  access_type: "offline";
+  prompt: "consent";
   include_granted_scopes: boolean;
   select_account: boolean;
   login_hint?: string;
