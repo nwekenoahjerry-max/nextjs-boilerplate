@@ -1,0 +1,175 @@
+import { json, requireUser, isResponse, type AppContext, type AppUser } from "./auth";
+import { getDriveConnection } from "./google-drive";
+
+type RecordingType = "lecture" | "study_room";
+
+type RecordingRow = {
+  id: string;
+  owner_id: string;
+  recording_status: string;
+  recording_r2_key: string | null;
+  recording_expires_at: number | null;
+  recording_web_view_link: string | null;
+  recording_file_name: string | null;
+  recording_error: string | null;
+  recording_completed_at: number | null;
+  recording_size_bytes: number | null;
+  is_member: number;
+  has_attended: number;
+  legacy_shared: number;
+};
+
+const recordingTable = (type: RecordingType) => type === "lecture" ? "lecture_sessions" : "study_rooms";
+const accessTable = (type: RecordingType) => type === "lecture" ? "lecture_recording_access" : "study_room_recording_access";
+const membershipTable = (type: RecordingType) => type === "lecture" ? "lecture_attendance" : "study_room_members";
+const membershipIdColumn = (type: RecordingType) => type === "lecture" ? "lecture_id" : "room_id";
+const joinedColumn = (type: RecordingType) => type === "lecture" ? "first_joined_at" : "joined_at";
+const routePrefix = (type: RecordingType) => type === "lecture" ? "/api/lecture-hall/" : "/api/study-rooms/";
+const copyType = (type: RecordingType) => type === "lecture" ? "lecture" : "study_room";
+
+async function getRecordingRow(context: AppContext, user: AppUser, type: RecordingType, id: string) {
+  const table = recordingTable(type);
+  const access = accessTable(type);
+  const membership = membershipTable(type);
+  const idColumn = membershipIdColumn(type);
+  const joined = joinedColumn(type);
+  return context.env.DB.prepare(
+    "SELECT s.id, s.owner_id, s.recording_status, s.recording_r2_key, s.recording_expires_at, " +
+    "s.recording_web_view_link, s.recording_file_name, s.recording_error, s.recording_completed_at, s.recording_size_bytes, " +
+    "CASE WHEN s.owner_id = ? OR EXISTS (SELECT 1 FROM " + membership + " m WHERE m." + idColumn + " = s.id AND m.user_id = ?) THEN 1 ELSE 0 END AS is_member, " +
+    "CASE WHEN s.owner_id = ? OR EXISTS (SELECT 1 FROM " + membership + " m WHERE m." + idColumn + " = s.id AND m.user_id = ? AND m." + joined + " IS NOT NULL) THEN 1 ELSE 0 END AS has_attended, " +
+    "EXISTS (SELECT 1 FROM " + access + " a WHERE a." + idColumn + " = s.id AND a.user_id = ? AND a.status = 'shared') AS legacy_shared " +
+    "FROM " + table + " s WHERE s.id = ? LIMIT 1"
+  ).bind(user.id, user.id, user.id, user.id, user.id, id).first<RecordingRow>();
+}
+
+export async function getRecordingStatus(context: AppContext, type: RecordingType, id: string): Promise<Response> {
+  const user = await requireUser(context);
+  if (isResponse(user)) return user;
+  const row = await getRecordingRow(context, user, type, id);
+  if (!row) return json({ error: "The recording could not be found." }, 404);
+  if (!row.is_member) return json({ error: "You do not have access to this recording." }, 403);
+
+  const now = Math.floor(Date.now() / 1000);
+  const expired = Boolean(row.recording_expires_at && row.recording_expires_at <= now);
+  const r2Available = Boolean(row.recording_r2_key && row.recording_expires_at && !expired);
+  const canAccessLegacyDrive = Boolean(row.owner_id === user.id || row.legacy_shared);
+  const baseUrl = routePrefix(type) + encodeURIComponent(id) + "/recording-file";
+  const watchUrl = r2Available && row.has_attended
+    ? baseUrl
+    : !row.recording_r2_key && canAccessLegacyDrive
+      ? row.recording_web_view_link
+      : null;
+  const downloadUrl = r2Available && row.has_attended ? baseUrl + "?download=1" : null;
+
+  const copy = await context.env.DB.prepare(
+    "SELECT status, drive_web_view_link, error FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
+  ).bind(copyType(type), id, user.id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>();
+
+  return json({
+    recording: {
+      status: expired ? "expired" : row.recording_status,
+      fileName: row.recording_file_name,
+      watchUrl,
+      downloadUrl,
+      expiresAt: row.recording_expires_at,
+      driveCopyStatus: copy?.status || "not_requested",
+      driveCopyUrl: copy?.drive_web_view_link || null,
+      driveCopyError: copy?.error || null,
+      error: row.owner_id === user.id ? row.recording_error : null,
+      completedAt: row.recording_completed_at
+    }
+  });
+}
+
+export async function requestRecordingDriveCopy(
+  context: AppContext,
+  user: AppUser,
+  type: RecordingType,
+  id: string
+): Promise<Response> {
+  const row = await getRecordingRow(context, user, type, id);
+  if (!row) return json({ error: "The recording could not be found." }, 404);
+  if (!row.is_member || !row.has_attended) return json({ error: "Only the host and students who joined this session can save its recording." }, 403);
+  const now = Math.floor(Date.now() / 1000);
+  if (!row.recording_r2_key || !row.recording_expires_at || row.recording_expires_at <= now) {
+    return json({ error: "This temporary recording is no longer available in ClerkME." }, 410);
+  }
+  const connection = await getDriveConnection(context.env, user.id);
+  if (!connection) {
+    return json({ error: "Connect Google Drive once to save a permanent copy to your Drive.", code: "DRIVE_NOT_CONNECTED" }, 409);
+  }
+
+  const existing = await context.env.DB.prepare(
+    "SELECT id, status, drive_web_view_link FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
+  ).bind(copyType(type), id, user.id).first<{ id: string; status: string; drive_web_view_link: string | null }>();
+  if (existing?.status === "completed" && existing.drive_web_view_link) {
+    return json({ ok: true, status: "completed", driveCopyUrl: existing.drive_web_view_link });
+  }
+  if (existing && ["queued", "processing", "retry"].includes(existing.status)) {
+    return json({ ok: true, status: existing.status }, 202);
+  }
+  if (existing) {
+    await context.env.DB.prepare(
+      "UPDATE recording_drive_copies SET status = 'queued', attempts = 0, next_attempt_at = unixepoch(), locked_until = NULL, error = NULL, updated_at = unixepoch() WHERE id = ?"
+    ).bind(existing.id).run();
+  } else {
+    await context.env.DB.prepare(
+      "INSERT INTO recording_drive_copies (id, recording_type, recording_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+    ).bind(crypto.randomUUID(), copyType(type), id, user.id).run();
+  }
+  return json({ ok: true, status: "queued" }, 202);
+}
+
+export async function serveRecordingFile(context: AppContext, type: RecordingType): Promise<Response> {
+  if (context.request.method !== "GET") return new Response("Method not allowed.", { status: 405, headers: { Allow: "GET" } });
+  const user = await requireUser(context);
+  if (isResponse(user)) return user;
+  const id = context.params.id || "";
+  if (!/^[a-f0-9-]{36}$/i.test(id)) return json({ error: "The recording could not be found." }, 404);
+  const row = await getRecordingRow(context, user, type, id);
+  if (!row) return json({ error: "The recording could not be found." }, 404);
+  if (!row.is_member || !row.has_attended) return json({ error: "Only the host and students who joined can access this recording." }, 403);
+
+  const now = Math.floor(Date.now() / 1000);
+  if (!row.recording_r2_key || !row.recording_expires_at || row.recording_expires_at <= now) {
+    return json({ error: "This ClerkMe recording has expired. It was available for seven days after upload." }, 410);
+  }
+  const bucket = context.env.RECORDINGS;
+  if (!bucket) return json({ error: "Temporary recording storage is not available right now." }, 503);
+
+  const wantsRange = Boolean(context.request.headers.get("Range"));
+  let object;
+  try {
+    object = await bucket.get(row.recording_r2_key, wantsRange ? { range: context.request.headers } : undefined);
+  } catch (error) {
+    if (error instanceof Error && /10039/.test(error.message)) {
+      const headers = new Headers({ "Content-Range": "bytes */" + (row.recording_size_bytes || 0), "Cache-Control": "no-store" });
+      return new Response(null, { status: 416, headers });
+    }
+    console.error("[ClerkME recordings] R2 read failed.", error instanceof Error ? error.message : "Unknown error");
+    return json({ error: "The recording could not be opened. Please try again." }, 502);
+  }
+  if (!object) return json({ error: "This recording is no longer in temporary storage." }, 404);
+
+  const filename = (row.recording_file_name || "ClerkME recording.mp4").replace(/[\\/\r\n"]/g, "_");
+  const download = new URL(context.request.url).searchParams.get("download") === "1";
+  const disposition = download ? "attachment" : "inline";
+  const range = wantsRange ? object.range : undefined;
+  const partial = Boolean(range);
+  const offset = range?.offset || 0;
+  const length = range?.length || object.size;
+  const headers = new Headers({
+    "Content-Type": object.httpMetadata?.contentType || "video/mp4",
+    "Content-Disposition": disposition + '; filename="' + filename + '"; filename*=UTF-8\'\'' + encodeURIComponent(filename),
+    "Content-Length": String(length),
+    "Accept-Ranges": "bytes",
+    "Cache-Control": "private, no-store",
+    "X-Content-Type-Options": "nosniff"
+  });
+  if (object.httpEtag) headers.set("ETag", object.httpEtag);
+  if (partial) {
+    headers.set("Content-Range", "bytes " + offset + "-" + (offset + length - 1) + "/" + object.size);
+  }
+  return new Response(object.body, { status: partial ? 206 : 200, headers });
+}
