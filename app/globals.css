@@ -4885,6 +4885,7 @@ body{background:var(--paper);color:var(--ink)}
 .study-hub-card-link b{font-size:16px}
 .study-hub-more-heading{margin-top:27px}
 .study-hub-secondary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.study-hub-collaboration-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .study-hub-format-card{display:flex;align-items:center;gap:12px;min-width:0;min-height:88px;padding:14px;border:1px solid #E5ECF5;border-radius:13px;background:#fff;color:#102D5A;text-align:left;cursor:pointer;transition:border-color .16s,background .16s,transform .16s}
 .study-hub-format-card:hover{border-color:#CCD9E9;background:#F7F9FC;transform:translateY(-1px)}
 .study-hub-format-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:11px;background:#F1F5FA;color:#102D5A}
