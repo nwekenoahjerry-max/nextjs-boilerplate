@@ -2254,12 +2254,14 @@ html[data-theme="dark"] .home-dashboard-refresh .home-progress-copy span { color
     min-height: 100vh !important;
     min-height: 100dvh !important;
     padding-bottom: calc(86px + env(safe-area-inset-bottom)) !important;
-    overflow: visible !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
   }
   .app-shell.home-overview-shell .main-area.home-dashboard-active {
     height: auto !important;
     min-height: calc(100dvh - 74px - env(safe-area-inset-bottom)) !important;
-    overflow: visible !important;
+    overflow-x: clip !important;
+    overflow-y: visible !important;
   }
   .app-shell.home-overview-shell .main-area.home-dashboard-active > .content {
     height: auto !important;
