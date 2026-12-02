@@ -195,7 +195,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     if (!result) return;
     setNotice(
       result === "connected" ? "Google Drive is connected for both Study Rooms and Lecture Hall. Recordings will use the same ClerkME Lecture Recordings folder."
-        : result === "reauthorise" ? "Google did not return offline access. Remove ClerkME from your Google Account connections, then connect Drive again."
+        : result === "reauthorise" ? "Google did not return ongoing recording permission. Re-authorise ClerkME's recording storage access once, then retry."
         : result === "expired" ? "The Google Drive connection attempt expired. Please try again."
         : "Recording storage could not be enabled. Please try again."
     );
@@ -873,7 +873,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             </div>
             {canCreate && <p className="lecture-hall-drive-caption">{driveConnected
               ? "Using the same host Drive already connected for Study Rooms: " + (driveEmail || "your Google account") + ". No second connection is needed."
-              : "Connect Google Drive once for your host account. ClerkME reuses that same connection for Study Rooms and Lecture Hall; attendees do not connect their own Drive."}</p>}
+              : "Enable recording storage once. Google uses your ClerkME email as the account hint where possible and asks only for permission to save recordings. The same Drive is used in Study Rooms and Lecture Hall; attendees do not need to connect their own Drive."}</p>}
           </div>
           <div className="lecture-hall-hero-art" aria-hidden="true">
             <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
@@ -948,7 +948,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy || !driveConnected}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
                 {recordingStatus === "ready" && recordingUrl && <a className="lecture-hall-primary lecture-hall-recording-watch" href={recordingUrl} target="_blank" rel="noreferrer">Watch recording</a>}
-                {joinSession.role === "presenter" && !driveConnected && recordingStatus !== "recording" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Connect host Drive once</button>}
+                {joinSession.role === "presenter" && !driveConnected && recordingStatus !== "recording" && <button type="button" className="lecture-hall-outline" onClick={() => window.location.assign("/api/google-drive/connect")}>Enable recording storage</button>}
               </div>
             </section>}
             <section className="lecture-hall-learning-tools">
