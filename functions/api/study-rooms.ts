@@ -12,7 +12,7 @@ export const onRequestGet = async (context: AppContext) => {
     "UPDATE study_rooms SET status = 'ended', ended_at = COALESCE(ended_at, ends_at), updated_at = unixepoch() WHERE status IN ('scheduled','live') AND ends_at < ?"
   ).bind(now - 1800).run();
   const result = await context.env.DB.prepare(
-    "SELECT r.id, r.owner_id, r.title, r.description, r.room_type, r.visibility, r.status, r.starts_at, r.ends_at, r.timezone, r.max_participants, r.created_at, r.recording_status, r.recording_file_name, r.recording_expires_at, " +
+    "SELECT r.id, r.owner_id, r.title, r.description, r.room_type, r.visibility, r.status, r.starts_at, r.ends_at, r.timezone, r.max_participants, r.created_at, r.recording_status, r.recording_file_name, CASE WHEN r.recording_file_id IS NOT NULL THEN NULL ELSE r.recording_expires_at END AS recording_expires_at, " +
     "CASE WHEN ((r.recording_r2_key IS NOT NULL AND r.recording_expires_at > unixepoch()) OR r.recording_file_id IS NOT NULL) AND (r.owner_id = m.user_id OR m.joined_at IS NOT NULL) THEN '/api/study-rooms/' || r.id || '/recording-file' " +
     "WHEN r.recording_r2_key IS NULL AND r.recording_file_id IS NULL AND (r.owner_id = m.user_id OR EXISTS (SELECT 1 FROM study_room_recording_access ra WHERE ra.room_id = r.id AND ra.user_id = m.user_id AND ra.status = 'shared')) THEN r.recording_web_view_link ELSE NULL END AS recording_url, " +
     "(SELECT c.status FROM recording_drive_copies c WHERE c.recording_type = 'study_room' AND c.recording_id = r.recording_id AND c.user_id = m.user_id LIMIT 1) AS recording_drive_copy_status, " +
