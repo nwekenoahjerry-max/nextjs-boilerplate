@@ -202,7 +202,15 @@ export const onRequestPost = async (context: AppContext) => {
         }
       }
     }
-    if (session.recording_id === recordingId) {
+    if (isStudyRoom && room && Number(room.recording_auto_continue) === 0) {
+      await context.env.DB.prepare(
+        "UPDATE study_rooms SET " +
+        "recording_status = CASE WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
+        "recording_completed_at = CASE WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
+        "recording_error = CASE WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'No recording parts could be saved.' WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+        "updated_at = unixepoch() WHERE id = ?"
+      ).bind(session.id).run();
+    } else if (session.recording_id === recordingId) {
       await context.env.DB.prepare(
         "UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = 'RealtimeKit could not produce the recording.', updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
       ).bind(session.id, recordingId).run();
