@@ -1701,7 +1701,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                         <button type="button" className={presentationMode === "whiteboard" ? "is-active" : ""} aria-pressed={presentationMode === "whiteboard"} onClick={() => void changePresentationMode("whiteboard")}>Whiteboard</button>
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
-                  {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining || stageJoined} title="Join the speaking stage directly. Lecturer approval is not required.">{stageJoined ? "On stage" : stageJoining ? "Joining…" : "Join stage"}</button>}
+                  {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
@@ -1788,10 +1788,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               </section>}
 
               {activeTab === "people" && <section className="lecture-hall-people-panel">
-                <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Participants control their own microphone and camera. The lecturer controls access to shared whiteboard writing.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
+                <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Invite a student to the stage to speak or show their camera. Whiteboard writing is managed separately for each student.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
                 {joinSession.role === "presenter" ? <>
                   <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => {
                     const boardAllowed = boardWriterIds.includes(item.user_id);
+                    const stageParticipant = findRtkParticipant(item.user_id);
+                    const onStage = String(stageParticipant?.stageStatus || "").toUpperCase() === "ON_STAGE";
+                    const stageInvited = stageInvitedIds.includes(item.user_id);
+                    const stageBusy = stageActionBusyId === item.user_id;
 
                     return <div className="lecture-hall-attendance-row" key={item.user_id}>
                       <span className="lecture-hall-person-avatar">{item.full_name?.[0] || "S"}</span>
@@ -1799,12 +1803,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       <span className="lecture-hall-attendance-time">{formatDuration(Number(item.attended_seconds) || 0)}</span>
                       <span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span>
                       {item.participant_role !== "presenter" && <div className="lecture-hall-participant-permissions">
+                        <button type="button" onClick={() => void (onStage || stageInvited ? removeStudentFromStage(item.user_id) : inviteStudentToStage(item.user_id))} disabled={!item.active_since || stageBusy}>{stageBusy ? "Updating…" : onStage || stageInvited ? "Remove from stage" : "Invite to speak"}</button>
                         <button type="button" className="is-secondary" onClick={() => void toggleBoardWriter(item.user_id, !boardAllowed)} disabled={!item.active_since || boardWriterBusyId === item.user_id}>{boardWriterBusyId === item.user_id ? "Updating…" : boardAllowed ? "Revoke writing" : "Allow writing"}</button>
                       </div>}
                     </div>;
                   })}</div>
-                  <p className="lecture-hall-inline-notice">Each participant controls their own microphone and camera. Whiteboard writing remains under the lecturer’s control.</p>
-                </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer controls who can write on the shared whiteboard.</p></div>}
+                  <p className="lecture-hall-inline-notice">Use Invite to speak to bring a student onto the stage, or grant whiteboard writing separately. Students can still mute or turn off their camera themselves.</p>
+                </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer may invite you to speak or give you access to write on the shared whiteboard.</p></div>}
               </section>}
             </section>
           </div>
