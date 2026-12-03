@@ -6030,7 +6030,7 @@ a:focus-visible {
   --brand-emerald:var(--clerkme-navy);
   --brand-cloud:var(--clerkme-wash);
 }
-html{scroll-padding-top:82px;scroll-behavior:smooth}
+html{scroll-padding-top:82px;scroll-behavior:auto}
 body{background:var(--clerkme-wash);color:var(--clerkme-ink);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 ::selection{background:#DCE8F7;color:var(--clerkme-deep)}
 :focus-visible{outline:3px solid #8FB2DF;outline-offset:3px}
