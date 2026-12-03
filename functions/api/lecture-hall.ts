@@ -15,7 +15,7 @@ export const onRequestGet = async (context: AppContext) => {
   const result = await context.env.DB.prepare(`
     SELECT s.id, s.owner_id, s.title, s.description, s.topic, s.visibility, s.status,
       s.starts_at, s.ends_at, s.timezone, s.max_participants, s.created_at,
-      s.recording_status, s.recording_file_name, s.recording_expires_at,
+      s.recording_status, s.recording_file_name, CASE WHEN s.recording_file_id IS NOT NULL THEN NULL ELSE s.recording_expires_at END AS recording_expires_at,
       CASE
         WHEN ((s.recording_r2_key IS NOT NULL AND s.recording_expires_at > unixepoch()) OR s.recording_file_id IS NOT NULL)
           AND (s.owner_id = ? OR EXISTS (
