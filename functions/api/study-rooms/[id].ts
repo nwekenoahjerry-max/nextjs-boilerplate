@@ -21,14 +21,9 @@ export const onRequestPatch = async (context: AppContext) => {
   let participantsDisconnected = false;
   let recordingStopped = true;
   if (action === "end" && room.recording_id && ["recording", "paused"].includes(room.recording_status)) {
-    await context.env.DB.prepare(
-      "UPDATE study_rooms SET recording_auto_continue = 0, recording_rotation_locked_until = 0, recording_status = 'uploading', updated_at = unixepoch() WHERE id = ? AND owner_id = ?"
-    ).bind(roomId, user.id).run();
     try {
       await stopRealtimeKitRecording(context.env, room.recording_id);
-      await context.env.DB.prepare(
-        "UPDATE study_room_recording_segments SET status = 'uploading', stopped_at = COALESCE(stopped_at, unixepoch()), updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
-      ).bind(roomId, room.recording_id).run();
+      await context.env.DB.prepare("UPDATE study_rooms SET recording_status = 'uploading', updated_at = unixepoch() WHERE id = ?").bind(roomId).run();
     } catch (error) {
       recordingStopped = false;
       const detail = error instanceof Error ? error.message : "The recording could not be stopped automatically.";
@@ -47,7 +42,7 @@ export const onRequestPatch = async (context: AppContext) => {
     }
   }
   await context.env.DB.prepare(
-    "UPDATE study_rooms SET status = ?, recording_auto_continue = 0, recording_rotation_locked_until = 0, ended_at = unixepoch(), updated_at = unixepoch() WHERE id = ? AND owner_id = ?"
+    "UPDATE study_rooms SET status = ?, ended_at = unixepoch(), updated_at = unixepoch() WHERE id = ? AND owner_id = ?"
   ).bind(status, roomId, user.id).run();
   await context.env.DB.prepare(
     "UPDATE study_room_invites SET revoked_at = unixepoch() WHERE room_id = ? AND revoked_at IS NULL"

@@ -7,47 +7,27 @@ async function claimJob(env: any, table: string, idColumn: string) {
     "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
     "WHERE id = (SELECT id FROM " + table + " WHERE ((status IN ('queued','retry','sharing') AND next_attempt_at <= unixepoch()) " +
     "OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch())) ORDER BY created_at ASC LIMIT 1) " +
-    "RETURNING id, recording_id, " + idColumn + " AS session_id, download_url, file_size_bytes, duration_seconds, output_file_name, source_expires_at, attempts";
+    "RETURNING id, recording_id, " + idColumn + " AS session_id, download_url, file_size_bytes, duration_seconds, output_file_name, attempts";
   return env.DB.prepare(sql).first();
 }
 
-async function markJobFailure(env: any, job: any, table: string, sessionTable: string, idColumn: string, message: string, isSegment = false) {
+async function markJobFailure(env: any, job: any, table: string, sessionTable: string, idColumn: string, message: string) {
   const detail = String(message || "Recording transfer failed.").slice(0, 500);
-  const now = Math.floor(Date.now() / 1000);
-  const expiresAt = Number(job.source_expires_at || 0);
-  const sourceExpired = expiresAt > 0 && expiresAt <= now;
-  const legacyAttemptsExhausted = !expiresAt && job.attempts >= 6;
-
-  if (sourceExpired || legacyAttemptsExhausted) {
+  if (job.attempts >= 6) {
     await env.DB.prepare("UPDATE " + table + " SET status = 'failed', download_url = '', locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
-      .bind(sourceExpired ? "The provider's temporary recording download expired before ClerkME could copy it. " + detail : detail, job.id).run();
-    if (isSegment) {
-      await env.DB.prepare(
-        "UPDATE study_room_recording_segments SET status = 'error', recording_error = ?, updated_at = unixepoch() WHERE recording_id = ?"
-      ).bind(detail, job.recording_id).run();
-    } else {
-      await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
-        .bind(detail, job.session_id).run();
-    }
+      .bind(detail, job.id).run();
+    await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
+      .bind(detail, job.session_id).run();
     return;
   }
-
-  // Keep retrying while the provider's source file is still retained.
-  // The host's browser and connection are not involved in this server worker.
-  const delay = Math.min(900, 30 * (2 ** Math.min(5, Math.max(0, job.attempts - 1))));
+  const delay = Math.min(3600, 30 * (2 ** Math.max(0, job.attempts - 1)));
   await env.DB.prepare("UPDATE " + table + " SET status = 'retry', next_attempt_at = unixepoch() + ?, locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
     .bind(delay, detail, job.id).run();
-  if (isSegment) {
-    await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET status = 'retry', recording_error = ?, updated_at = unixepoch() WHERE recording_id = ?"
-    ).bind(detail, job.recording_id).run();
-  } else {
-    await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'uploading', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
-      .bind(detail, job.session_id).run();
-  }
+  await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'uploading', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
+    .bind(detail, job.session_id).run();
 }
 
-async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | 'study_room', title: string, isSegment = false) {
+async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | 'study_room', title: string) {
   if (!env.RECORDINGS) throw new Error("The private recording storage binding is unavailable.");
   if (!/^https:\/\//i.test(job.download_url || "")) throw new Error("The temporary recording download address is invalid.");
   const fileSize = Number(job.file_size_bytes || 0);
@@ -66,86 +46,58 @@ async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | '
 
   const safeTitle = safeFileName(title, recordingType === "lecture" ? "Lecture" : "Study Room");
   const date = new Date().toISOString().slice(0, 10);
-  const segmentSuffix = isSegment ? " - Part " + String(job.segment_number || "").padStart(3, "0") : "";
-  const fileName = safeFileName(job.output_file_name, "ClerkME - " + safeTitle + segmentSuffix + " - " + date + ".mp4");
+  const fileName = safeFileName(job.output_file_name, "ClerkME - " + safeTitle + " - " + date + ".mp4");
   const key = "recordings/" + recordingType + "/" + job.session_id + "/" + job.recording_id + ".mp4";
   const stream = new FixedLength(fileSize);
-  const expiresAt = Math.floor(Date.now() / 1000) + RETENTION_SECONDS;
   const upload = env.RECORDINGS.put(key, stream.readable, {
     httpMetadata: { contentType: "video/mp4", cacheControl: "private, no-store" },
     customMetadata: {
       recordingId: String(job.recording_id),
       sessionId: String(job.session_id),
       recordingType,
-      expiresAt: String(expiresAt)
+      expiresAt: String(Math.floor(Date.now() / 1000) + RETENTION_SECONDS)
     }
   });
   await Promise.all([source.body.pipeTo(stream.writable), upload]);
 
-  if (isSegment) {
-    await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET status = 'ready', recording_r2_key = ?, recording_expires_at = ?, recording_file_name = ?, file_size_bytes = ?, duration_seconds = ?, download_url = NULL, recording_error = NULL, completed_at = unixepoch(), updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
-    ).bind(
-      key, expiresAt, fileName, fileSize, Number(job.duration_seconds) || null,
-      job.session_id, job.recording_id
-    ).run();
-    // Mark the overall room ready only after the host stopped auto-continuation
-    // and every segment has either completed or reached a terminal error.
-    await env.DB.prepare(
-      "UPDATE study_rooms SET recording_status = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN 'ready' ELSE recording_status END, recording_completed_at = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN unixepoch() ELSE recording_completed_at END, recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
-    ).bind(job.session_id).run();
-  } else {
-    const sessionTable = recordingType === "lecture" ? "lecture_sessions" : "study_rooms";
-    await env.DB.prepare(
-      "UPDATE " + sessionTable + " SET recording_r2_key = ?, recording_expires_at = ?, recording_file_name = ?, recording_size_bytes = ?, recording_duration_seconds = ?, recording_status = 'ready', recording_error = NULL, recording_completed_at = unixepoch(), recording_download_url = NULL, updated_at = unixepoch() WHERE id = ?"
-    ).bind(key, expiresAt, fileName, fileSize, Number(job.duration_seconds) || null, job.session_id).run();
-  }
+  const expiresAt = Math.floor(Date.now() / 1000) + RETENTION_SECONDS;
+  const sessionTable = recordingType === "lecture" ? "lecture_sessions" : "study_rooms";
+  await env.DB.prepare(
+    "UPDATE " + sessionTable + " SET recording_r2_key = ?, recording_expires_at = ?, recording_file_name = ?, recording_size_bytes = ?, recording_duration_seconds = ?, recording_status = 'ready', recording_error = NULL, recording_completed_at = unixepoch(), recording_download_url = NULL, updated_at = unixepoch() WHERE id = ?"
+  ).bind(key, expiresAt, fileName, fileSize, Number(job.duration_seconds) || null, job.session_id).run();
   return { key, expiresAt, fileName };
 }
 
 async function processRecordingJob(env: any, table: string, sessionTable: string, idColumn: string, recordingType: 'lecture' | 'study_room') {
   const job = await claimJob(env, table, idColumn);
   if (!job) return;
-  let isSegment = false;
   try {
     const session = await env.DB.prepare(
-      "SELECT id, owner_id, title, recording_id, recording_r2_key, recording_expires_at FROM " + sessionTable + " WHERE id = ? LIMIT 1"
+      "SELECT id, owner_id, title, recording_r2_key, recording_expires_at FROM " + sessionTable + " WHERE id = ? LIMIT 1"
     ).bind(job.session_id).first();
     if (!session) throw new Error("The session associated with this recording no longer exists.");
 
-    let segment: any = null;
-    if (recordingType === "study_room") {
-      segment = await env.DB.prepare(
-        "SELECT recording_id, segment_number, recording_r2_key, recording_expires_at, recording_file_name FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
-      ).bind(job.session_id, job.recording_id).first();
-      isSegment = Boolean(segment);
-    }
-
-    // Earlier Study Room segments remain valid even after a newer segment has
-    // become the room's active recording. Legacy one-file sessions keep the
-    // original current-recording guard.
-    if (!isSegment && session.recording_id !== job.recording_id) {
+    // A session may be recorded again before an earlier upload finishes.
+    // Never let an older queued file replace the session's current recording.
+    if (session.recording_id !== job.recording_id) {
       await env.DB.prepare("UPDATE " + table + " SET status = 'failed', download_url = '', locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
         .bind("This upload was superseded by a newer recording in the same session.", job.id).run();
       return;
     }
 
-    const savedKey = isSegment ? segment.recording_r2_key : session.recording_r2_key;
-    const savedExpiry = isSegment ? segment.recording_expires_at : session.recording_expires_at;
-    if (savedKey && Number(savedExpiry || 0) > Math.floor(Date.now() / 1000)) {
+    if (session.recording_r2_key && Number(session.recording_expires_at || 0) > Math.floor(Date.now() / 1000)) {
       await env.DB.prepare("UPDATE " + table + " SET status = 'completed', download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?")
         .bind(job.id).run();
       return;
     }
 
-    const objectJob = { ...job, segment_number: segment?.segment_number };
-    await putRecordingInR2(env, objectJob, recordingType, session.title, isSegment);
+    await putRecordingInR2(env, job, recordingType, session.title);
     await env.DB.prepare("UPDATE " + table + " SET status = 'completed', attempts = 0, download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?")
       .bind(job.id).run();
 
-    // Each independently saved room segment is also queued as a Drive item.
-    // Uploading the segments separately preserves every part without depending
-    // on an in-browser stitch operation or a host device staying online.
+    // A connected host automatically receives the permanent master copy in
+    // their own ClerkME Lecture Recordings Drive folder. Attendees continue
+    // watching through ClerkME's authenticated recording endpoint.
     const hostDrive = await env.DB.prepare("SELECT user_id FROM google_drive_connections WHERE user_id = ? LIMIT 1")
       .bind(session.owner_id).first();
     if (hostDrive?.user_id) {
@@ -157,7 +109,7 @@ async function processRecordingJob(env: any, table: string, sessionTable: string
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Recording transfer failed.";
     console.error("[ClerkME recordings] R2 transfer failed.", { jobId: job.id, attempt: job.attempts, message: detail.slice(0, 240) });
-    await markJobFailure(env, job, table, sessionTable, idColumn, detail, isSegment);
+    await markJobFailure(env, job, table, sessionTable, idColumn, detail);
   }
 }
 
@@ -282,20 +234,11 @@ async function processDriveCopy(env: any) {
     const session = await env.DB.prepare(
       "SELECT id, owner_id, recording_id, title, recording_r2_key, recording_expires_at, recording_file_name FROM " + table + " WHERE id = ? LIMIT 1"
     ).bind(job.session_id).first();
-    if (!session) throw new Error("The session associated with this Drive copy no longer exists.");
-
-    const segment = type === "study_room"
-      ? await env.DB.prepare(
-        "SELECT recording_id, recording_r2_key, recording_expires_at, recording_file_name, segment_number FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
-      ).bind(job.session_id, job.recording_id).first()
-      : null;
-    if (!segment && session.recording_id !== job.recording_id) {
+    if (!session || session.recording_id !== job.recording_id) {
       throw new Error("The recording was replaced by a newer session recording. Request a copy of the current recording instead.");
     }
-    const r2Key = segment?.recording_r2_key || session.recording_r2_key;
-    const expiresAt = Number(segment?.recording_expires_at || session.recording_expires_at || 0);
-    if (!r2Key || expiresAt <= Math.floor(Date.now() / 1000)) {
-      throw new Error("This temporary recording segment expired before the Drive copy could be completed.");
+    if (!session.recording_r2_key || Number(session.recording_expires_at || 0) <= Math.floor(Date.now() / 1000)) {
+      throw new Error("This temporary recording expired before the Drive copy could be completed.");
     }
     const connection = await env.DB.prepare("SELECT google_email, refresh_token_encrypted FROM google_drive_connections WHERE user_id = ? LIMIT 1")
       .bind(job.user_id).first();
@@ -305,13 +248,12 @@ async function processDriveCopy(env: any) {
     const existing = await existingDriveCopy(token, type, job.recording_id, job.user_id);
     let uploaded = existing;
     if (!uploaded) {
-      const object = await env.RECORDINGS.get(r2Key);
-      if (!object) throw new Error("The temporary R2 recording segment is no longer available.");
+      const object = await env.RECORDINGS.get(session.recording_r2_key);
+      if (!object) throw new Error("The temporary R2 recording is no longer available.");
       const fallback = type === "study_room" ? "ClerkME Study Room" : "ClerkME Lecture";
-      const segmentName = segment ? " - Part " + String(segment.segment_number).padStart(3, "0") : "";
       uploaded = await uploadR2ObjectToDrive(
         env, token, job.user_id, type, job.recording_id, object,
-        segment?.recording_file_name || session.recording_file_name || (fallback + segmentName + " - " + new Date().toISOString().slice(0, 10) + ".mp4")
+        session.recording_file_name || (fallback + " - " + new Date().toISOString().slice(0, 10) + ".mp4")
       );
     }
     const driveUrl = uploaded.webViewLink || ("https://drive.google.com/file/d/" + uploaded.id + "/view");
@@ -319,9 +261,9 @@ async function processDriveCopy(env: any) {
       "UPDATE recording_drive_copies SET status = 'completed', drive_file_id = ?, drive_web_view_link = ?, error = NULL, attempts = 0, locked_until = NULL, updated_at = unixepoch() WHERE id = ?"
     ).bind(uploaded.id, driveUrl, job.id).run();
 
-    // A segmented Study Room keeps per-part Drive links in recording_drive_copies;
-    // only the original one-file workflow updates the session-level Drive fields.
-    if (job.user_id === session.owner_id && !segment) {
+    // Persist only the owner's copy as the session's permanent playback
+    // source. A participant's optional personal copy never replaces it.
+    if (job.user_id === session.owner_id) {
       await env.DB.prepare(
         "UPDATE " + table + " SET recording_file_id = ?, recording_web_view_link = ?, recording_status = 'ready', recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND recording_id = ? AND owner_id = ?"
       ).bind(uploaded.id, driveUrl, job.session_id, job.recording_id, session.owner_id).run();
@@ -330,6 +272,9 @@ async function processDriveCopy(env: any) {
     const message = error instanceof Error ? error.message : "Google Drive copy failed.";
     const grantRevoked = /invalid_grant|expired|revoked/i.test(message);
     if (grantRevoked) {
+      // A stale refresh token must not keep the user trapped in an endless
+      // retry loop. Clear it so the next workspace status check asks for one
+      // fresh Google popup grant, then allow the copy to be retried.
       await env.DB.prepare("DELETE FROM google_drive_connections WHERE user_id = ?")
         .bind(job.user_id).run();
       const reconnectMessage = "Your Google Drive authorisation has expired or was revoked. Connect Google Drive again, then retry this copy.";
@@ -345,30 +290,6 @@ async function processDriveCopy(env: any) {
         .bind(message.slice(0, 500), delay, job.id).run();
     }
     console.warn("[ClerkME recordings] Optional Google Drive copy did not complete.", { copyId: job.id, message: message.slice(0, 200) });
-  }
-}
-
-async function expireStudyRoomRecordingSegments(env: any) {
-  const rows = await env.DB.prepare(
-    "SELECT seg.recording_id, seg.room_id, seg.recording_r2_key FROM study_room_recording_segments seg " +
-    "JOIN study_rooms room ON room.id = seg.room_id " +
-    "WHERE seg.recording_r2_key IS NOT NULL AND seg.recording_expires_at <= unixepoch() " +
-    "AND (EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = room.owner_id AND cp.status = 'completed') " +
-    "OR NOT EXISTS (SELECT 1 FROM google_drive_connections gdc WHERE gdc.user_id = room.owner_id)) " +
-    "ORDER BY seg.recording_expires_at ASC LIMIT 50"
-  ).all();
-  for (const row of rows.results || []) {
-    try {
-      await env.RECORDINGS.delete(row.recording_r2_key);
-    } catch (error) {
-      console.error("[ClerkME recordings] Study Room segment expiry delete failed.", error instanceof Error ? error.message : "Unknown error");
-      continue;
-    }
-    // The host's completed Drive copy remains available as the permanent
-    // archive; the private R2 copy is removed after its seven-day window.
-    await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET recording_r2_key = NULL, status = 'archived', recording_error = NULL, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
-    ).bind(row.room_id, row.recording_id).run();
   }
 }
 
@@ -396,8 +317,7 @@ export default {
       processRecordingJob(env, "study_room_recording_jobs", "study_rooms", "room_id", "study_room"),
       processDriveCopy(env),
       expireR2Recordings(env, "lecture_sessions"),
-      expireR2Recordings(env, "study_rooms"),
-      expireStudyRoomRecordingSegments(env)
+      expireR2Recordings(env, "study_rooms")
     ]));
   }
 };
