@@ -1250,7 +1250,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                    {hostDriveSaved && hostDriveUrl && <a className="lecture-hall-outline" href={hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
                  </div>
                </div>}
-               className="lecture-hall-recording-actions">
+               <div className="lecture-hall-recording-actions">
                 {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
                 {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => setRecordingPlayback({ title: joinSession.title, url: recordingUrl, downloadUrl: recordingDownloadUrl })}>▶ Watch in ClerkMe</button>}
