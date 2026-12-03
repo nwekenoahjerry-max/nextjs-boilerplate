@@ -161,6 +161,45 @@ export async function requestRecordingDriveCopy(
   if (row.owner_id === user.id && row.recording_file_id && row.recording_web_view_link) {
     return json({ ok: true, status: "completed", driveCopyUrl: row.recording_web_view_link });
   }
+
+  if (type === "study_room") {
+    const segments = await context.env.DB.prepare(
+      "SELECT recording_id FROM study_room_recording_segments WHERE room_id = ? AND status = 'ready' AND recording_r2_key IS NOT NULL AND recording_expires_at > ? ORDER BY segment_number ASC"
+    ).bind(id, now).all<{ recording_id: string }>();
+    if (segments.results.length) {
+      const connection = await getDriveConnection(context.env, user.id);
+      if (!connection) {
+        return json({ error: "Connect Google Drive once to save permanent copies of the saved recording parts.", code: "DRIVE_NOT_CONNECTED" }, 409);
+      }
+      let queued = 0;
+      let completed = 0;
+      for (const segment of segments.results) {
+        const existing = await context.env.DB.prepare(
+          "SELECT id, status FROM recording_drive_copies WHERE recording_type = 'study_room' AND recording_id = ? AND user_id = ? LIMIT 1"
+        ).bind(segment.recording_id, user.id).first<{ id: string; status: string }>();
+        if (existing?.status === "completed") {
+          completed++;
+          continue;
+        }
+        if (existing && ["queued", "processing", "retry"].includes(existing.status)) {
+          queued++;
+          continue;
+        }
+        if (existing) {
+          await context.env.DB.prepare(
+            "UPDATE recording_drive_copies SET status = 'queued', attempts = 0, next_attempt_at = unixepoch(), locked_until = NULL, error = NULL, updated_at = unixepoch() WHERE id = ?"
+          ).bind(existing.id).run();
+        } else {
+          await context.env.DB.prepare(
+            "INSERT INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, 'study_room', ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+          ).bind(crypto.randomUUID(), segment.recording_id, id, user.id).run();
+        }
+        queued++;
+      }
+      return json({ ok: true, status: queued ? "queued" : "completed", queuedSegments: queued, completedSegments: completed }, queued ? 202 : 200);
+    }
+  }
+
   if (!row.recording_r2_key || !row.recording_expires_at || row.recording_expires_at <= now) {
     return json({ error: "This temporary recording is no longer available to make another Drive copy." }, 410);
   }
