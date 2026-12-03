@@ -218,6 +218,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
   const [mobileToolMenuOpen, setMobileToolMenuOpen] = useState(false);
+  const [toolsDrawerOpen, setToolsDrawerOpen] = useState(false);
   const pushToTalkWasMutedRef = useRef(false);
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
@@ -302,7 +303,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   useMeetingKeyboardShortcuts(Boolean(joinSession && meetingState === "joined"), {
     onMuteToggle: toggleLectureMicrophone,
     onCameraToggle: toggleLectureCamera,
-    onRaiseHand: () => meetingMountRef.current?.querySelector<HTMLButtonElement>(".lecture-hall-more-action")?.click(),
+    onRaiseHand: () => meetingMountRef.current?.querySelector<HTMLButtonElement>("[data-lecture-hand-raise]")?.click(),
     onChatToggle: () => meetingMountRef.current?.querySelector<HTMLElement>('[data-lecture-control="chat"] rtk-chat-toggle')?.click(),
     onPushToTalkStart: startLecturePushToTalk,
     onPushToTalkEnd: stopLecturePushToTalk
@@ -1151,6 +1152,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           const raised = Boolean(value && typeof value === "object" && (value as { raised?: boolean }).raised);
           void Promise.resolve(handStore.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true));
         });
+        handButton.dataset.lectureHandRaise = "true";
         handButton.disabled = true;
         handButton.title = "Hand raising is connecting";
         const updateRaisedHands = () => {
@@ -1960,10 +1962,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             </section>}
             <section className="lecture-hall-learning-tools">
               <div className="lecture-hall-tool-tabs" role="tablist" aria-label="Lecture tools">
-                <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Overview</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => { setActiveTab("stage"); setToolsDrawerOpen(true); }}><LectureHallIcon name="stage"/><span>Overview</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => { setActiveTab("quiz"); setToolsDrawerOpen(true); }}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => { setActiveTab("questions"); setToolsDrawerOpen(true); }}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); setToolsDrawerOpen(true); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
               </div>
               {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
