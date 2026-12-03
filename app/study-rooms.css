@@ -3075,3 +3075,24 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
     min-height: 31px !important;
   }
 }
+
+
+/* Keep the clinical privacy reminder available on portrait phones. */
+@media (max-width: 850px) {
+  .study-rooms-live-shell .study-rooms-bottom-dock-info {
+    flex-wrap: wrap !important;
+  }
+
+  .study-rooms-live-shell .study-rooms-bottom-dock-info .study-rooms-dock-safety {
+    display: block !important;
+    flex: 1 1 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    margin: 0 !important;
+    color: #9eb1c5 !important;
+    font-size: 7px !important;
+    line-height: 1.15 !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere !important;
+  }
+}
