@@ -31,7 +31,7 @@ export const onRequestGet = async (context: AppContext) => {
     } catch {}
     const readySegments = segments.filter(segment =>
       Boolean(segment.recordingId) && (
-        (segment.status === "ready" && Boolean(segment.hasR2Copy))
+        (segment.status === "ready" && Boolean(segment.hasR2Copy) && Number(segment.expiresAt || 0) > now)
         || segment.hostDriveStatus === "completed"
       )
     );
