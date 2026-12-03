@@ -1966,6 +1966,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => { setActiveTab("quiz"); setToolsDrawerOpen(true); }}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => { setActiveTab("questions"); setToolsDrawerOpen(true); }}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); setToolsDrawerOpen(true); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
+                <button type="button" className="lecture-hall-mobile-tool-close" onClick={() => setToolsDrawerOpen(false)} aria-label="Collapse tools">⌄</button>
               </div>
               {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
@@ -2031,6 +2032,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <button type="button" onClick={() => { setActiveTab("quiz"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Quiz <small>Live knowledge checks</small></button>
           <button type="button" onClick={() => { setActiveTab("questions"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Q&amp;A <small>Questions, votes and pinned topics</small></button>
           <button type="button" onClick={() => { setActiveTab("people"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); if (joinSession?.role === "presenter") void loadAttendance(); }}>People <small>Attendance and stage moderation</small></button>
+          {joinSession?.role === "presenter" && <div className="lecture-hall-mobile-host-actions">
+            <span className="lecture-hall-eyebrow">LECTURER RECORDING PERMISSION</span>
+            <span className="lecture-hall-mobile-record-status">{recordingStatus === "recording" ? "Recording • Auto-saving" : recordingStatus === "uploading" ? "Saving recording…" : recordingStatus === "ready" ? "Recording ready" : "Recording is off"}</span>
+            <button type="button" className={recordingStatus === "recording" ? "is-danger" : "is-primary"} onClick={() => void setLectureRecording(recordingStatus === "recording" ? "stop" : "start")} disabled={recordingBusy || ["uploading", "sharing"].includes(recordingStatus)}>{recordingBusy ? "Updating…" : recordingStatus === "recording" ? "■ Stop recording" : "● Start recording"}</button>
+            <button type="button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : driveConnected ? "Google Drive connected" : "Connect Google Drive"}</button>
+          </div>}
           <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateLectureDataSaver}/>
           <p className="lecture-hall-mobile-shortcuts">M mic · V camera · H raise hand · C chat · hold Space to talk while muted</p>
         </div>
