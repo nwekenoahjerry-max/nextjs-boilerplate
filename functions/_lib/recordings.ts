@@ -88,7 +88,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       && Boolean(segment.recording_r2_key)
       && Number(segment.recording_expires_at || 0) > now;
     const available = segmentR2Available || segment.owner_drive_status === "completed";
-    const segmentUrl = available ? baseUrl + "?segment=" + encodeURIComponent(segment.recording_id) : "";
+    const segmentUrl = available && row.has_attended ? baseUrl + "?segment=" + encodeURIComponent(segment.recording_id) : "";
     return {
       recordingId: segment.recording_id,
       segmentNumber: segment.segment_number,
