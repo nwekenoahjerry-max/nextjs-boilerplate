@@ -94,6 +94,18 @@ async function processRecordingJob(env: any, table: string, sessionTable: string
     await putRecordingInR2(env, job, recordingType, session.title);
     await env.DB.prepare("UPDATE " + table + " SET status = 'completed', attempts = 0, download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?")
       .bind(job.id).run();
+
+    // A connected host automatically receives the permanent master copy in
+    // their own ClerkME Lecture Recordings Drive folder. Attendees continue
+    // watching through ClerkME's authenticated recording endpoint.
+    const hostDrive = await env.DB.prepare("SELECT user_id FROM google_drive_connections WHERE user_id = ? LIMIT 1")
+      .bind(session.owner_id).first();
+    if (hostDrive?.user_id) {
+      await env.DB.prepare(
+        "INSERT OR IGNORE INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) " +
+        "VALUES (?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+      ).bind(crypto.randomUUID(), recordingType, job.recording_id, job.session_id, session.owner_id).run();
+    }
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Recording transfer failed.";
     console.error("[ClerkME recordings] R2 transfer failed.", { jobId: job.id, attempt: job.attempts, message: detail.slice(0, 240) });
@@ -220,7 +232,7 @@ async function processDriveCopy(env: any) {
     const type = job.recording_type === "study_room" ? "study_room" : "lecture";
     const table = type === "study_room" ? "study_rooms" : "lecture_sessions";
     const session = await env.DB.prepare(
-      "SELECT id, recording_id, title, recording_r2_key, recording_expires_at, recording_file_name FROM " + table + " WHERE id = ? LIMIT 1"
+      "SELECT id, owner_id, recording_id, title, recording_r2_key, recording_expires_at, recording_file_name FROM " + table + " WHERE id = ? LIMIT 1"
     ).bind(job.session_id).first();
     if (!session || session.recording_id !== job.recording_id) {
       throw new Error("The recording was replaced by a newer session recording. Request a copy of the current recording instead.");
@@ -248,6 +260,14 @@ async function processDriveCopy(env: any) {
     await env.DB.prepare(
       "UPDATE recording_drive_copies SET status = 'completed', drive_file_id = ?, drive_web_view_link = ?, error = NULL, attempts = 0, locked_until = NULL, updated_at = unixepoch() WHERE id = ?"
     ).bind(uploaded.id, driveUrl, job.id).run();
+
+    // Persist only the owner's copy as the session's permanent playback
+    // source. A participant's optional personal copy never replaces it.
+    if (job.user_id === session.owner_id) {
+      await env.DB.prepare(
+        "UPDATE " + table + " SET recording_file_id = ?, recording_web_view_link = ?, recording_status = 'ready', recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND recording_id = ? AND owner_id = ?"
+      ).bind(uploaded.id, driveUrl, job.session_id, job.recording_id, session.owner_id).run();
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Google Drive copy failed.";
     const grantRevoked = /invalid_grant|expired|revoked/i.test(message);
@@ -285,7 +305,7 @@ async function expireR2Recordings(env: any, table: string) {
       continue;
     }
     await env.DB.prepare(
-      "UPDATE " + table + " SET recording_r2_key = NULL, recording_status = 'expired', recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND recording_expires_at <= unixepoch()"
+      "UPDATE " + table + " SET recording_r2_key = NULL, recording_status = CASE WHEN recording_file_id IS NOT NULL THEN 'ready' ELSE 'expired' END, recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND recording_expires_at <= unixepoch()"
     ).bind(row.id).run();
   }
 }
