@@ -4,6 +4,17 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
 
+type RoomRecordingSegment = {
+  recordingId: string;
+  segmentNumber: number;
+  status: string;
+  fileName: string;
+  durationSeconds: number | null;
+  watchUrl: string;
+  downloadUrl: string;
+  expiresAt: number | null;
+};
+
 type Room = {
   id: string;
   owner_id: string;
@@ -25,6 +36,7 @@ type Room = {
   recording_url?: string | null;
   recording_drive_copy_status?: string | null;
   recording_drive_copy_url?: string | null;
+  recording_segments?: RoomRecordingSegment[];
 };
 
 type JoinSession = {
@@ -56,6 +68,7 @@ type StudyRoomRecording = {
   hostDriveError: string;
   error: string;
   completedAt: number | null;
+  segments: RoomRecordingSegment[];
 };
 
 type RealtimeKitStore = {
@@ -397,7 +410,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null,
     driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "",
     hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "",
-    error: "", completedAt: null
+    error: "", completedAt: null, segments: []
   });
   const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
   const playbackHistoryRef = useRef(false);
@@ -587,7 +600,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         hostDriveUrl: typeof recording.hostDriveUrl === "string" ? recording.hostDriveUrl : "",
         hostDriveError: typeof recording.hostDriveError === "string" ? recording.hostDriveError : "",
         error: typeof recording.error === "string" ? recording.error : "",
-        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null
+        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null,
+        segments: Array.isArray(recording.segments) ? recording.segments.filter((segment: any) => segment && typeof segment.recordingId === "string" && typeof segment.watchUrl === "string").map((segment: any) => ({
+          recordingId: segment.recordingId, segmentNumber: Number(segment.segmentNumber) || 0,
+          status: String(segment.status || "uploading"), fileName: String(segment.fileName || ""),
+          durationSeconds: typeof segment.durationSeconds === "number" ? segment.durationSeconds : null,
+          watchUrl: segment.watchUrl, downloadUrl: String(segment.downloadUrl || ""),
+          expiresAt: typeof segment.expiresAt === "number" ? segment.expiresAt : null
+        })) : []
       });
       if (/authorisation has expired or was revoked/i.test(String(recording.driveCopyError || ""))) {
         setDriveConnected(false);
@@ -2347,6 +2367,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
               {roomRecording.status === "ready" && !roomRecording.watchUrl && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
               {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
+              {roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).length > 0 && <div className="study-rooms-ready-segments" aria-label="Saved recording parts">{roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => <button type="button" key={segment.recordingId} onClick={() => openRecordingPlayback({ title: joinSession.title + " · Part " + segment.segmentNumber, url: segment.watchUrl, downloadUrl: segment.downloadUrl })}>▶ Part {segment.segmentNumber}</button>)}</div>}
               <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
             </div>
             {joinSession.role === "host" && <details className="study-rooms-host-drive-panel" aria-label="Host recording storage">
@@ -2508,12 +2529,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             {selectedPastRoom && <article className="study-rooms-history-detail">
               <div className="study-rooms-history-meta">
                 <div><span className={"study-rooms-status status-" + selectedPastRoom.status}>{roomStatus(selectedPastRoom)}</span><strong>{selectedPastRoom.title}</strong><small>{dateLabel(selectedPastRoom.ends_at, selectedPastRoom.timezone)} · Host: {selectedPastRoom.host_name}</small></div>
-                {selectedPastRoom.recording_url && <span className="study-rooms-history-ready">Recording available</span>}
+                {(selectedPastRoom.recording_url || selectedPastRoom.recording_segments?.length) && <span className="study-rooms-history-ready">Recording available</span>}
               </div>
               <div className="study-rooms-history-player">
-                {selectedPastRoom.recording_url
-                  ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
-                  : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
+                {selectedPastRoom.recording_segments?.length ? <div className="study-rooms-history-actions">{selectedPastRoom.recording_segments.map(segment => <button type="button" className="study-rooms-history-action" key={segment.recordingId} onClick={() => openRecordingPlayback({ title: selectedPastRoom.title + " · Part " + segment.segmentNumber, url: segment.watchUrl, downloadUrl: segment.downloadUrl })}>▶ Watch part {segment.segmentNumber}{segment.durationSeconds ? " · " + Math.ceil(segment.durationSeconds / 60) + " min" : ""}</button>)}</div> : selectedPastRoom.recording_url ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video> : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
               </div>
               {selectedPastRoom.recording_url && <div className="study-rooms-history-actions">
                 <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>
