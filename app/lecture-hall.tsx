@@ -17,7 +17,6 @@ type LectureSession = {
 type JoinSession = { authToken: string; meetingId: string; title: string; role: "presenter" | "viewer"; lectureId: string; expiresAt: number };
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
 type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; activePageId: string; writers?: string[] };
-type StageAccessRequest = { userId: string; appUserId: string; name: string };
 type RealtimeKitParticipantLike = { id?: string; userId?: string; customParticipantId?: string; custom_participant_id?: string; name?: string };
 type RealtimeKitStore = { get: (key: string) => unknown; set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => Promise<unknown> | unknown; subscribe: (key: string, callback: () => void) => void; unsubscribe: (key: string, callback: () => void) => void };
 type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
@@ -35,7 +34,7 @@ type MeetingLike = {
     off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
   meta?: { on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
-  stage?: { requestAccess?: () => Promise<unknown> | unknown; getAccessRequests?: () => Promise<unknown> | unknown; grantAccess?: (userIds: string[]) => Promise<unknown> | unknown; denyAccess?: (userIds: string[]) => Promise<unknown> | unknown; join?: () => Promise<unknown> | unknown; kick?: (userIds: string[]) => Promise<unknown> | unknown; on?: (event: string, handler: (payload?: unknown) => void) => void; off?: (event: string, handler: (payload?: unknown) => void) => void };
+  stage?: { status?: string; stageStatus?: string; join?: () => Promise<unknown> | unknown; on?: (event: string, handler: (payload?: unknown) => void) => void; off?: (event: string, handler: (payload?: unknown) => void) => void };
   participants?: { toArray?: () => RealtimeKitParticipantLike[]; joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined } };
   stores?: { create?: (name: string) => Promise<unknown> | unknown; stores?: { get: (name: string) => RealtimeKitStore | undefined } };
 };
@@ -190,10 +189,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [canEditBoard, setCanEditBoard] = useState(false);
   const [boardWriterIds, setBoardWriterIds] = useState<string[]>([]);
   const [boardWriterBusyId, setBoardWriterBusyId] = useState("");
-  const [stageRequests, setStageRequests] = useState<StageAccessRequest[]>([]);
-  const [stageGrantedIds, setStageGrantedIds] = useState<string[]>([]);
-  const [stageActionBusyId, setStageActionBusyId] = useState("");
-  const [stageRequestPending, setStageRequestPending] = useState(false);
+  const [stageJoining, setStageJoining] = useState(false);
+  const [stageJoined, setStageJoined] = useState(false);
   const [board, setBoard] = useState<BoardState>(DEFAULT_BOARD);
   const [boardVersion, setBoardVersion] = useState(0);
   const [boardRevision, setBoardRevision] = useState(0);
@@ -237,98 +234,24 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     }
   };
 
-  const resolveStageUserId = (appOrRtkUserId: string) => {
-    const participants = meetingRef.current?.participants?.toArray?.() || [];
-    const participant = participants.find(item =>
-      item.userId === appOrRtkUserId ||
-      item.customParticipantId === appOrRtkUserId ||
-      item.custom_participant_id === appOrRtkUserId ||
-      item.id === appOrRtkUserId
-    );
-    return String(participant?.userId || appOrRtkUserId);
-  };
-
-  const refreshStageRequests = useCallback(async () => {
-    if (joinSession?.role !== "presenter") return;
-    try {
-      const result = await Promise.resolve(meetingRef.current?.stage?.getAccessRequests?.());
-      const record = result && typeof result === "object" ? result as Record<string, unknown> : {};
-      const entries = Array.isArray(result) ? result
-        : Array.isArray(record.accessRequests) ? record.accessRequests
-        : Array.isArray(record.requests) ? record.requests
-        : Array.isArray(record.data) ? record.data : [];
-      const requests = entries.map(item => {
-        const value = item && typeof item === "object" ? item as Record<string, unknown> : {};
-        const participant = value.participant && typeof value.participant === "object"
-          ? value.participant as Record<string, unknown> : value;
-        const userId = String(participant.userId || participant.user_id || "");
-        const appUserId = String(participant.customParticipantId || participant.custom_participant_id || userId);
-        return {
-          userId,
-          appUserId,
-          name: String(participant.name || participant.displayName || participant.user_name || "Student")
-        };
-      }).filter(item => item.userId);
-      setStageRequests(requests);
-    } catch (error) {
-      console.warn("[ClerkME Lecture Hall] Stage requests could not be refreshed.", error);
+  const joinStageDirectly = async () => {
+    if (joinSession?.role !== "viewer" || stageJoining || stageJoined) return;
+    const stage = meetingRef.current?.stage;
+    if (!stage?.join) {
+      setMeetingError("Direct stage access is unavailable. Please leave and rejoin the lecture.");
+      return;
     }
-  }, [joinSession]);
-
-  const requestStageAccess = async () => {
-    if (!meetingRef.current?.stage?.requestAccess || stageRequestPending) return;
+    setStageJoining(true);
+    setMeetingError("");
     try {
-      await Promise.resolve(meetingRef.current.stage.requestAccess());
-      setStageRequestPending(true);
-      setNotice("Your request to speak has been sent to the lecturer.");
+      await Promise.resolve(stage.join());
+      setStageJoined(true);
+      setNotice("You are on the stage. You can now turn your microphone and camera on or off using the controls.");
     } catch (error) {
-      console.warn("[ClerkME Lecture Hall] Stage access request failed.", error);
-      setMeetingError("Your request to speak could not be sent. Please try again.");
-    }
-  };
-
-  const grantStudentStage = async (userId: string) => {
-    if (!userId || joinSession?.role !== "presenter" || stageActionBusyId) return;
-    setStageActionBusyId(userId);
-    try {
-      const stage = meetingRef.current?.stage;
-      if (!stage?.grantAccess) throw new Error("Stage access control is unavailable.");
-      const rtkUserId = resolveStageUserId(userId);
-      await Promise.resolve(stage.grantAccess([rtkUserId]));
-      setStageGrantedIds(current => current.includes(userId) ? current : [...current, userId]);
-      setStageRequests(current => current.filter(item => item.appUserId !== userId && item.userId !== rtkUserId));
-      setNotice("Microphone and camera access granted to the selected student.");
-    } catch (error) {
-      console.error("[ClerkME Lecture Hall] Could not grant stage access.", error);
-      setMeetingError("Stage access could not be granted. Check the lecturer's RealtimeKit preset permissions and try again.");
-    } finally { setStageActionBusyId(""); }
-  };
-
-  const removeStudentStage = async (userId: string) => {
-    if (!userId || joinSession?.role !== "presenter" || stageActionBusyId) return;
-    setStageActionBusyId(userId);
-    try {
-      const stage = meetingRef.current?.stage;
-      if (!stage?.kick) throw new Error("Stage access control is unavailable.");
-      const rtkUserId = resolveStageUserId(userId);
-      await Promise.resolve(stage.kick([rtkUserId]));
-      setStageGrantedIds(current => current.filter(id => id !== userId));
-      setNotice("The student has been removed from the stage.");
-    } catch (error) {
-      console.error("[ClerkME Lecture Hall] Could not remove participant from stage.", error);
-      setMeetingError("The student could not be removed from the stage.");
-    } finally { setStageActionBusyId(""); }
-  };
-
-  const denyStudentStage = async (userId: string) => {
-    if (!userId || joinSession?.role !== "presenter") return;
-    try {
-      const rtkUserId = resolveStageUserId(userId);
-      await Promise.resolve(meetingRef.current?.stage?.denyAccess?.([rtkUserId]));
-      setStageRequests(current => current.filter(item => item.userId !== rtkUserId && item.appUserId !== userId));
-    } catch (error) {
-      console.warn("[ClerkME Lecture Hall] Could not decline stage request.", error);
-      setMeetingError("The speaking request could not be declined.");
+      console.warn("[ClerkME Lecture Hall] Student could not join the stage directly.", error);
+      setMeetingError(error instanceof Error ? error.message : "You could not join the speaking stage. Please try again.");
+    } finally {
+      setStageJoining(false);
     }
   };
 
@@ -658,7 +581,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       } catch {}
     }
     setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false);
-    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageRequests([]); setStageGrantedIds([]); setStageRequestPending(false);
+    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false);
     providerRef.current = null;
     meetingMountRef.current?.replaceChildren();
     await loadSessions();
@@ -711,9 +634,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
     let presentationStoreHandler: (() => void) | null = null;
-    let stageRequestUpdateHandler: ((payload?: unknown) => void) | null = null;
-    let stageRequestApprovedHandler: ((payload?: unknown) => void) | null = null;
-    let stageRequestRejectedHandler: ((payload?: unknown) => void) | null = null;
+    let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
@@ -728,7 +649,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       wrap.className = "lecture-hall-device-setup";
       const copy = document.createElement("div");
       copy.className = "lecture-hall-setup-copy";
-      copy.innerHTML = '<span>BEFORE YOU ENTER</span><h2>Check your audio and video</h2><p>Choose the devices you want to use. Students enter as viewers and can request to speak when the lecturer opens the stage.</p>';
+      copy.innerHTML = '<span>BEFORE YOU ENTER</span><h2>Check your audio and video</h2><p>After entering, you can join the speaking stage yourself and control your microphone and camera. Lecturer approval is not required.</p>';
       const setup = document.createElement("rtk-setup-screen") as HTMLElement & { meeting?: MeetingLike };
       setup.className = "lecture-hall-rtk-setup";
       setup.meeting = meeting;
@@ -820,25 +741,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       };
       void initPresentationStore();
       const activeStage = meeting?.stage;
-      if (activeStage?.on) {
-        stageRequestUpdateHandler = () => { if (joinSession.role === "presenter") void refreshStageRequests(); };
-        stageRequestApprovedHandler = () => {
-          setStageRequestPending(false);
-          if (joinSession.role === "viewer") {
-            void Promise.resolve(meeting?.stage?.join?.()).catch(error => {
-              console.warn("[ClerkME Lecture Hall] Approved student could not join the stage.", error);
-              setMeetingError("Your request was approved, but your microphone and camera could not be enabled. Please retry.");
-            });
-          }
+      if (activeStage) {
+        stageStatusUpdateHandler = payload => {
+          const event = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+          const status = String(
+            typeof payload === "string"
+              ? payload
+              : event.status || event.stageStatus || event.newStatus || activeStage.status || activeStage.stageStatus || ""
+          ).toUpperCase();
+          setStageJoined(status === "ON_STAGE");
         };
-        stageRequestRejectedHandler = () => {
-          setStageRequestPending(false);
-          if (joinSession.role === "viewer") setNotice("The lecturer did not approve this speaking request.");
-        };
-        activeStage.on("stageAccessRequestUpdate", stageRequestUpdateHandler);
-        activeStage.on("newStageRequest", stageRequestUpdateHandler);
-        activeStage.on("stageRequestApproved", stageRequestApprovedHandler);
-        activeStage.on("stageRequestRejected", stageRequestRejectedHandler);
+        activeStage.on?.("stageStatusUpdate", stageStatusUpdateHandler);
+        stageStatusUpdateHandler();
       }
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
@@ -867,7 +781,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       ].join("");
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
-      if (joinSession.role === "presenter") void refreshStageRequests();
+      if (joinSession.role === "presenter") 
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
@@ -1057,16 +971,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (stateHandler && provider) provider.removeEventListener("rtkStatesUpdate", stateHandler);
         if (presentationStoreHandler && presentationStoreRef.current) presentationStoreRef.current.unsubscribe("mode", presentationStoreHandler);
         presentationStoreRef.current = null;
-        if (stageRequestUpdateHandler) { meeting?.stage?.off?.("stageAccessRequestUpdate", stageRequestUpdateHandler); meeting?.stage?.off?.("newStageRequest", stageRequestUpdateHandler); }
-        if (stageRequestApprovedHandler) meeting?.stage?.off?.("stageRequestApproved", stageRequestApprovedHandler);
-        if (stageRequestRejectedHandler) meeting?.stage?.off?.("stageRequestRejected", stageRequestRejectedHandler);
+        if (stageStatusUpdateHandler) meeting?.stage?.off?.("stageStatusUpdate", stageStatusUpdateHandler);
         void meeting?.leave?.();
         if (meetingRef.current === meeting) meetingRef.current = null;
         if (providerRef.current === provider) providerRef.current = null;
         if (provider?.parentElement) provider.parentElement.removeChild(provider);
       } catch {}
     };
-  }, [joinSession, leaveLecture, loadSessions, refreshStageRequests, userName]);
+  }, [joinSession, leaveLecture, loadSessions, userName]);
 
   const loadBoard = useCallback(async () => {
     if (!joinSession) return;
@@ -1484,7 +1396,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                         <button type="button" className={presentationMode === "whiteboard" ? "is-active" : ""} aria-pressed={presentationMode === "whiteboard"} onClick={() => void changePresentationMode("whiteboard")}>Whiteboard</button>
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
-                  {joinSession.role === "viewer" && <button type="button" className="lecture-hall-request-stage-button" onClick={() => void requestStageAccess()} disabled={stageRequestPending}>{stageRequestPending ? "Request sent" : "Request to speak"}</button>}
+                  {joinSession.role === "viewer" && <button type="button" className="lecture-hall-request-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining || stageJoined} title="Join the speaking stage directly. Lecturer approval is not required.">{stageJoined ? "On stage" : stageJoining ? "Joining…" : "Join stage"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
@@ -1555,9 +1467,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Overview</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") { void loadAttendance(); void refreshStageRequests(); } }}><LectureHallIcon name="people"/><span>People</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") { void loadAttendance();  } }}><LectureHallIcon name="people"/><span>People</span></button>
               </div>
-              {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
+              {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
               {activeTab === "quiz" && <section className="lecture-hall-quiz-panel">
                 <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">ACTIVE RECALL</span><h2>Live knowledge check</h2><p>Answer the lecturer's question and receive your score immediately.</p></div>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-primary" onClick={() => setQuizCreateOpen(true)}>＋ Launch quiz</button>}</header>
@@ -1571,25 +1483,23 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               </section>}
 
               {activeTab === "people" && <section className="lecture-hall-people-panel">
-                <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Control who can speak, show their camera and write on the shared whiteboard.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); void refreshStageRequests(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
+                <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Participants control their own microphone and camera. The lecturer controls access to shared whiteboard writing.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance();  }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
                 {joinSession.role === "presenter" ? <>
-                  {stageRequests.length > 0 && <section className="lecture-hall-stage-requests" aria-label="Requests to speak"><strong>Speaking requests</strong>{stageRequests.map(request => <div key={request.userId}><span>{request.name} wants to join the stage</span><div><button type="button" onClick={() => void grantStudentStage(request.appUserId)} disabled={stageActionBusyId === request.userId}>{stageActionBusyId === request.userId ? "Approving…" : "Allow mic & camera"}</button><button type="button" className="is-secondary" onClick={() => void denyStudentStage(request.appUserId)}>Decline</button></div></div>)}</section>}
                   <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => {
                     const boardAllowed = boardWriterIds.includes(item.user_id);
-                    const stageAllowed = stageGrantedIds.includes(item.user_id);
+
                     return <div className="lecture-hall-attendance-row" key={item.user_id}>
                       <span className="lecture-hall-person-avatar">{item.full_name?.[0] || "S"}</span>
                       <span className="lecture-hall-attendance-name"><strong>{item.full_name}</strong><small>{item.participant_role === "presenter" ? "Lecturer" : "Student"} · {item.join_count} {item.join_count === 1 ? "visit" : "visits"}</small></span>
                       <span className="lecture-hall-attendance-time">{formatDuration(Number(item.attended_seconds) || 0)}</span>
                       <span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span>
                       {item.participant_role !== "presenter" && <div className="lecture-hall-participant-permissions">
-                        <button type="button" onClick={() => void (stageAllowed ? removeStudentStage(item.user_id) : grantStudentStage(item.user_id))} disabled={!item.active_since || stageActionBusyId === item.user_id}>{stageActionBusyId === item.user_id ? "Updating…" : stageAllowed ? "Remove from stage" : "Invite to speak"}</button>
                         <button type="button" className="is-secondary" onClick={() => void toggleBoardWriter(item.user_id, !boardAllowed)} disabled={!item.active_since || boardWriterBusyId === item.user_id}>{boardWriterBusyId === item.user_id ? "Updating…" : boardAllowed ? "Revoke writing" : "Allow writing"}</button>
                       </div>}
                     </div>;
                   })}</div>
-                  <p className="lecture-hall-inline-notice">Speaking and whiteboard access are independent permissions. Grant only the access needed for the discussion.</p>
-                </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>The lecturer manages speaking and whiteboard permissions for the class.</p></div>}
+                  <p className="lecture-hall-inline-notice">Each participant controls their own microphone and camera. Whiteboard writing remains under the lecturer’s control.</p>
+                </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer controls who can write on the shared whiteboard.</p></div>}
               </section>}
             </section>
           </div>
