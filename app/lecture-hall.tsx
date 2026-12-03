@@ -95,6 +95,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [sessions, setSessions] = useState<LectureSession[]>([]);
   const [sessionSearch, setSessionSearch] = useState("");
   const [sessionStatusFilter, setSessionStatusFilter] = useState<"all" | "live" | "upcoming" | "past">("all");
+  const [selectedPastLectureId, setSelectedPastLectureId] = useState("");
   const [loading, setLoading] = useState(true);
   const [canCreate, setCanCreate] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
@@ -116,18 +117,48 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [hostDriveUrl, setHostDriveUrl] = useState("");
   const [hostDriveError, setHostDriveError] = useState("");
   const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
+  const playbackHistoryRef = useRef(false);
+  const lectureNavigationRef = useRef(false);
+  const openRecordingPlayback = useCallback((details: { title: string; url: string; downloadUrl: string }) => {
+    if (!playbackHistoryRef.current) {
+      const currentState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
+      window.history.pushState({ ...currentState, clerkmeLecturePlayer: true }, "", window.location.href);
+      playbackHistoryRef.current = true;
+    }
+    setRecordingPlayback(details);
+  }, []);
+  const closeRecordingPlayback = useCallback(() => {
+    if (playbackHistoryRef.current && window.history.state?.clerkmeLecturePlayer) {
+      window.history.back();
+    } else {
+      playbackHistoryRef.current = false;
+      setRecordingPlayback(null);
+    }
+  }, []);
   const [recordingFileName, setRecordingFileName] = useState("");
   const [recordingError, setRecordingError] = useState("");
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
   useEffect(() => {
     if (!recordingPlayback) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setRecordingPlayback(null);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onPopState = () => {
+      if (window.history.state?.clerkmeLecturePlayer) return;
+      playbackHistoryRef.current = false;
+      setRecordingPlayback(null);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closeRecordingPlayback();
+    };
+    window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [recordingPlayback]);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("popstate", onPopState);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [recordingPlayback, closeRecordingPlayback]);
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -497,6 +528,37 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     meetingMountRef.current?.replaceChildren();
     await loadSessions();
   }, [joinSession, loadSessions]);
+
+  const backToLectureHall = useCallback(() => {
+    if (lectureNavigationRef.current && window.history.state?.clerkmeLectureId === joinSession?.lectureId) {
+      window.history.back();
+    } else {
+      void leaveLecture();
+    }
+  }, [joinSession, leaveLecture]);
+
+  useEffect(() => {
+    if (!joinSession) return;
+    const currentState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
+    window.history.pushState({ ...currentState, clerkmeLectureId: joinSession.lectureId }, "", window.location.href);
+    lectureNavigationRef.current = true;
+    const onPopState = () => {
+      if (window.history.state?.clerkmeLectureId === joinSession.lectureId) return;
+      lectureNavigationRef.current = false;
+      void leaveLecture();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      if (lectureNavigationRef.current && window.history.state?.clerkmeLectureId === joinSession.lectureId) {
+        const nextState = { ...(window.history.state || {}) };
+        delete nextState.clerkmeLectureId;
+        window.history.replaceState(nextState, "", window.location.href);
+      }
+      lectureNavigationRef.current = false;
+    };
+  }, [joinSession, leaveLecture]);
+
 
   useEffect(() => {
     if (!joinSession || !meetingMountRef.current) return;
@@ -1112,7 +1174,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const upcoming = filteredSessions.filter(item => item.status === "scheduled");
   const live = filteredSessions.filter(item => item.status === "live");
   const past = filteredSessions.filter(item => item.status === "ended" || item.status === "cancelled");
-  const lectureRecordings = sessions.filter(item => Boolean(item.recording_url));
+  const selectedPastLecture = past.find(item => item.id === selectedPastLectureId) || past[0] || null;
 
   return (
     <section className={"lecture-hall-workspace" + (joinSession ? " is-in-session" : "")} aria-label="ClerkME Virtual Lecture Hall">
@@ -1124,7 +1186,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <p>A focused teaching space for live lectures, shared blackboards, class questions and quick knowledge checks — all inside ClerkME.</p>
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
-              <a className="lecture-hall-outline" href="#lecture-hall-recordings">My recordings <span aria-hidden="true">↓</span></a>
+              <a className="lecture-hall-outline" href="#lecture-hall-history">Past lectures <span aria-hidden="true">↓</span></a>
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
           </div>
@@ -1174,39 +1236,44 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
           : filteredSessions.length === 0 ? <div className="lecture-hall-empty-state lecture-hall-filter-empty"><span className="lecture-hall-empty-icon">⌕</span><h3>No lectures match those filters</h3><p>Try another search term or show all lecture sessions.</p><button type="button" className="lecture-hall-outline" onClick={() => { setSessionSearch(""); setSessionStatusFilter("all"); }}>Clear filters</button></div>
           : <div className="lecture-hall-session-groups">
-              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && setRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && setRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {past.length > 0 && <section><div className="lecture-hall-subheading"><h3>Recent sessions</h3><span>{past.length} past</span></div><div className="lecture-hall-session-grid">{past.slice(0, 6).map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && setRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && openRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && openRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {past.length > 0 && <section className="lecture-hall-history" id="lecture-hall-history" aria-labelledby="lecture-hall-history-title">
+                <div className="lecture-hall-subheading lecture-hall-history-heading">
+                  <div><span className="lecture-hall-eyebrow">SESSION ARCHIVE</span><h3 id="lecture-hall-history-title">Past lectures</h3><p>Choose a lecture to view its recording without leaving this page.</p></div>
+                  <label className="lecture-hall-history-picker"><span>Select a past lecture</span>
+                    <select value={selectedPastLecture?.id || ""} onChange={event => setSelectedPastLectureId(event.target.value)} aria-label="Select a past lecture">
+                      {past.map(item => <option key={item.id} value={item.id}>{item.title} · {new Date(item.ends_at * 1000).toLocaleDateString("en-GB")}</option>)}
+                    </select>
+                  </label>
+                </div>
+                {selectedPastLecture && <article className="lecture-hall-history-detail">
+                  <div className="lecture-hall-history-meta">
+                    <div><span className={"lecture-hall-session-status status-" + selectedPastLecture.status}>{selectedPastLecture.status === "cancelled" ? "CANCELLED" : "ENDED"}</span><strong>{selectedPastLecture.title}</strong><small>{selectedPastLecture.lecturer_name} · {new Date(selectedPastLecture.ends_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</small></div>
+                    {selectedPastLecture.recording_url && <span className="lecture-hall-history-ready">Recording available</span>}
+                  </div>
+                  <div className="lecture-hall-history-player">
+                    {selectedPastLecture.recording_url
+                      ? <video controls playsInline preload="metadata" src={selectedPastLecture.recording_url}>Your browser does not support in-app video playback.</video>
+                      : <div className="lecture-hall-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this lecture</strong><small>This session ended without a video recording being saved.</small></div>}
+                  </div>
+                  {selectedPastLecture.recording_url && <div className="lecture-hall-history-actions">
+                    <a className="lecture-hall-history-action" href={selectedPastLecture.recording_url + "?download=1"}>↓ Download video</a>
+                    {selectedPastLecture.recording_drive_copy_status === "completed" && selectedPastLecture.recording_drive_copy_url
+                      ? <a className="lecture-hall-history-action" href={selectedPastLecture.recording_drive_copy_url} target="_blank" rel="noreferrer">Open my Drive copy</a>
+                      : <button type="button" className="lecture-hall-history-action" onClick={() => void saveLectureRecordingToDrive(selectedPastLecture.id)} disabled={driveCopyBusyId === selectedPastLecture.id || ["queued", "processing", "retry"].includes(selectedPastLecture.recording_drive_copy_status || "")}>{driveCopyBusyId === selectedPastLecture.id || ["queued", "processing", "retry"].includes(selectedPastLecture.recording_drive_copy_status || "") ? "Saving copy…" : "Save a Drive copy"}</button>}
+                    {selectedPastLecture.recording_expires_at && <small>Temporary ClerkMe copy available until {new Date(selectedPastLecture.recording_expires_at * 1000).toLocaleString("en-GB")}</small>}
+                  </div>}
+                </article>}
+              </section>}
             </div>}
 
-        <section className="lecture-hall-recordings" id="lecture-hall-recordings" aria-labelledby="lecture-hall-recordings-title">
-          <div className="lecture-hall-section-heading">
-            <div><span className="lecture-hall-eyebrow">READY TO WATCH</span><h2 id="lecture-hall-recordings-title">Lecture Hall recordings</h2><p>Recordings of lectures you hosted or joined. Videos remain available in ClerkME for seven days unless you save a personal Google Drive copy.</p></div>
-            <span className="lecture-hall-recordings-count">{lectureRecordings.length} available</span>
-          </div>
-          {lectureRecordings.length ? (
-            <div className="lecture-hall-recordings-grid">
-              {lectureRecordings.map(item => (
-                <article className="lecture-hall-recording-card" key={item.id}>
-                  <span className="lecture-hall-recording-card-icon" aria-hidden="true">▶</span>
-                  <div className="lecture-hall-recording-card-copy">
-                    <strong>{item.title}</strong>
-                    <small>{item.lecturer_name} · {new Date(item.ends_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small>
-                    {item.recording_expires_at && <small>Available until {new Date(item.recording_expires_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}
-                  </div>
-                  <button type="button" className="lecture-hall-recording-watch" onClick={() => item.recording_url && setRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} disabled={!item.recording_url}>Watch in ClerkMe</button>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="lecture-hall-recordings-empty"><span aria-hidden="true">▣</span><strong>No lecture recordings yet</strong><p>When a lecture you joined has finished recording and your access is ready, it will appear here automatically. You do not need to connect Google Drive.</p></div>
-          )}
-        </section>
+
 
                 <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
       </> : <div className="lecture-hall-live-workspace">
         <div className="lecture-hall-live-topbar">
-          <button type="button" className="lecture-hall-back" onClick={() => void leaveLecture()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
+          <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
           <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
         </div>
@@ -1254,7 +1321,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                <div className="lecture-hall-recording-actions">
                 {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
-                {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => setRecordingPlayback({ title: joinSession.title, url: recordingUrl, downloadUrl: recordingDownloadUrl })}>▶ Watch in ClerkMe</button>}
+                {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => openRecordingPlayback({ title: joinSession.title, url: recordingUrl, downloadUrl: recordingDownloadUrl })}>▶ Watch in ClerkMe</button>}
                 {recordingStatus === "ready" && recordingDownloadUrl && <a className="lecture-hall-outline" href={recordingDownloadUrl}>Download video</a>}
                 {recordingStatus === "ready" && joinSession.role === "viewer" && recordingDriveCopyStatus === "completed" && recordingDriveCopyUrl
                   ? <a className="lecture-hall-outline" href={recordingDriveCopyUrl} target="_blank" rel="noreferrer">Open my Drive copy</a>
@@ -1307,9 +1374,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         </div>
       </div>}
 
-      {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setRecordingPlayback(null); }}>
+      {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
-          <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" onClick={() => setRecordingPlayback(null)} aria-label="Close video player">×</button></header>
+          <header><button type="button" className="lecture-hall-playback-back" onClick={() => closeRecordingPlayback()} aria-label={joinSession ? "Back to the live lecture" : "Back to Lecture Hall"}>{joinSession ? "← Back to lecture" : "← Back to Lecture Hall"}</button><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div></header>
           <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
           <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
         </section>
