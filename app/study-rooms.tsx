@@ -110,6 +110,7 @@ type RealtimeKitMeeting = {
     id?: string;
     audioEnabled?: boolean;
     videoEnabled?: boolean;
+    screenShareEnabled?: boolean;
     enableAudio?: () => Promise<unknown> | unknown;
     disableAudio?: () => Promise<unknown> | unknown;
     enableVideo?: () => Promise<unknown> | unknown;
@@ -125,8 +126,8 @@ type RealtimeKitMeeting = {
     removeVideoMiddleware?: () => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    on?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string; screenShareEnabled?: boolean }) => void) => void;
+    off?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string; screenShareEnabled?: boolean }) => void) => void;
   };
   stores?: {
     create?: (name: string) => Promise<unknown>;
@@ -138,14 +139,18 @@ type RealtimeKitMeeting = {
     unsubscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
     toArray?: () => RealtimeKitParticipant[];
     on?: {
-      (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void): void;
+      (event: "participantJoined" | "participantLeft", handler: (participant: RealtimeKitParticipant) => void): void;
       (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
     };
     off?: {
-      (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void): void;
+      (event: "participantJoined" | "participantLeft", handler: (participant: RealtimeKitParticipant) => void): void;
       (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
     };
-    joined?: { get: (id: string) => RealtimeKitParticipant | undefined };
+    joined?: {
+      get: (id: string) => RealtimeKitParticipant | undefined;
+      on?: (event: "screenShareUpdate", handler: (participant?: RealtimeKitParticipant) => void) => void;
+      off?: (event: "screenShareUpdate", handler: (participant?: RealtimeKitParticipant) => void) => void;
+    };
     broadcastMessage?: (type: string, payload: unknown) => void;
   };
 };
@@ -613,14 +618,38 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   }, [dataSaverEnabled, meetingConnectionState]);
 
   const { controlsHidden: studyRoomControlsHidden } = useMeetingControlAutoHide(
-    screenShareActive,
+    screenShareActive && meetingConnectionState === "joined",
     meetingFrameRef,
     4_000
   );
 
   useEffect(() => {
-    if (meetingConnectionState !== "joined" && screenShareActive) setScreenShareActive(false);
-  }, [meetingConnectionState, screenShareActive]);
+    if (meetingConnectionState !== "joined") {
+      setScreenShareActive(false);
+      return;
+    }
+    const activeMeeting = meetingInstanceRef.current;
+    if (!activeMeeting?.self) return;
+    const refreshScreenShareState = () => {
+      setScreenShareActive(Boolean(
+        activeMeeting.self?.screenShareEnabled
+        || activeMeeting.participants?.toArray?.().some(participant => Boolean((participant as RealtimeKitParticipant & { screenShareEnabled?: boolean }).screenShareEnabled))
+      ));
+    };
+    const onShareUpdate = () => refreshScreenShareState();
+    const onParticipantChange = () => refreshScreenShareState();
+    activeMeeting.self.on?.("screenShareUpdate", onShareUpdate);
+    activeMeeting.participants?.joined?.on?.("screenShareUpdate", onShareUpdate);
+    activeMeeting.participants?.on?.("participantJoined", onParticipantChange);
+    activeMeeting.participants?.on?.("participantLeft", onParticipantChange);
+    refreshScreenShareState();
+    return () => {
+      activeMeeting.self?.off?.("screenShareUpdate", onShareUpdate);
+      activeMeeting.participants?.joined?.off?.("screenShareUpdate", onShareUpdate);
+      activeMeeting.participants?.off?.("participantJoined", onParticipantChange);
+      activeMeeting.participants?.off?.("participantLeft", onParticipantChange);
+    };
+  }, [meetingConnectionState, activeRoomId]);
 
   useEffect(() => {
     if (!activeRoomId || meetingConnectionState !== "joined") {
