@@ -81,8 +81,8 @@ type StudyRoomRecording = {
 };
 
 type RealtimeKitStore = {
-  get: (key: string) => unknown;
-  getAll: () => Record<string, unknown>;
+  get: (key: string) => { raised?: boolean; raisedOn?: number; text?: string; updatedAt?: number; updatedBy?: string } | string | undefined;
+  getAll: () => Record<string, { raised?: boolean; raisedOn?: number } | undefined>;
   set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => void;
   subscribe: (key: string, callback: () => void) => void;
   unsubscribe: (key: string, callback: () => void) => void;
