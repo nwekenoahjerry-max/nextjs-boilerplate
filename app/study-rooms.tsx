@@ -611,7 +611,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     const onParticipantJoined = (participant?: RealtimeKitParticipant) => {
       const id = participant?.id;
       if (!id || id === meetingInstanceRef.current?.self?.id) return;
-      void Promise.resolve(participants.subscribe([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
         .catch(error => console.warn("[ClerkME Study Rooms] New participant Data Saver subscription failed.", error));
     };
