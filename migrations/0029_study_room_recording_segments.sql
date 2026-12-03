@@ -30,3 +30,6 @@ CREATE INDEX IF NOT EXISTS idx_study_room_recording_segments_ready
   ON study_room_recording_segments(status, updated_at);
 
 ALTER TABLE study_room_recording_jobs ADD COLUMN source_expires_at INTEGER;
+
+ALTER TABLE study_rooms ADD COLUMN recording_auto_continue INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE study_rooms ADD COLUMN recording_rotation_locked_until INTEGER NOT NULL DEFAULT 0;
