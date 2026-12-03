@@ -726,8 +726,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
     if (action === "start" && !window.confirm(
       automatic
-        ? "ClerkMe can automatically record this Study Room from now while the session is running. Everyone in the room will be able to see the recording indicator. Please confirm that all attendees have been informed and agree. The recording is saved privately in ClerkMe after the session; if your Google Drive is connected, a permanent copy is queued there automatically. Start automatic recording now?"
-        : "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the permanent master copy to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
+        ? "ClerkMe records this Study Room in 10-minute parts. When each part is finalised, ClerkMe's servers copy it to private storage and start the next part automatically while the meeting is live. This does not rely on the host keeping their phone or network connected. If the host's Google Drive is connected, each saved part is also queued there. Everyone in the room will see the recording indicator. Please confirm all attendees have been informed and agree. Start automatic recording now?"
+        : "Start recording this Study Room in automatically saved 10-minute parts? Please confirm that everyone has been informed and had the opportunity to object. Each completed part is copied to ClerkMe's private storage by its servers, and a connected host Google Drive receives permanent copies automatically. Students can watch the saved parts in order in ClerkMe without connecting Google Drive."
     )) {
       if (automatic) setNotice("Automatic recording was not started. The host can start it at any time using the recording control.");
       return;
@@ -745,9 +745,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       await refreshStudyRoomRecording(activeRoomId);
       setNotice(action === "start"
         ? automatic
-          ? "Automatic Study Room recording has started. All participants can see the recording indicator."
-          : "Study Room recording has started. Participants can see that recording is active."
-        : "Recording stopped. ClerkMe is saving it to private temporary storage. It will be available to joined students for seven days.");
+          ? "Automatic recording has started. ClerkMe will save completed 10-minute parts to private storage while the meeting continues."
+          : "Study Room recording has started. Completed parts will be saved automatically while the meeting continues."
+        : "Recording stopped. ClerkMe is finalising the last part. Earlier parts have already been saved independently.");
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The Study Room recording action could not be completed.");
     } finally {
