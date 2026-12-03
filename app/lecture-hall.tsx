@@ -409,7 +409,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     const onParticipantJoined = (participant: RealtimeKitParticipantLike) => {
       const id = participant.id;
       if (!id || id === meetingRef.current?.self?.id) return;
-      void Promise.resolve(participants.subscribe([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
         .catch(error => console.warn("[ClerkME Lecture Hall] New participant Data Saver subscription failed.", error));
     };
