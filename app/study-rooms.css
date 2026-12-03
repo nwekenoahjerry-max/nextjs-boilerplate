@@ -2665,3 +2665,13 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
   max-width: 100% !important;
   max-height: 100% !important;
 }
+
+
+/* Keep the compact mobile Back action visibly identifiable. */
+@media (max-width: 480px) {
+  .study-rooms-live-shell .study-rooms-back-button::before {
+    content: "←";
+    display: block;
+    font: 800 18px/1 Arial, sans-serif;
+  }
+}
