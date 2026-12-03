@@ -1944,3 +1944,119 @@ html[data-theme="dark"] .lecture-hall-ai-question .lecture-hall-ai-source-label 
   .lecture-hall-live-workspace *::before,
   .lecture-hall-live-workspace *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+
+/* Final grid correction: the lecturer stage spans both utility rows. */
+.lecture-hall-live-grid {
+  grid-template-rows: minmax(0, .42fr) minmax(0, .58fr);
+}
+.lecture-hall-meeting-card {
+  grid-row: 1 / span 2;
+  align-self: stretch;
+}
+.lecture-hall-recording-panel {
+  grid-row: 1;
+  max-height: none;
+  min-height: 0;
+}
+.lecture-hall-learning-tools {
+  grid-row: 2;
+  max-height: none;
+  min-height: 0;
+}
+.lecture-hall-live-grid:not(:has(.lecture-hall-recording-panel)) {
+  grid-template-rows: minmax(0, 1fr);
+}
+.lecture-hall-live-grid:not(:has(.lecture-hall-recording-panel)) .lecture-hall-learning-tools {
+  grid-row: 1;
+}
+.lecture-hall-mobile-tool-close { display: none; }
+.lecture-hall-mobile-host-actions {
+  display: grid;
+  gap: 7px;
+  padding: 12px;
+  border: 1px solid rgba(148, 163, 184, .16);
+  border-radius: 13px;
+  background: rgba(30, 41, 59, .4);
+}
+.lecture-hall-mobile-host-actions .lecture-hall-eyebrow { color: #7DD3FC; }
+.lecture-hall-mobile-record-status {
+  color: #A7F3D0;
+  font-size: 10px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.lecture-hall-mobile-host-actions button {
+  min-height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--lecture-border);
+  border-radius: 10px;
+  color: #E2E8F0;
+  background: #1E293B;
+  font-size: 10px;
+  font-weight: 800;
+}
+.lecture-hall-mobile-host-actions button.is-primary { color: #fff; border-color: #2563EB; background: #2563EB; }
+.lecture-hall-mobile-host-actions button.is-danger { color: #FEE2E2; border-color: rgba(239,68,68,.4); background: rgba(127,29,29,.7); }
+@media (min-width: 1024px) {
+  .lecture-hall-live-grid { grid-template-rows: minmax(160px, .42fr) minmax(0, .58fr); }
+  .lecture-hall-recording-panel { max-height: none; }
+}
+@media (min-width: 768px) and (max-width: 1023px) {
+  .lecture-hall-live-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .lecture-hall-meeting-card { grid-row: 1; }
+  .lecture-hall-learning-tools {
+    grid-row: 1;
+    position: fixed;
+    z-index: 940;
+    top: 72px;
+    right: 12px;
+    bottom: 12px;
+    width: min(360px, calc(100vw - 24px));
+    height: auto;
+    max-height: none;
+    transform: translateX(calc(100% + 22px));
+    transition: transform .22s ease;
+  }
+  .lecture-hall-live-grid.is-tools-open .lecture-hall-learning-tools { transform: translateX(0); }
+  .lecture-hall-recording-panel {
+    position: fixed;
+    z-index: 80;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(200px, .8fr);
+    gap: 10px;
+    max-height: 150px;
+    padding: 10px 12px;
+    overflow-y: auto;
+    background: rgba(15, 23, 42, .96);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+  .lecture-hall-recording-copy p,
+  .lecture-hall-recording-copy small { display: none; }
+  .lecture-hall-recording-actions { align-self: end; }
+}
+@media (max-width: 767px) {
+  .lecture-hall-live-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .lecture-hall-meeting-card { grid-row: 1; }
+  .lecture-hall-recording-panel { display: none; }
+  .lecture-hall-learning-tools { grid-row: 1; }
+  .lecture-hall-mobile-tool-close {
+    display: grid !important;
+    grid-column: 1 / -1;
+    place-items: center;
+    width: 34px;
+    min-height: 28px !important;
+    margin: 0 auto;
+    color: #94A3B8 !important;
+    background: transparent !important;
+    border: 0 !important;
+    font-size: 16px !important;
+  }
+  .lecture-hall-mobile-tool-menu > button { min-height: 54px; }
+  .lecture-hall-mobile-host-actions .lecture-hall-eyebrow { font-size: 8px; }
+  .lecture-hall-meeting-card .meeting-data-saver { flex: 1 1 100%; max-width: 100%; }
+}
