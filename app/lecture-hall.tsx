@@ -62,13 +62,17 @@ type MeetingLike = {
     setViewMode?: (mode: "ACTIVE_GRID" | "MANUAL" | "PAGINATED") => Promise<unknown> | unknown;
     subscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
     unsubscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
-    on?: (event: string, handler: (payload: RealtimeKitParticipantLike) => void) => void;
-    off?: (event: string, handler: (payload: RealtimeKitParticipantLike) => void) => void;
+    on?: {
+      (event: "participantJoined", handler: (payload: RealtimeKitParticipantLike) => void): void;
+      (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
+    };
+    off?: {
+      (event: "participantJoined", handler: (payload: RealtimeKitParticipantLike) => void): void;
+      (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
+    };
     toArray?: () => RealtimeKitParticipantLike[];
     joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined };
     broadcastMessage?: (type: string, payload: unknown) => void;
-    on?: (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
-    off?: (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
   };
   stores?: { create?: (name: string) => Promise<unknown> | unknown; stores?: { get: (name: string) => RealtimeKitStore | undefined } };
 };
