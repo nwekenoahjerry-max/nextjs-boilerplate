@@ -1297,7 +1297,7 @@ html[data-theme="dark"] .lecture-hall-attendance-row{border-color:#30445c}
   background:#1a4274!important;border-color:#1a4274!important;transform:translateY(-1px)!important;
 }
 .lecture-hall-ai-upload-button:disabled,.lecture-hall-ai-generate-button:disabled{opacity:.5!important;cursor:not-allowed!important;transform:none!important}
-.lecture-hall-ai-file-input{
+.lecture-hall-modal input.lecture-hall-ai-file-input{
   position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;
   overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important;
 }
