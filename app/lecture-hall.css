@@ -974,3 +974,24 @@ html[data-theme="dark"] .lecture-hall-host-drive-panel>div:first-child p{color:#
   .lecture-hall-host-drive-panel{padding:10px!important}
   .lecture-hall-playback-modal>video{min-height:190px!important}
 }
+
+
+/* Make the recording overlay's return action obvious and consistent with Study Rooms. */
+.lecture-hall-playback-modal>header{justify-content:flex-start!important;flex-wrap:wrap!important}
+.lecture-hall-playback-modal>header>div{flex:1 1 220px!important;min-width:0!important}
+.lecture-hall-playback-back{
+  flex:0 0 auto!important;min-height:38px!important;padding:8px 12px!important;
+  border:1px solid rgba(255,255,255,.22)!important;border-radius:9px!important;
+  background:rgba(255,255,255,.09)!important;color:#fff!important;
+  font:800 10px/1.2 "DM Sans",sans-serif!important;white-space:nowrap!important;cursor:pointer!important;
+}
+.lecture-hall-playback-back:hover{background:rgba(255,255,255,.17)!important}
+.lecture-hall-playback-backdrop{overscroll-behavior:contain!important;overflow:auto!important}
+.lecture-hall-playback-modal{margin:auto!important}
+.lecture-hall-playback-modal>video{min-height:0!important;flex:1 1 auto!important}
+@media(max-width:560px){
+  .lecture-hall-playback-modal>header{align-items:flex-start!important;flex-direction:column!important}
+  .lecture-hall-playback-modal>header>div{width:100%!important}
+  .lecture-hall-playback-back{align-self:flex-start!important}
+  .lecture-hall-playback-modal>video{max-height:calc(100dvh - 220px)!important;min-height:0!important}
+}
