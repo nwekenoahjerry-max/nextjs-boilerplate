@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
+import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
 
@@ -235,6 +236,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [quizCorrect, setQuizCorrect] = useState("0");
   const [quizDuration, setQuizDuration] = useState("5");
   const [aiQuizSource, setAiQuizSource] = useState("");
+  const [aiQuizFileName, setAiQuizFileName] = useState("");
+  const [aiQuizFileBusy, setAiQuizFileBusy] = useState(false);
+  const [aiQuizSourceNotice, setAiQuizSourceNotice] = useState("");
   const [aiQuizUnit, setAiQuizUnit] = useState("general-medicine");
   const [aiQuizBusy, setAiQuizBusy] = useState(false);
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
@@ -242,12 +246,39 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questionBusy, setQuestionBusy] = useState(false);
   const [hostBusy, setHostBusy] = useState(false);
   const meetingMountRef = useRef<HTMLDivElement>(null);
+  const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
   const presentationStoreRef = useRef<RealtimeKitStore | null>(null);
   const providerRef = useRef<ProviderElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
   const localBoardRevisionRef = useRef(0);
+
+  const readAiQuizMaterial = async (file: File) => {
+    if (!file || aiQuizFileBusy) return;
+    setAiQuizFileBusy(true);
+    setMeetingError("");
+    setAiQuizSourceNotice("");
+    try {
+      const extracted = await extractStudyFile(file);
+      const source = extracted.text.trim();
+      if (source.length < 250) {
+        throw new Error("This material contains fewer than 250 readable characters. Choose a fuller document or paste additional lecture notes.");
+      }
+      const sourceLimit = 42_000;
+      setAiQuizSource(source.slice(0, sourceLimit));
+      setAiQuizFileName(extracted.name);
+      setAiQuizSourceNotice(source.length > sourceLimit
+        ? extracted.name + " has been read. The question writer will use the first 42,000 characters; split a longer document into smaller sections for more precise coverage."
+        : extracted.name + " is ready. " + source.length.toLocaleString() + " characters of source text have been extracted.");
+    } catch (error) {
+      setAiQuizFileName("");
+      setAiQuizSourceNotice("");
+      setMeetingError(error instanceof Error ? error.message : "ClerkMe could not read this teaching material.");
+    } finally {
+      setAiQuizFileBusy(false);
+    }
+  };
 
   const changePresentationMode = async (mode: "screen" | "whiteboard") => {
     if (joinSession?.role !== "presenter") return;
@@ -1448,7 +1479,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         body: JSON.stringify({
           unit: aiQuizUnit,
           sourceText: aiQuizSource.trim(),
-          sourceTitle: joinSession.title,
+          sourceTitle: aiQuizFileName || joinSession.title,
           count: 1,
           level: "Moderate"
         })
@@ -1853,10 +1884,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <header><div><span className="lecture-hall-eyebrow">LIVE ASSESSMENT</span><h2>Launch a quick quiz</h2><p>Create a single-best-answer question. ClerkME scores student responses automatically.</p></div><button type="button" onClick={() => setQuizCreateOpen(false)} aria-label="Close">×</button></header>
           <label>Quiz title<input value={quizTitle} onChange={event => setQuizTitle(event.target.value)} required maxLength={100}/></label>
           <section className="lecture-hall-ai-question">
-            <div><span className="lecture-hall-eyebrow">CLERKME AI QUESTION WRITER</span><h3>Draft a question from your lecture notes</h3><p>Paste the material you are teaching. The AI creates a source-grounded SBA draft for you to review before students see it.</p></div>
+            <div className="lecture-hall-ai-question-heading"><span className="lecture-hall-eyebrow">CLERKME AI QUESTION WRITER</span><h3>Draft a question from your teaching material</h3><p>Upload your slides or notes, or paste text. ClerkMe extracts the source content and creates a draft SBA for you to review before it reaches students.</p></div>
             <label>Clinical unit<select value={aiQuizUnit} onChange={event => setAiQuizUnit(event.target.value)}><option value="general-medicine">General medicine</option><option value="surgery">Surgery</option><option value="paediatrics">Paediatrics</option><option value="obstetrics-gynaecology">Obstetrics &amp; gynaecology</option><option value="emergency">Emergency medicine</option><option value="psychiatry">Psychiatry</option><option value="community-medicine">Community medicine</option><option value="orthopaedics">Orthopaedics</option></select></label>
-            <label>Lecture notes or source material<textarea rows={5} value={aiQuizSource} onChange={event => setAiQuizSource(event.target.value)} placeholder="Paste at least 250 characters of the material students are learning. The AI will use this as its source."/></label>
-            <button type="button" className="lecture-hall-outline" onClick={() => void generateQuizQuestion()} disabled={aiQuizBusy || aiQuizSource.trim().length < 250}>{aiQuizBusy ? "Generating question…" : "✦ Generate with AI"}</button>
+            <div className="lecture-hall-ai-upload-row">
+              <div><strong>Use a teaching file</strong><span>PDF, PowerPoint, Word, Excel, text files or images · up to 20 MB</span></div>
+              <button type="button" className="lecture-hall-ai-upload-button" onClick={() => aiQuizFileInputRef.current?.click()} disabled={aiQuizFileBusy || aiQuizBusy}>{aiQuizFileBusy ? "Reading material…" : aiQuizFileName ? "Replace file" : "＋ Upload material"}</button>
+              <input ref={aiQuizFileInputRef} className="lecture-hall-ai-file-input" type="file" accept={STUDY_FILE_ACCEPT} aria-label="Upload lecture material for AI question generation" onChange={event => { const file = event.currentTarget.files?.[0]; if (file) void readAiQuizMaterial(file); event.currentTarget.value = ""; }}/>
+            </div>
+            {aiQuizFileName && <div className="lecture-hall-ai-file-ready"><span className="lecture-hall-ai-file-icon" aria-hidden="true">▤</span><div><strong>{aiQuizFileName}</strong><small>Source text extracted and ready for question generation</small></div><button type="button" onClick={() => { setAiQuizFileName(""); setAiQuizSource(""); setAiQuizSourceNotice(""); }} disabled={aiQuizBusy}>Remove</button></div>}
+            {aiQuizSourceNotice && <p className="lecture-hall-ai-source-notice" role="status">{aiQuizSourceNotice}</p>}
+            <label className="lecture-hall-ai-source-label">Lecture notes or extracted material<textarea rows={7} maxLength={42000} value={aiQuizSource} onChange={event => setAiQuizSource(event.target.value)} placeholder="Your extracted material will appear here. You can edit it, or paste at least 250 characters of lecture notes."/></label>
+            <div className="lecture-hall-ai-source-meta"><span>Minimum 250 characters</span><span>{aiQuizSource.length.toLocaleString()} / 42,000</span></div>
+            <button type="button" className="lecture-hall-ai-generate-button" onClick={() => void generateQuizQuestion()} disabled={aiQuizBusy || aiQuizFileBusy || aiQuizSource.trim().length < 250}>{aiQuizBusy ? "Generating question…" : "✦ Generate with AI"}</button>
           </section>
           <label>Question<textarea rows={3} value={quizPrompt} onChange={event => setQuizPrompt(event.target.value)} required maxLength={800} placeholder="Enter the question for your class…"/></label>
           <div className="lecture-hall-quiz-option-fields">{quizOptions.map((option, index) => <label key={index}><span>Option {String.fromCharCode(65 + index)}</span><input value={option} onChange={event => setQuizOptions(current => current.map((value, i) => i === index ? event.target.value : value))} required maxLength={240} placeholder={"Enter option " + String.fromCharCode(65 + index)}/><input type="radio" name="correctOption" checked={quizCorrect === String(index)} onChange={() => setQuizCorrect(String(index))} aria-label={"Mark option " + String.fromCharCode(65 + index) + " as correct"}/></label>)}</div>
