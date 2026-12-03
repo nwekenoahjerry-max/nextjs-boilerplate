@@ -967,6 +967,25 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           document.removeEventListener("pointerdown", onOutsidePointer, true);
           document.removeEventListener("keydown", onMoreKeyDown, true);
         };
+        const menuHeader = document.createElement("div");
+        menuHeader.className = "lecture-hall-more-header";
+        const menuHeaderCopy = document.createElement("div");
+        const menuHeaderEyebrow = document.createElement("span");
+        menuHeaderEyebrow.textContent = "MEETING CONTROLS";
+        const menuHeaderTitle = document.createElement("strong");
+        menuHeaderTitle.textContent = "More options";
+        const menuHeaderHint = document.createElement("small");
+        menuHeaderHint.textContent = "Device settings, sharing and classroom tools";
+        menuHeaderCopy.append(menuHeaderEyebrow, menuHeaderTitle, menuHeaderHint);
+        const closeMoreButton = document.createElement("button");
+        closeMoreButton.type = "button";
+        closeMoreButton.className = "lecture-hall-more-close";
+        closeMoreButton.textContent = "×";
+        closeMoreButton.setAttribute("aria-label", "Close more options");
+        closeMoreButton.addEventListener("click", closeMoreMenu);
+        menuHeader.append(menuHeaderCopy, closeMoreButton);
+        moreMenu.append(menuHeader);
+
         const appendMenuSection = (label: string) => {
           const section = document.createElement("div");
           section.className = "lecture-hall-more-section-label";
@@ -1037,6 +1056,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           const raised = Boolean(value && typeof value === "object" && (value as { raised?: boolean }).raised);
           void Promise.resolve(handStore.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true));
         });
+        handButton.disabled = true;
+        handButton.title = "Hand raising is connecting";
         const updateRaisedHands = () => {
           const all = handStore?.getAll?.() || {};
           const raised = Object.entries(all).filter(([, value]) =>
@@ -1082,6 +1103,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             if (cancelledMoreEnhancements || !meeting?.stores?.stores) return;
             handStore = meeting.stores.stores.get("handRaise");
             if (!handStore) return;
+            handButton.disabled = false;
+            handButton.title = "Raise or lower your hand";
             handStoreUpdate = updateRaisedHands;
             handStore.subscribe("*", updateRaisedHands);
             updateRaisedHands();
