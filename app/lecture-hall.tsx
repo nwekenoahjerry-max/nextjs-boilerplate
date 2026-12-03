@@ -111,10 +111,23 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [recordingDriveCopyStatus, setRecordingDriveCopyStatus] = useState("not_requested");
   const [recordingDriveCopyUrl, setRecordingDriveCopyUrl] = useState("");
   const [recordingDriveCopyError, setRecordingDriveCopyError] = useState("");
+  const [hostDriveSaved, setHostDriveSaved] = useState(false);
+  const [hostDriveStatus, setHostDriveStatus] = useState("not_connected");
+  const [hostDriveUrl, setHostDriveUrl] = useState("");
+  const [hostDriveError, setHostDriveError] = useState("");
+  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
   const [recordingFileName, setRecordingFileName] = useState("");
   const [recordingError, setRecordingError] = useState("");
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
+  useEffect(() => {
+    if (!recordingPlayback) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setRecordingPlayback(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [recordingPlayback]);
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
@@ -246,6 +259,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setRecordingDriveCopyStatus("not_requested");
       setRecordingDriveCopyUrl("");
       setRecordingDriveCopyError("");
+      setHostDriveSaved(false);
+      setHostDriveStatus("not_connected");
+      setHostDriveUrl("");
+      setHostDriveError("");
       setRecordingFileName("");
       setRecordingError("");
       return;
@@ -264,6 +281,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setRecordingDriveCopyUrl(typeof recording.driveCopyUrl === "string" ? recording.driveCopyUrl : "");
         const nextDriveCopyError = typeof recording.driveCopyError === "string" ? recording.driveCopyError : "";
         setRecordingDriveCopyError(nextDriveCopyError);
+         setHostDriveSaved(Boolean(recording.hostDriveSaved));
+         setHostDriveStatus(typeof recording.hostDriveStatus === "string" ? recording.hostDriveStatus : "not_connected");
+         setHostDriveUrl(typeof recording.hostDriveUrl === "string" ? recording.hostDriveUrl : "");
+         setHostDriveError(typeof recording.hostDriveError === "string" ? recording.hostDriveError : "");
         if (/authorisation has expired or was revoked/i.test(nextDriveCopyError)) {
           setDriveConnected(false);
         }
@@ -279,9 +300,28 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   }, [joinSession]);
 
   const setLectureRecording = async (action: "start" | "stop" | "save-to-drive") => {
+  const connectHostGoogleDrive = async () => {
+    if (joinSession?.role !== "presenter") return;
+    setDriveLoading(true);
+    try {
+      const authorisation = beginGoogleDriveAuthorisation();
+      if (authorisation) {
+        const connected = await authorisation;
+        setDriveConnected(true);
+        setDriveEmail(connected.email);
+      }
+      await loadDriveStatus();
+      setNotice("The lecturer's Google Drive is connected. New recordings will be saved there automatically; joined students watch through ClerkMe.");
+    } catch (error) {
+      setRecordingError(error instanceof Error ? error.message : "The host's Google Drive could not be connected.");
+    } finally {
+      setDriveLoading(false);
+    }
+  };
+
     if (!joinSession || (joinSession.role !== "presenter" && action !== "save-to-drive") || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. ClerkMe will keep the video in private temporary storage for seven days. The host and students who joined can watch or download it, and anyone can optionally save a permanent copy to their own Google Drive."
+      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the permanent master copy to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."
     )) return;
     setRecordingBusy(true);
     setRecordingError("");
@@ -471,6 +511,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let stateHandler: ((event: Event) => void) | null = null;
     let socketHandler: ((payload: { state?: string }) => void) | null = null;
     let moreMenuCleanup: (() => void) | null = null;
+    let fullscreenCleanup: (() => void) | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
@@ -580,13 +621,32 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       ].join("");
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
-      content.querySelector("[data-fullscreen]")?.addEventListener("click", () => {
-        const target = meetingMountRef.current;
-        if (!target?.requestFullscreen) return;
-        void target.requestFullscreen().catch(() => {
-          setMeetingError("Full screen is not available in this browser. Try rotating your device or using the browser menu.");
-        });
-      });
+      const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
+      const fullscreenTarget = meetingMountRef.current;
+      const syncFullscreenButton = () => {
+        const expanded = Boolean(fullscreenTarget && document.fullscreenElement === fullscreenTarget);
+        if (fullscreenButton) {
+          fullscreenButton.setAttribute("aria-label", expanded ? "Exit full screen" : "Enter full screen");
+          fullscreenButton.title = expanded ? "Exit full screen" : "Expand video";
+          fullscreenButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (expanded ? "M8 3v5H3M16 3v5h5M3 16h5v5M21 16h-5v5" : "M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5") + '"/></svg><span>' + (expanded ? "Exit full screen" : "Full screen") + '</span>';
+        }
+      };
+      const onFullscreenChange = () => syncFullscreenButton();
+      const onFullscreenClick = () => {
+        if (!fullscreenTarget) return;
+        if (document.fullscreenElement === fullscreenTarget) {
+          void document.exitFullscreen().catch(() => setMeetingError("Press Escape to return to the lecture window."));
+        } else if (fullscreenTarget.requestFullscreen) {
+          void fullscreenTarget.requestFullscreen().catch(() => setMeetingError("Full screen is not available in this browser. Press Escape to return."));
+        }
+      };
+      fullscreenButton?.addEventListener("click", onFullscreenClick);
+      document.addEventListener("fullscreenchange", onFullscreenChange);
+      syncFullscreenButton();
+      fullscreenCleanup = () => {
+        fullscreenButton?.removeEventListener("click", onFullscreenClick);
+        document.removeEventListener("fullscreenchange", onFullscreenChange);
+      };
       content.querySelector("[data-leave]")?.addEventListener("click", () => void leaveLecture());
 
       const moreMenu = content.querySelector("#lecture-hall-more-menu") as HTMLDivElement | null;
@@ -737,6 +797,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       cancelled = true;
       try {
         moreMenuCleanup?.();
+         fullscreenCleanup?.();
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
           else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
@@ -1132,7 +1193,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                     <small>{item.lecturer_name} · {new Date(item.ends_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small>
                     {item.recording_expires_at && <small>Available until {new Date(item.recording_expires_at * 1000).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small>}
                   </div>
-                  <a className="lecture-hall-recording-watch" href={item.recording_url || "#"} target="_blank" rel="noreferrer">Watch recording <span aria-hidden="true">↗</span></a>
+                  <button type="button" className="lecture-hall-recording-watch" onClick={() => item.recording_url && setRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} disabled={!item.recording_url}>Watch in ClerkMe</button>
                 </article>
               ))}
             </div>
