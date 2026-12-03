@@ -4,7 +4,7 @@ import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../../_l
 
 const validId = (id: string) => /^[a-f0-9-]{36}$/i.test(id);
 const SEGMENT_SECONDS = 240;
-const RECORDING_MAX_SECONDS = 360;
+const RECORDING_MAX_SECONDS = 600;
 
 type RecordingRoom = {
   id: string;
@@ -108,7 +108,7 @@ export const onRequestPost = async (context: AppContext) => {
       const nextNumber = Number(last?.segment_number || 0) + 1;
       const segment = await startSegment(context, room, nextNumber);
       await context.env.DB.prepare(
-        "UPDATE study_rooms SET recording_id = ?, recording_status = 'recording', recording_file_id = NULL, recording_web_view_link = NULL, recording_file_name = NULL, recording_size_bytes = NULL, recording_duration_seconds = NULL, recording_download_url = NULL, recording_r2_key = NULL, recording_expires_at = NULL, recording_error = NULL, recording_started_at = ?, recording_completed_at = NULL, updated_at = unixepoch() WHERE id = ? AND owner_id = ?"
+        "UPDATE study_rooms SET recording_id = ?, recording_status = 'recording', recording_auto_continue = 1, recording_rotation_locked_until = 0, recording_file_id = NULL, recording_web_view_link = NULL, recording_file_name = NULL, recording_size_bytes = NULL, recording_duration_seconds = NULL, recording_download_url = NULL, recording_r2_key = NULL, recording_expires_at = NULL, recording_error = NULL, recording_started_at = ?, recording_completed_at = NULL, updated_at = unixepoch() WHERE id = ? AND owner_id = ?"
       ).bind(segment.recordingId, segment.startedAt, id, user.id).run();
       return json({ ok: true, status: "recording", recordingId: segment.recordingId, segmentNumber: nextNumber });
     } catch (error) {
@@ -183,7 +183,7 @@ export const onRequestPost = async (context: AppContext) => {
       "UPDATE study_room_recording_segments SET status = 'uploading', stopped_at = unixepoch(), updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
     ).bind(id, room.recording_id).run();
     await context.env.DB.prepare(
-      "UPDATE study_rooms SET recording_status = 'uploading', updated_at = unixepoch() WHERE id = ? AND owner_id = ? AND recording_id = ?"
+      "UPDATE study_rooms SET recording_status = 'uploading', recording_auto_continue = 0, recording_rotation_locked_until = 0, updated_at = unixepoch() WHERE id = ? AND owner_id = ? AND recording_id = ?"
     ).bind(id, user.id, room.recording_id).run();
     return json({ ok: true, status: "uploading" });
   } catch (error) {
