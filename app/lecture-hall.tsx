@@ -5,6 +5,8 @@ import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
+import { GreenRoomLobby, StageCanvas, LectureQAManager, MeetingStatusPill, useMeetingKeyboardShortcuts, useMeetingControlAutoHide } from "../components/meeting-experience/meeting-primitives";
+import "../components/meeting-experience/meeting-primitives.css";
 
 type LectureSession = {
   id: string; owner_id: string; title: string; description: string; topic: string;
@@ -244,6 +246,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [questionDraft, setQuestionDraft] = useState("");
   const [questionBusy, setQuestionBusy] = useState(false);
+  const [questionActionBusyId, setQuestionActionBusyId] = useState("");
   const [hostBusy, setHostBusy] = useState(false);
   const meetingMountRef = useRef<HTMLDivElement>(null);
   const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
@@ -1562,13 +1565,39 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     finally { setQuestionBusy(false); }
   };
   const moderateQuestion = async (item: LiveQuestion, status: "answered" | "dismissed") => {
-    if (!joinSession) return;
+    if (!joinSession || questionActionBusyId) return;
+    setQuestionActionBusyId(item.id);
     try {
       await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/questions", {
         method: "PATCH", headers: jsonHeaders(), body: JSON.stringify({ id: item.id, status })
       });
       await loadQuestions();
     } catch (error) { setMeetingError(error instanceof Error ? error.message : "That question could not be updated."); }
+    finally { setQuestionActionBusyId(""); }
+  };
+
+  const voteQuestion = async (item: LiveQuestion) => {
+    if (!joinSession || questionActionBusyId || item.status !== "open") return;
+    setQuestionActionBusyId(item.id);
+    try {
+      await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/questions", {
+        method: "POST", headers: jsonHeaders(), body: JSON.stringify({ action: "vote", id: item.id })
+      });
+      await loadQuestions();
+    } catch (error) { setMeetingError(error instanceof Error ? error.message : "Your vote could not be saved."); }
+    finally { setQuestionActionBusyId(""); }
+  };
+
+  const pinQuestion = async (item: LiveQuestion) => {
+    if (!joinSession || joinSession.role !== "presenter" || questionActionBusyId) return;
+    setQuestionActionBusyId(item.id);
+    try {
+      await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/questions", {
+        method: "PATCH", headers: jsonHeaders(), body: JSON.stringify({ id: item.id, pinned: !item.is_pinned })
+      });
+      await loadQuestions();
+    } catch (error) { setMeetingError(error instanceof Error ? error.message : "The stage question could not be changed."); }
+    finally { setQuestionActionBusyId(""); }
   };
 
   const exportAttendance = () => {
@@ -1837,10 +1866,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                   : <div className="lecture-hall-live-quiz"><div className="lecture-hall-quiz-meta"><span>LIVE QUIZ</span><span>{Math.max(0, Math.ceil((quiz.endsAt - Date.now() / 1000) / 60))} min remaining</span></div><h3>{quiz.title}</h3>{quiz.questions.map((question, index) => <fieldset className="lecture-hall-question-card" key={question.id}><legend><strong>Question {index + 1}</strong><span>{question.prompt}</span></legend>{question.options.map(option => <label key={option.id} className={quizAnswers[question.id] === option.id ? "is-picked" : ""}><input type="radio" name={question.id} value={option.id} checked={quizAnswers[question.id] === option.id} disabled={quiz.submitted || quiz.expired || joinSession.role === "presenter"} onChange={() => setQuizAnswers(current => ({ ...current, [question.id]: option.id }))}/><span>{option.text}</span></label>)}</fieldset>)}{quiz.result ? <div className="lecture-hall-quiz-result"><strong>{quiz.result.score} / {quiz.result.total}</strong><span>Your score</span></div> : quiz.expired ? <p className="lecture-hall-inline-notice">This quiz has closed.</p> : joinSession.role === "viewer" ? <button type="button" className="lecture-hall-primary" disabled={quizSubmitting || Object.keys(quizAnswers).length === 0} onClick={() => void submitQuiz()}>{quizSubmitting ? "Submitting…" : "Submit answers"}</button> : <p className="lecture-hall-inline-notice">Students can now submit their answers. The answer key stays private.</p>}</div>}
               </section>}
 
-              {activeTab === "questions" && <section className="lecture-hall-questions-panel"><header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS DISCUSSION</span><h2>Questions &amp; answers</h2><p>Keep questions focused on the topic so the lecturer can address them.</p></div></header>
-                {joinSession.role === "viewer" && <form className="lecture-hall-ask-form" onSubmit={sendQuestion}><input value={questionDraft} onChange={event => setQuestionDraft(event.target.value)} maxLength={500} placeholder="Ask the lecturer a question…" required/><button type="submit" disabled={questionBusy || questionDraft.trim().length < 4}>{questionBusy ? "Sending…" : "Send"}</button></form>}
-                <div className="lecture-hall-question-list">{questions.length === 0 ? <div className="lecture-hall-tool-empty"><span>?</span><strong>No questions yet</strong><p>Questions from the class will appear here.</p></div> : questions.map(item => <article key={item.id} className={"lecture-hall-live-question" + (item.status !== "open" ? " is-closed" : "")}><div className="lecture-hall-question-person"><strong>{item.display_name}</strong><span>{item.status === "open" ? "Needs an answer" : item.status}</span></div><p>{item.question}</p>{joinSession.role === "presenter" && item.status === "open" && <div className="lecture-hall-question-actions"><button type="button" onClick={() => void moderateQuestion(item, "answered")}>Mark answered</button><button type="button" onClick={() => void moderateQuestion(item, "dismissed")}>Dismiss</button></div>}</article>)}</div>
-              </section>}
+              {activeTab === "questions" && <LectureQAManager
+                questions={questions}
+                isLecturer={joinSession.role === "presenter"}
+                draft={questionDraft}
+                onDraftChange={setQuestionDraft}
+                onSubmit={sendQuestion}
+                onVote={voteQuestion}
+                onModerate={moderateQuestion}
+                onPin={pinQuestion}
+                submitting={questionBusy}
+                busyId={questionActionBusyId}
+              />}
 
               {activeTab === "people" && <section className="lecture-hall-people-panel">
                 <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Invite a student to the stage to speak or show their camera. Whiteboard writing is managed separately for each student.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
