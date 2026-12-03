@@ -465,6 +465,25 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     };
   }, [recordingPlayback, closeRecordingPlayback]);
 
+  useEffect(() => {
+    if (!createOpen && !inviteDialogOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "contain";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (inviteDialogOpen) setInviteDialogOpen(false);
+      else if (createOpen && !creating) setCreateOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [createOpen, inviteDialogOpen, creating]);
+
   const [activeRoomId, setActiveRoomId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [roomSearch, setRoomSearch] = useState("");
@@ -714,19 +733,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       setDriveCopyBusyId("");
     }
   };
-
-  useEffect(() => {
-    const button = meetingMountRef.current?.querySelector("#clerkme-record-toggle") as HTMLButtonElement | null;
-    if (!button) return;
-    const active = roomRecording.status === "recording" || roomRecording.status === "paused";
-    const pending = roomRecording.status === "uploading" || roomRecording.status === "sharing";
-    button.disabled = recordingBusy || pending || meetingConnectionState !== "joined";
-    button.classList.toggle("is-recording", active);
-    button.setAttribute("aria-label", active ? "Stop recording" : "Start recording");
-    button.title = active ? "Stop recording" : "Start recording";
-    const label = button.querySelector("[data-record-label]");
-    if (label) label.textContent = recordingBusy ? "Updating…" : pending ? "Saving…" : active ? "Stop" : "Record";
-  }, [roomRecording.status, recordingBusy, meetingConnectionState, joinSession?.role]);
 
   const setStudyRoomRecording = async (action: "start" | "stop", automatic = false) => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
@@ -1586,22 +1592,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle title="Messages" aria-label="Messages"></rtk-chat-toggle><span>Chat</span></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
-            '<button type="button" id="clerkme-record-toggle" class="study-rooms-record-control" aria-label="Start recording" title="Start recording"><span class="study-rooms-record-dot" aria-hidden="true"></span><span data-record-label>Record</span></button>',
           '</div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
-      const recordToggle = content.querySelector("#clerkme-record-toggle") as HTMLButtonElement | null;
-      if (recordToggle) {
-        recordToggle.hidden = joinSession.role !== "host";
-        recordToggle.addEventListener("click", () => {
-          // Read the live toolbar state, not the React state captured when this
-          // meeting DOM was first mounted.
-          const isRecording = recordToggle.classList.contains("is-recording");
-          void setStudyRoomRecording(isRecording ? "stop" : "start");
-        });
-      }
       content.querySelector("#clerkme-back-to-rooms")?.addEventListener("click", () => {
         if (roomNavigationRef.current && window.history.state?.clerkmeStudyRoomId) {
           window.history.back();
@@ -1694,7 +1689,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const syncResponsiveControls = () => {
         const compact = responsiveControlMedia.matches;
         for (const [control, origin] of controlOrigins) {
-          const moveToMore = compact && control.matches('[data-study-control="share"]');
+          const moveToMore = compact && (
+            control.matches('[data-study-control="share"]')
+            || control.matches('[data-study-control="polls"]')
+          );
           if (moveToMore) {
             if (control.parentNode !== moreMenu) moreMenu.append(control);
           } else if (control.parentNode !== origin.parent) {
@@ -2333,6 +2331,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const liveCount = rooms.filter(room => room.status === "live").length;
   const upcomingCount = rooms.filter(room => room.status === "scheduled" || room.status === "live").length;
   const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
+  const recordingActive = roomRecording.status === "recording" || roomRecording.status === "paused";
+  const recordingPending = roomRecording.status === "uploading" || roomRecording.status === "sharing";
 
   return (
     <section className={"study-rooms-workspace" + (!isActive ? (meetingMinimized ? " is-detached" : " is-inactive") : "")}>
@@ -2406,6 +2406,18 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <div className="study-rooms-bottom-dock-actions">
               {joinSession.role === "host" && <>
 
+                <button
+                  type="button"
+                  className={"study-rooms-record-button" + (recordingActive ? " is-recording" : "")}
+                  onClick={() => void setStudyRoomRecording(recordingActive ? "stop" : "start")}
+                  disabled={recordingBusy || recordingPending || meetingConnectionState !== "joined"}
+                  aria-pressed={recordingActive}
+                  aria-label={recordingBusy ? "Updating recording" : recordingPending ? "Saving recording" : recordingActive ? "Stop recording" : "Start recording"}
+                  title={recordingActive ? "Stop recording" : "Start recording"}
+                >
+                  <span className="study-rooms-record-dot" aria-hidden="true"/>
+                  <span>{recordingBusy ? "Updating…" : recordingPending ? "Saving…" : recordingActive ? "Stop recording" : "Record"}</span>
+                </button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}
               {roomRecording.watchUrl && <>
