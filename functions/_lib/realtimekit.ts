@@ -186,7 +186,7 @@ export async function startRealtimeKitRecording(
   return realtimeKitRequest<RealtimeKitRecording>(env, "/recordings", "POST", {
     meeting_id: meetingId,
     max_seconds: Math.max(60, Math.min(86_400, options.maxSeconds || 14_400)),
-    ...(options.allowMultipleRecordings ? { allow_multiple_recording: true } : {}),
+    ...(options.allowMultipleRecordings ? { allow_multiple_recordings: true } : {}),
     realtimekit_bucket_config: { enabled: true }
   });
 }
