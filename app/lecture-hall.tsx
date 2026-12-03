@@ -17,7 +17,8 @@ type LectureSession = {
 type JoinSession = { authToken: string; meetingId: string; title: string; role: "presenter" | "viewer"; lectureId: string; expiresAt: number };
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
 type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; activePageId: string; writers?: string[] };
-type StageAccessRequest = { userId: string; name: string };
+type StageAccessRequest = { userId: string; appUserId: string; name: string };
+type RealtimeKitParticipantLike = { id?: string; userId?: string; customParticipantId?: string; custom_participant_id?: string; name?: string };
 type RealtimeKitStore = { get: (key: string) => unknown; set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => Promise<unknown> | unknown; subscribe: (key: string, callback: () => void) => void; unsubscribe: (key: string, callback: () => void) => void };
 type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
 type Quiz = { id: string; title: string; durationMinutes: number; status: string; questions: { id: string; prompt: string; options: { id: string; text: string }[] }[]; startsAt: number; endsAt: number; submitted: boolean; result: { score: number; total: number; submittedAt: number } | null; isLecturer: boolean; expired: boolean };
@@ -35,6 +36,7 @@ type MeetingLike = {
   };
   meta?: { on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
   stage?: { requestAccess?: () => Promise<unknown> | unknown; getAccessRequests?: () => Promise<unknown> | unknown; grantAccess?: (userIds: string[]) => Promise<unknown> | unknown; denyAccess?: (userIds: string[]) => Promise<unknown> | unknown; join?: () => Promise<unknown> | unknown; kick?: (userIds: string[]) => Promise<unknown> | unknown; on?: (event: string, handler: (payload?: unknown) => void) => void; off?: (event: string, handler: (payload?: unknown) => void) => void };
+  participants?: { toArray?: () => RealtimeKitParticipantLike[]; joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined } };
   stores?: { create?: (name: string) => Promise<unknown> | unknown; stores?: { get: (name: string) => RealtimeKitStore | undefined } };
 };
 type ProviderElement = HTMLElement & { meeting?: MeetingLike; showSetupScreen?: boolean; mode?: string };
@@ -235,6 +237,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     }
   };
 
+  const resolveStageUserId = (appOrRtkUserId: string) => {
+    const participants = meetingRef.current?.participants?.toArray?.() || [];
+    const participant = participants.find(item =>
+      item.userId === appOrRtkUserId ||
+      item.customParticipantId === appOrRtkUserId ||
+      item.custom_participant_id === appOrRtkUserId ||
+      item.id === appOrRtkUserId
+    );
+    return String(participant?.userId || appOrRtkUserId);
+  };
+
   const refreshStageRequests = useCallback(async () => {
     if (joinSession?.role !== "presenter") return;
     try {
@@ -246,8 +259,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         : Array.isArray(record.data) ? record.data : [];
       const requests = entries.map(item => {
         const value = item && typeof item === "object" ? item as Record<string, unknown> : {};
-        const userId = String(value.userId || value.user_id || value.customParticipantId || value.custom_participant_id || value.id || "");
-        return { userId, name: String(value.name || value.displayName || value.user_name || "Student") };
+        const participant = value.participant && typeof value.participant === "object"
+          ? value.participant as Record<string, unknown> : value;
+        const userId = String(participant.userId || participant.user_id || "");
+        const appUserId = String(participant.customParticipantId || participant.custom_participant_id || userId);
+        return {
+          userId,
+          appUserId,
+          name: String(participant.name || participant.displayName || participant.user_name || "Student")
+        };
       }).filter(item => item.userId);
       setStageRequests(requests);
     } catch (error) {
@@ -273,9 +293,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     try {
       const stage = meetingRef.current?.stage;
       if (!stage?.grantAccess) throw new Error("Stage access control is unavailable.");
-      await Promise.resolve(stage.grantAccess([userId]));
+      const rtkUserId = resolveStageUserId(userId);
+      await Promise.resolve(stage.grantAccess([rtkUserId]));
       setStageGrantedIds(current => current.includes(userId) ? current : [...current, userId]);
-      setStageRequests(current => current.filter(item => item.userId !== userId));
+      setStageRequests(current => current.filter(item => item.appUserId !== userId && item.userId !== rtkUserId));
       setNotice("Microphone and camera access granted to the selected student.");
     } catch (error) {
       console.error("[ClerkME Lecture Hall] Could not grant stage access.", error);
@@ -289,7 +310,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     try {
       const stage = meetingRef.current?.stage;
       if (!stage?.kick) throw new Error("Stage access control is unavailable.");
-      await Promise.resolve(stage.kick([userId]));
+      const rtkUserId = resolveStageUserId(userId);
+      await Promise.resolve(stage.kick([rtkUserId]));
       setStageGrantedIds(current => current.filter(id => id !== userId));
       setNotice("The student has been removed from the stage.");
     } catch (error) {
@@ -301,8 +323,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const denyStudentStage = async (userId: string) => {
     if (!userId || joinSession?.role !== "presenter") return;
     try {
-      await Promise.resolve(meetingRef.current?.stage?.denyAccess?.([userId]));
-      setStageRequests(current => current.filter(item => item.userId !== userId));
+      const rtkUserId = resolveStageUserId(userId);
+      await Promise.resolve(meetingRef.current?.stage?.denyAccess?.([rtkUserId]));
+      setStageRequests(current => current.filter(item => item.userId !== rtkUserId && item.appUserId !== userId));
     } catch (error) {
       console.warn("[ClerkME Lecture Hall] Could not decline stage request.", error);
       setMeetingError("The speaking request could not be declined.");
@@ -1550,7 +1573,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               {activeTab === "people" && <section className="lecture-hall-people-panel">
                 <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Control who can speak, show their camera and write on the shared whiteboard.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); void refreshStageRequests(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
                 {joinSession.role === "presenter" ? <>
-                  {stageRequests.length > 0 && <section className="lecture-hall-stage-requests" aria-label="Requests to speak"><strong>Speaking requests</strong>{stageRequests.map(request => <div key={request.userId}><span>{request.name} wants to join the stage</span><div><button type="button" onClick={() => void grantStudentStage(request.userId)} disabled={stageActionBusyId === request.userId}>{stageActionBusyId === request.userId ? "Approving…" : "Allow mic & camera"}</button><button type="button" className="is-secondary" onClick={() => void denyStudentStage(request.userId)}>Decline</button></div></div>)}</section>}
+                  {stageRequests.length > 0 && <section className="lecture-hall-stage-requests" aria-label="Requests to speak"><strong>Speaking requests</strong>{stageRequests.map(request => <div key={request.userId}><span>{request.name} wants to join the stage</span><div><button type="button" onClick={() => void grantStudentStage(request.appUserId)} disabled={stageActionBusyId === request.userId}>{stageActionBusyId === request.userId ? "Approving…" : "Allow mic & camera"}</button><button type="button" className="is-secondary" onClick={() => void denyStudentStage(request.appUserId)}>Decline</button></div></div>)}</section>}
                   <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => {
                     const boardAllowed = boardWriterIds.includes(item.user_id);
                     const stageAllowed = stageGrantedIds.includes(item.user_id);
