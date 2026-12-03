@@ -4,6 +4,8 @@
 
 ClerkMe uses a private Cloudflare R2 bucket named `clerkme-recordings` as a temporary playback buffer for Lecture Hall and Study Rooms.
 
+**Recording timing limitation:** RealtimeKit's standard composite video recording is captured during the live meeting, but its final file is uploaded only after recording stops. Its `UPLOADING` state begins after stop. RealtimeKit's separate track-recording feature currently supports audio tracks only, not video. Therefore, the immediate dispatch below removes ClerkMe's extra cron wait after the provider finishes, but it does not claim to stream a playable MP4 into ClerkMe's R2 bucket during the live call. A true live-segment recorder requires a separate custom recording pipeline.
+
 1. The lecturer or Study Room host starts and stops the recording in the live session. Google Drive is not required to start recording.
 2. RealtimeKit records the meeting and stages the completed MP4.
 3. The signed `recording.statusUpdate` webhook queues a durable D1 delivery job when RealtimeKit reports `UPLOADED`.
