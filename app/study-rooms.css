@@ -2026,3 +2026,10 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
   .study-rooms-playback-modal>video{max-height:calc(100dvh - 220px)!important;min-height:0!important}
   .study-rooms-playback-back{align-self:flex-start!important}
 }
+
+/* ClerkMe branding: use the official navy mark and remove gold controls. */
+.study-rooms-rtk-room-heading-title{display:flex;align-items:center;gap:10px}
+.study-rooms-rtk-room-logo{display:block;width:30px;height:30px;flex:0 0 30px;object-fit:contain;border:0;border-radius:0;background:transparent}
+.study-rooms-primary{background:#102d5a!important;border-color:#102d5a!important;color:#fff!important;box-shadow:0 6px 16px rgba(16,45,90,.16)}
+.study-rooms-primary:hover:not(:disabled){background:#173d6d!important;border-color:#173d6d!important;color:#fff!important}
+.study-rooms-primary:disabled{opacity:.55}
