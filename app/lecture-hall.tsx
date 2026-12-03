@@ -470,6 +470,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
     let stateHandler: ((event: Event) => void) | null = null;
     let socketHandler: ((payload: { state?: string }) => void) | null = null;
+    let moreMenuCleanup: (() => void) | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
@@ -560,16 +561,21 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
           '<div class="lecture-hall-control-group lecture-hall-control-devices">',
-            '<div class="lecture-hall-control-item"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="mic"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="camera"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-main">',
-            '<div class="lecture-hall-control-item"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>\n            <div class="lecture-hall-control-item"><rtk-pip-toggle title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="share"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="chat"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="polls"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="people"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<button type="button" class="lecture-hall-more-trigger" data-more-toggle aria-expanded="false" aria-controls="lecture-hall-more-menu" aria-haspopup="true"><span aria-hidden="true">•••</span><span>More</span></button>',
+            '<div class="lecture-hall-more-menu" id="lecture-hall-more-menu" role="group" aria-label="More lecture controls" hidden></div>',
           '</div>',
-          '<div class="lecture-hall-control-group lecture-hall-control-exit"><button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button></div>',
+          '<div class="lecture-hall-control-group lecture-hall-control-exit">',
+            '<div class="lecture-hall-control-item" data-lecture-control="pip"><rtk-pip-toggle title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
+            '<button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button>',
+          '</div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-live-title]");
@@ -582,6 +588,70 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         });
       });
       content.querySelector("[data-leave]")?.addEventListener("click", () => void leaveLecture());
+
+      const moreMenu = content.querySelector("#lecture-hall-more-menu") as HTMLDivElement | null;
+      const moreButton = content.querySelector("[data-more-toggle]") as HTMLButtonElement | null;
+      if (moreMenu && moreButton) {
+        const controlItems = Array.from(content.querySelectorAll<HTMLElement>("[data-lecture-control]"));
+        const controlOrigins = new Map<HTMLElement, { parent: Node; nextSibling: Node | null }>();
+        for (const item of controlItems) {
+          if (item.parentNode) controlOrigins.set(item, { parent: item.parentNode, nextSibling: item.nextSibling });
+        }
+        const responsiveControlMedia = window.matchMedia("(max-width: 760px)");
+        const syncResponsiveControls = () => {
+          const compact = responsiveControlMedia.matches;
+          const mobileMore = new Set(["share", "polls", "people", "pip"]);
+          for (const item of controlItems) {
+            const name = item.dataset.lectureControl || "";
+            const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
+            const origin = controlOrigins.get(item);
+            if (moveToMore) {
+              if (item.parentNode !== moreMenu) moreMenu.append(item);
+            } else if (origin && item.parentNode !== origin.parent) {
+              const anchor = origin.nextSibling?.parentNode === origin.parent ? origin.nextSibling : null;
+              origin.parent.insertBefore(item, anchor);
+            }
+          }
+        };
+        syncResponsiveControls();
+        responsiveControlMedia.addEventListener("change", syncResponsiveControls);
+
+        const closeMoreMenu = () => {
+          moreMenu.hidden = true;
+          moreButton.setAttribute("aria-expanded", "false");
+          moreButton.classList.remove("is-active");
+          document.removeEventListener("pointerdown", onOutsidePointer, true);
+          document.removeEventListener("keydown", onMoreKeyDown, true);
+        };
+        const onOutsidePointer = (event: Event) => {
+          const path = event.composedPath();
+          if (path.includes(moreMenu) || path.includes(moreButton)) return;
+          closeMoreMenu();
+        };
+        const onMoreKeyDown = (event: KeyboardEvent) => {
+          if (event.key === "Escape" && !moreMenu.hidden) {
+            event.preventDefault();
+            closeMoreMenu();
+            moreButton.focus();
+          }
+        };
+        const onMoreClick = (event: Event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!moreMenu.hidden) { closeMoreMenu(); return; }
+          moreMenu.hidden = false;
+          moreButton.setAttribute("aria-expanded", "true");
+          moreButton.classList.add("is-active");
+          document.addEventListener("pointerdown", onOutsidePointer, true);
+          document.addEventListener("keydown", onMoreKeyDown, true);
+        };
+        moreButton.addEventListener("click", onMoreClick);
+        moreMenuCleanup = () => {
+          closeMoreMenu();
+          responsiveControlMedia.removeEventListener("change", syncResponsiveControls);
+          moreButton.removeEventListener("click", onMoreClick);
+        };
+      }
       // Attendance begins only after RealtimeKit confirms that the user is in the room.
       void fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/presence", {
         method: "POST", headers: { "Accept": "application/json" }
@@ -666,6 +736,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     return () => {
       cancelled = true;
       try {
+        moreMenuCleanup?.();
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
           else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
@@ -1254,4 +1325,32 @@ function LectureSessionCard({ session, onJoin, onInvite, onSaveRecording, busy, 
       </>}
     </div>
   </article>;
+}
+
+
+/* Zoom-informed Lecture Hall control hierarchy and accessible More menu. */
+.lecture-hall-controlbar{position:relative;z-index:30;min-height:66px}
+.lecture-hall-more-trigger{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:58px;min-height:44px;padding:5px 8px;border:1px solid rgba(220,232,245,.2);border-radius:9px;background:rgba(255,255,255,.06);color:#e6eef8;font:750 9px/1.2 "DM Sans",sans-serif;cursor:pointer}
+.lecture-hall-more-trigger>span:first-child{font-size:16px;letter-spacing:1px;line-height:1}
+.lecture-hall-more-trigger:hover,.lecture-hall-more-trigger.is-active{background:rgba(255,255,255,.15);border-color:rgba(220,232,245,.38)}
+.lecture-hall-more-trigger:focus-visible{outline:3px solid rgba(227,201,128,.45);outline-offset:3px}
+.lecture-hall-more-menu{position:absolute;z-index:80;right:10px;bottom:calc(100% + 9px);display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:220px;max-width:min(320px,calc(100vw - 24px));max-height:min(62vh,430px);overflow-y:auto;overscroll-behavior:contain;padding:10px;border:1px solid rgba(169,192,218,.23);border-radius:13px;background:#14263d;color:#edf4fb;box-shadow:0 18px 42px rgba(0,0,0,.36)}
+.lecture-hall-more-menu[hidden]{display:none!important}
+.lecture-hall-more-menu .lecture-hall-control-item{min-height:46px;display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:14px;padding:4px 7px;border:1px solid rgba(220,232,245,.1);border-radius:9px;background:rgba(255,255,255,.035)}
+.lecture-hall-more-menu .lecture-hall-control-item>span{font-size:11px;color:#e2ebf5}
+.lecture-hall-controlbar .lecture-hall-control-item{min-width:44px}
+.lecture-hall-controlbar .lecture-hall-control-item>rtk-mic-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-camera-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-screen-share-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-chat-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-polls-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-participants-toggle,.lecture-hall-more-menu .lecture-hall-control-item>rtk-screen-share-toggle,.lecture-hall-more-menu .lecture-hall-control-item>rtk-polls-toggle,.lecture-hall-more-menu .lecture-hall-control-item>rtk-participants-toggle,.lecture-hall-more-menu .lecture-hall-control-item>rtk-pip-toggle{min-width:44px;min-height:44px}
+@media(max-width:760px){
+ .lecture-hall-controlbar{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:7px;padding:7px 8px}
+ .lecture-hall-control-group{gap:5px}.lecture-hall-control-devices{justify-content:center}
+ .lecture-hall-control-main{justify-content:center;flex:0 1 auto;gap:7px}.lecture-hall-control-exit{justify-content:center}
+ .lecture-hall-controlbar .lecture-hall-control-item{min-width:40px}
+ .lecture-hall-controlbar .lecture-hall-control-item>rtk-mic-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-camera-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-chat-toggle{min-width:44px;min-height:44px}
+ .lecture-hall-more-trigger{min-width:48px;min-height:44px}
+ .lecture-hall-controlbar .lecture-hall-leave-button{min-height:44px;padding:7px 9px}
+}
+@media(max-width:420px){
+ .lecture-hall-controlbar{gap:3px;padding:6px 5px}.lecture-hall-control-group{gap:2px}
+ .lecture-hall-control-item>span{font-size:8px}.lecture-hall-more-trigger{min-width:44px;padding:5px}
+ .lecture-hall-controlbar .lecture-hall-leave-button{padding:6px 7px}
 }
