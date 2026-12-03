@@ -1068,7 +1068,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
       const screenShareToggle = content.querySelector<HTMLElement>('[data-lecture-control="share"] rtk-screen-share-toggle');
-      screenShareToggle?.addEventListener("click", () => setScreenShareActive(current => !current));
+      // Screen-share state is sourced from RealtimeKit events below, not a button-click guess.
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
