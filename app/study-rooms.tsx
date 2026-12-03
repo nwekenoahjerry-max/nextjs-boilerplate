@@ -604,12 +604,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => {
     if (!dataSaverEnabled || meetingConnectionState !== "joined") return;
-    const joined = meetingInstanceRef.current?.participants?.joined;
-    if (!joined?.on) return;
+    const participants = meetingInstanceRef.current?.participants;
+    const joined = participants?.joined;
+    if (!joined?.on || !participants?.subscribe || !participants?.unsubscribe) return;
     const onParticipantJoined = (participant: RealtimeKitParticipant) => {
       const id = participant.id;
       if (!id || id === meetingInstanceRef.current?.self?.id) return;
-      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+      void Promise.resolve(participants.subscribe([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
         .catch(error => console.warn("[ClerkME Study Rooms] New participant Data Saver subscription failed.", error));
     };
