@@ -177,14 +177,14 @@ export const onRequestPost = async (context: AppContext) => {
   if (!room.recording_id || !["recording", "paused"].includes(room.recording_status)) {
     return json({ error: "There is no active recording to stop." }, 409);
   }
+  await context.env.DB.prepare(
+    "UPDATE study_rooms SET recording_auto_continue = 0, recording_rotation_locked_until = 0, recording_status = 'uploading', updated_at = unixepoch() WHERE id = ? AND owner_id = ? AND recording_id = ?"
+  ).bind(id, user.id, room.recording_id).run();
   try {
     await stopRealtimeKitRecording(context.env, room.recording_id);
     await context.env.DB.prepare(
-      "UPDATE study_room_recording_segments SET status = 'uploading', stopped_at = unixepoch(), updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
+      "UPDATE study_room_recording_segments SET status = 'uploading', stopped_at = COALESCE(stopped_at, unixepoch()), updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
     ).bind(id, room.recording_id).run();
-    await context.env.DB.prepare(
-      "UPDATE study_rooms SET recording_status = 'uploading', recording_auto_continue = 0, recording_rotation_locked_until = 0, updated_at = unixepoch() WHERE id = ? AND owner_id = ? AND recording_id = ?"
-    ).bind(id, user.id, room.recording_id).run();
     return json({ ok: true, status: "uploading" });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Recording could not be stopped.";
