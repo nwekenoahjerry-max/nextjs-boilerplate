@@ -159,6 +159,19 @@ function roomStatus(room: Room) {
   return "Scheduled";
 }
 
+export function friendlyMeetingError(error: unknown, context: "join" | "connection" = "connection") {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/NotAllowedError|NotFoundError|NotReadableError|permission|camera|microphone|getUserMedia|device/i.test(message)) {
+    return "Check your browser's camera and microphone permissions, then try again.";
+  }
+  if (/timed out|timeout|network|fetch|offline|socket|connection|connect|unavailable/i.test(message)) {
+    return "Your connection is taking longer than expected. Check your internet connection and try again.";
+  }
+  return context === "join"
+    ? "We couldn't get you into this room. Please check your connection and try again."
+    : "The live classroom couldn't connect. Please try again shortly.";
+}
+
 const REALTIMEKIT_WEB_VERSION = "2.1.0";
 
 function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
@@ -903,23 +916,24 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const state = getSocketConnectionState();
       setupStatusElement.dataset.state = state;
       if (state === "connected") {
-        setupStatusElement.textContent = "Connected to the meeting service — ready to join";
+        setupStatusElement.textContent = "You're connected. Check your camera and microphone, then join.";
       } else if (state === "failed") {
-        setupStatusElement.textContent = "The meeting connection failed. You can retry Join to receive the exact error.";
+        setupStatusElement.textContent = "We couldn't connect just yet. You can try joining again below.";
       } else if (state === "reconnecting" || state === "disconnected") {
-        setupStatusElement.textContent = "Reconnecting to the meeting service…";
+        setupStatusElement.textContent = "Restoring your room connection…";
       } else {
-        setupStatusElement.textContent = "Establishing the meeting connection… You can still try joining below.";
+        setupStatusElement.textContent = "Preparing your room. You can still try joining below.";
       }
     };
 
     const showSetupJoinFeedback = (message: string) => {
+      const safeMessage = message ? friendlyMeetingError(message, "join") : "";
       if (!setupJoinFeedbackElement) {
-        pendingClientError = message;
+        pendingClientError = safeMessage;
         return;
       }
-      setupJoinFeedbackElement.textContent = message;
-      setupJoinFeedbackElement.hidden = !message;
+      setupJoinFeedbackElement.textContent = safeMessage;
+      setupJoinFeedbackElement.hidden = !safeMessage;
     };
 
     const hideNativeSetupJoinButton = (setupScreen: HTMLElement) => {
@@ -1055,9 +1069,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             const raw = joinError instanceof Error
               ? joinError.message
               : String(errorInfo.message || errorInfo.reason || joinError || "Unknown join error.");
-            const safeMessage = (raw + (code ? " (code " + code + ")" : ""))
-              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
-              .slice(0, 220);
+            const safeMessage = friendlyMeetingError(raw + (code ? " (code " + code + ")" : ""), "join");
             console.error("[ClerkME Study Rooms] Explicit join request failed.", {
               roomState: meeting?.self?.roomState || "unknown",
               socketState: getSocketConnectionState(),
@@ -1919,7 +1931,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         socketConnectionHandler = payload => {
           updateSetupStatus();
           if (payload?.state === "failed") {
-            showSetupJoinFeedback("RealtimeKit could not establish the meeting connection. Tap Join again to retrieve the specific SDK response.");
+            showSetupJoinFeedback("We couldn't connect to your room. Please try joining again.");
           }
         };
         meeting.meta?.on?.("socketConnectionUpdate", socketConnectionHandler);
@@ -1930,11 +1942,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           const nested = info.error && typeof info.error === "object" ? info.error as Record<string, unknown> : {};
           const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a client connection error.");
           const code = String(info.code || nested.code || "");
-          const safe = /RealtimeKit UI module|meeting interface|meeting control.*register|RealtimeKit Core asset/i.test(message)
-            ? "The meeting controls are taking longer to load. Check your connection and reconnect to the room."
-            : (message + (code ? " (code " + code + ")" : ""))
-              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
-              .slice(0, 220);
+          const safe = friendlyMeetingError(message + (code ? " (code " + code + ")" : ""), "connection");
           console.error("[ClerkME Study Rooms] RealtimeKit ClientError.", { code, message: safe });
           showSetupJoinFeedback(safe);
         };
@@ -2434,8 +2442,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
           {!providerReady && (
             <div className="study-rooms-setup-alert" role="status">
-              <strong>Live meeting credentials are not configured.</strong>
-              <span>Room scheduling and invitations are separate from the video service. Run the connection check below to confirm the production RealtimeKit secret and presets.</span>
+              <strong>Live rooms are temporarily unavailable.</strong>
+              <span>Your room list is still available. Please try again shortly.</span>
             </div>
           )}
           {notice && <div className="study-rooms-notice" role="status">{notice}</div>}
