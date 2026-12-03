@@ -586,7 +586,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => {
     if (!activeRoomId) {
-      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null, driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "", error: "", completedAt: null });
+      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null, driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "", hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "", error: "", completedAt: null });
       return;
     }
     let active = true;
