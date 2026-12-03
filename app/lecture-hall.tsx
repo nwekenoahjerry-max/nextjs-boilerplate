@@ -956,6 +956,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           const item = document.createElement("div");
           item.className = "lecture-hall-more-native-item";
           const control = document.createElement(tag);
+          control.setAttribute("variant", "horizontal");
           control.setAttribute("title", label);
           control.setAttribute("aria-label", label);
           const caption = document.createElement("span");
