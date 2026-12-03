@@ -230,7 +230,7 @@ function loadClassicScript(id: string, src: string, timeoutMs = 16_000): Promise
   });
 }
 
-function loadUiModule(url: string, timeoutMs = 45_000): Promise<void> {
+function loadUiModule(url: string, timeoutMs = 18_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const id = "clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION;
     document.getElementById(id)?.remove();
