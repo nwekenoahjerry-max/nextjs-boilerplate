@@ -2281,3 +2281,34 @@ html[data-theme="dark"] .lecture-hall-ai-question .lecture-hall-ai-source-label 
     transition: none !important;
   }
 }
+
+
+/* Final desktop-only auto-hide: reveal immediately on pointer movement or keyboard focus. */
+.lecture-hall-live-workspace .lecture-hall-controlbar {
+  transition: opacity .2s ease, transform .2s ease;
+}
+@media (min-width: 1024px) and (hover: hover) {
+  .lecture-hall-live-workspace.controls-hidden .lecture-hall-controlbar {
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(12px);
+  }
+}
+@media (max-width: 1023px) {
+  .lecture-hall-live-workspace.controls-hidden .lecture-hall-controlbar {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+  }
+}
+.lecture-hall-learning-tools .lecture-hall-tool-tabs {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+@media (max-width: 767px) {
+  .lecture-hall-learning-tools .lecture-hall-tool-tabs {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lecture-hall-live-workspace .lecture-hall-controlbar { transition: none !important; }
+}
