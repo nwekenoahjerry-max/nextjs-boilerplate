@@ -350,7 +350,12 @@ async function processDriveCopy(env: any) {
 
 async function expireStudyRoomRecordingSegments(env: any) {
   const rows = await env.DB.prepare(
-    "SELECT recording_id, room_id, recording_r2_key FROM study_room_recording_segments WHERE recording_r2_key IS NOT NULL AND recording_expires_at <= unixepoch() ORDER BY recording_expires_at ASC LIMIT 50"
+    "SELECT seg.recording_id, seg.room_id, seg.recording_r2_key FROM study_room_recording_segments seg " +
+    "JOIN study_rooms room ON room.id = seg.room_id " +
+    "WHERE seg.recording_r2_key IS NOT NULL AND seg.recording_expires_at <= unixepoch() " +
+    "AND (EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = room.owner_id AND cp.status = 'completed') " +
+    "OR NOT EXISTS (SELECT 1 FROM google_drive_connections gdc WHERE gdc.user_id = room.owner_id)) " +
+    "ORDER BY seg.recording_expires_at ASC LIMIT 50"
   ).all();
   for (const row of rows.results || []) {
     try {
