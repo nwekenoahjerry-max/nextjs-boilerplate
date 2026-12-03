@@ -781,7 +781,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       ].join("");
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
-      if (joinSession.role === "presenter") 
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
