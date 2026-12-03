@@ -1250,7 +1250,7 @@ html[data-theme="dark"] .lecture-hall-attendance-row{border-color:#30445c}
 @media(max-width:760px){
   .lecture-hall-whiteboard-stage{
     inset:40px 0 78px!important;
-    padding:54px 8px 8px!important;
+    padding:66px 8px 8px!important;
   }
   .lecture-hall-more-menu{
     right:4px!important;left:auto!important;
