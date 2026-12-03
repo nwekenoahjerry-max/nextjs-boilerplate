@@ -5,7 +5,7 @@ import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
-import { GreenRoomLobby, StageCanvas, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { GreenRoomLobby, StageCanvas, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, useMeetingControlAutoHide, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
 import { LectureQAManager } from "../components/meeting-experience/lecture-qa-manager";
 import "../components/meeting-experience/meeting-primitives.css";
 
@@ -224,6 +224,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
   const [mobileToolMenuOpen, setMobileToolMenuOpen] = useState(false);
   const [toolsDrawerOpen, setToolsDrawerOpen] = useState(false);
+  const [screenShareActive, setScreenShareActive] = useState(false);
+  const meetingWorkspaceRef = useRef<HTMLDivElement>(null);
   const pushToTalkWasMutedRef = useRef(false);
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
@@ -274,6 +276,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const activeStrokeRef = useRef<Stroke | null>(null);
   const localBoardRevisionRef = useRef(0);
 
+
+  const { controlsHidden: lectureControlsHidden } = useMeetingControlAutoHide(
+    screenShareActive,
+    meetingWorkspaceRef,
+    4_000
+  );
+  useEffect(() => {
+    if (meetingState !== "joined" && screenShareActive) setScreenShareActive(false);
+  }, [meetingState, screenShareActive]);
 
   const toggleLectureMicrophone = () => {
     const self = meetingRef.current?.self;
@@ -1006,6 +1017,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       ].join("");
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
+      const screenShareToggle = content.querySelector<HTMLElement>('[data-lecture-control="share"] rtk-screen-share-toggle');
+      screenShareToggle?.addEventListener("click", () => setScreenShareActive(current => !current));
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
@@ -1862,7 +1875,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
 
                 <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
-      </> : <div className="lecture-hall-live-workspace">
+      </> : <div ref={meetingWorkspaceRef} className={"lecture-hall-live-workspace" + (lectureControlsHidden ? " controls-hidden" : "")}>
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
