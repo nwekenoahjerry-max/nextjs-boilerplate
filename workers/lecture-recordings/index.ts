@@ -16,7 +16,7 @@ async function settleStudyRoomRecording(env: any, roomId: string) {
     "UPDATE study_rooms SET " +
     "recording_status = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
     "recording_completed_at = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
-    "recording_error = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN COALESCE(recording_error, 'No recording parts could be saved.') WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+    "recording_error = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN COALESCE(recording_error, 'No recording parts could be saved.') WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
     "updated_at = unixepoch() WHERE id = ?"
   ).bind(roomId).run();
 }
@@ -144,6 +144,17 @@ async function processRecordingJob(env: any, table: string, sessionTable: string
     if (savedKey && Number(savedExpiry || 0) > Math.floor(Date.now() / 1000)) {
       await env.DB.prepare("UPDATE " + table + " SET status = 'completed', download_url = '', locked_until = NULL, last_error = NULL, updated_at = unixepoch() WHERE id = ?")
         .bind(job.id).run();
+      // Reconcile the Drive queue on an idempotent retry as well. If the R2
+      // upload succeeded but the first queue insert failed, the saved object
+      // must still acquire its permanent-copy job.
+      const hostDrive = await env.DB.prepare("SELECT user_id FROM google_drive_connections WHERE user_id = ? LIMIT 1")
+        .bind(session.owner_id).first();
+      if (hostDrive?.user_id) {
+        await env.DB.prepare(
+          "INSERT OR IGNORE INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) " +
+          "VALUES (?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+        ).bind(crypto.randomUUID(), recordingType, job.recording_id, job.session_id, session.owner_id).run();
+      }
       return;
     }
 
