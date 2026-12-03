@@ -1479,20 +1479,53 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       addMoreAction("rtk-settings-toggle", "Settings");
       addMoreAction("rtk-pip-toggle", "Picture in picture");
       if (joinSession.role === "host") {
+        const hostToolsHeading = document.createElement("div");
+        hostToolsHeading.className = "study-rooms-menu-section-label";
+        hostToolsHeading.textContent = "HOST TOOLS";
+        moreMenu.append(hostToolsHeading);
+
         const inviteAction = document.createElement("button");
         inviteAction.type = "button";
         inviteAction.className = "study-rooms-extra-button";
         inviteAction.textContent = "＋ Invite classmates";
         inviteAction.addEventListener("click", () => void createRoomInvite(activeRoomId, joinSession.title));
-        moreMenu?.append(inviteAction);
+        moreMenu.append(inviteAction);
+
+        const cohostAction = document.createElement("button");
+        cohostAction.type = "button";
+        cohostAction.className = "study-rooms-extra-button";
+        cohostAction.textContent = "♙ Manage co-hosts";
+        cohostAction.setAttribute("aria-expanded", String(cohostPanelOpen));
+        cohostAction.addEventListener("click", () => {
+          void toggleCohostPanel();
+          closeMoreMenu();
+        });
+        moreMenu.append(cohostAction);
       }
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
-      // Keep secondary controls in More on every screen size so the primary
-      // toolbar has a consistent Zoom-style layout on phones, tablets and desktop.
+
+      // Keep the full collaboration toolbar on desktop, then condense mobile
+      // to audio, video, chat, More and Leave. Polls stay in More at all sizes.
+      const responsiveControlMedia = window.matchMedia("(max-width: 850px)");
+      const controlOrigins = new Map<HTMLElement, { parent: Node; nextSibling: Node | null }>();
       ["rtk-screen-share-toggle", "rtk-polls-toggle", "rtk-participants-toggle"].forEach(selector => {
         const control = content.querySelector(selector) as HTMLElement | null;
-        if (control && moreMenu) moreMenu.append(control);
+        if (control?.parentNode) controlOrigins.set(control, { parent: control.parentNode, nextSibling: control.nextSibling });
       });
+      const syncResponsiveControls = () => {
+        const compact = responsiveControlMedia.matches;
+        for (const [control, origin] of controlOrigins) {
+          const moveToMore = compact || control.matches("rtk-polls-toggle");
+          if (moveToMore) {
+            if (control.parentNode !== moreMenu) moreMenu.append(control);
+          } else if (control.parentNode !== origin.parent) {
+            const anchor = origin.nextSibling?.parentNode === origin.parent ? origin.nextSibling : null;
+            origin.parent.insertBefore(control, anchor);
+          }
+        }
+      };
+      syncResponsiveControls();
+      responsiveControlMedia.addEventListener("change", syncResponsiveControls);
 
       meetingContent.replaceChildren(content);
 
@@ -1575,6 +1608,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         window.removeEventListener("resize", positionMoreMenu);
         window.removeEventListener("scroll", positionMoreMenu, true);
         moreButton?.removeEventListener("click", onMoreMenuButtonClick);
+        responsiveControlMedia.removeEventListener("change", syncResponsiveControls);
         moreMenu.remove();
       };
 
@@ -2145,8 +2179,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             </div>
             <div className="study-rooms-bottom-dock-actions">
               {joinSession.role === "host" && <>
-                <button type="button" className="study-rooms-dock-button" onClick={() => void createRoomInvite(activeRoomId, joinSession.title)} disabled={!activeRoomId || inviteRoomId === activeRoomId}>{inviteRoomId === activeRoomId ? "Preparing link…" : "＋ Invite classmates"}</button>
-                <button type="button" className={"study-rooms-dock-button" + (cohostPanelOpen ? " is-active" : "")} onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>
                 <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}
@@ -2377,3 +2409,23 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     </section>
   );
 }
+
+
+/* Zoom-informed responsive toolbar: full collaboration controls on desktop,
+   five fixed primary actions on compact screens, with lower-frequency actions in More. */
+.study-rooms-menu-section-label{display:block!important;padding:5px 9px 2px!important;color:#8ea4bd!important;font:800 9px/1.4 Manrope,Arial,sans-serif!important;letter-spacing:.12em!important}
+@media(max-width:850px){
+ .study-rooms-rtk-controlbar{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;align-items:center!important;justify-items:center!important;gap:3px!important;padding:7px 8px!important;min-height:62px!important}
+ .study-rooms-rtk-control-left,.study-rooms-rtk-control-main,.study-rooms-rtk-control-right{display:contents!important}
+ .study-rooms-rtk-controlbar rtk-mic-toggle{grid-column:1!important;grid-row:1!important;justify-self:center!important}
+ .study-rooms-rtk-controlbar rtk-camera-toggle{grid-column:2!important;grid-row:1!important;justify-self:center!important}
+ .study-rooms-rtk-controlbar rtk-chat-toggle{grid-column:3!important;grid-row:1!important;justify-self:center!important}
+ .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:4!important;grid-row:1!important;justify-self:center!important;width:100%!important;min-width:0!important}
+ .study-rooms-rtk-controlbar rtk-leave-button{grid-column:5!important;grid-row:1!important;justify-self:center!important}
+ .study-rooms-rtk-controlbar rtk-mic-toggle,.study-rooms-rtk-controlbar rtk-camera-toggle,.study-rooms-rtk-controlbar rtk-chat-toggle,.study-rooms-rtk-controlbar rtk-leave-button,.study-rooms-rtk-controlbar .study-rooms-more-trigger{min-width:44px!important;min-height:46px!important}
+}
+@media(max-width:420px){
+ .study-rooms-rtk-controlbar{padding:6px 5px!important;gap:1px!important}
+ .study-rooms-rtk-controlbar rtk-mic-toggle,.study-rooms-rtk-controlbar rtk-camera-toggle,.study-rooms-rtk-controlbar rtk-chat-toggle,.study-rooms-rtk-controlbar rtk-leave-button,.study-rooms-rtk-controlbar .study-rooms-more-trigger{min-width:42px!important}
+}
+html[data-theme="dark"] .study-rooms-menu-section-label{color:#a9bdd4!important}
