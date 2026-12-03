@@ -1236,10 +1236,24 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <small>Everyone in the room must be informed before recording. Use fictional or de-identified clinical material only.</small>
                 {recordingError && recordingStatus !== "error" && <small className="lecture-hall-recording-error">{recordingError}</small>}
               </div>
-              <div className="lecture-hall-recording-actions">
+              <div {joinSession.role === "presenter" && <div className="lecture-hall-host-drive-panel" aria-label="Lecturer's Google Drive storage">
+                 <div>
+                   <span className="lecture-hall-eyebrow">HOST RECORDING STORAGE</span>
+                   <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive connected" : "Connect your Google Drive"}</strong>
+                   <p>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". New lecture videos will be copied to your Drive automatically. Students watch in ClerkMe." : "Connect once to keep the permanent master recording in your Drive. Students will not need their own Google Drive."}</p>
+                   {hostDriveError && <small className="lecture-hall-recording-error">{hostDriveError}</small>}
+                 </div>
+                 <div className="lecture-hall-host-drive-actions">
+                   <span className={"lecture-hall-host-drive-status" + (hostDriveSaved ? " is-saved" : "")}>{hostDriveSaved ? "Permanent copy saved" : ["queued", "processing", "retry"].includes(hostDriveStatus) ? "Drive copy " + hostDriveStatus : "ClerkMe playback copy"}</span>
+                   <button type="button" className="lecture-hall-outline" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking…" : driveConnected ? "Refresh Drive" : "Connect Google Drive"}</button>
+                   {recordingStatus === "ready" && !hostDriveSaved && !["queued", "processing"].includes(hostDriveStatus) && <button type="button" className="lecture-hall-outline" onClick={() => void setLectureRecording("save-to-drive")} disabled={recordingBusy}>{recordingBusy ? "Saving…" : driveConnected ? "Save recording to host Drive" : "Connect & save recording"}</button>}
+                   {hostDriveSaved && hostDriveUrl && <a className="lecture-hall-outline" href={hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
+                 </div>
+               </div>}
+               className="lecture-hall-recording-actions">
                 {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
                 {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
-                {recordingStatus === "ready" && recordingUrl && <a className="lecture-hall-primary lecture-hall-recording-watch" href={recordingUrl} target="_blank" rel="noreferrer">Watch recording</a>}
+                {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => setRecordingPlayback({ title: joinSession.title, url: recordingUrl, downloadUrl: recordingDownloadUrl })}>▶ Watch in ClerkMe</button>}
                 {recordingStatus === "ready" && recordingDownloadUrl && <a className="lecture-hall-outline" href={recordingDownloadUrl}>Download video</a>}
                 {recordingStatus === "ready" && recordingDriveCopyStatus === "completed" && recordingDriveCopyUrl
                   ? <a className="lecture-hall-outline" href={recordingDriveCopyUrl} target="_blank" rel="noreferrer">Open my Drive copy</a>
@@ -1290,6 +1304,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           </div>
           <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
         </div>
+      </div>}
+
+      {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setRecordingPlayback(null); }}>
+        <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
+          <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" onClick={() => setRecordingPlayback(null)} aria-label="Close video player">×</button></header>
+          <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
+          <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
+        </section>
       </div>}
 
       {createOpen && <div className="lecture-hall-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateOpen(false); }}>
