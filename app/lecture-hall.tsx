@@ -246,7 +246,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         : Array.isArray(record.data) ? record.data : [];
       const requests = entries.map(item => {
         const value = item && typeof item === "object" ? item as Record<string, unknown> : {};
-        const userId = String(value.userId || value.user_id || value.customParticipantId || value.custom_participant_id || "");
+        const userId = String(value.userId || value.user_id || value.customParticipantId || value.custom_participant_id || value.id || "");
         return { userId, name: String(value.name || value.displayName || value.user_name || "Student") };
       }).filter(item => item.userId);
       setStageRequests(requests);
@@ -776,8 +776,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       const initPresentationStore = async () => {
         if (!meeting?.stores?.create || presentationStoreRef.current) return;
         try {
-          await Promise.resolve(meeting.stores.create("clerkmeLecturePresentation"));
-          const store = meeting.stores?.stores?.get("clerkmeLecturePresentation");
+          const created = await Promise.resolve(meeting.stores.create("clerkmeLecturePresentation"));
+          const createdStore = created && typeof created === "object" && "get" in created ? created as RealtimeKitStore : undefined;
+          const store = createdStore || meeting.stores?.stores?.get("clerkmeLecturePresentation");
           if (!store) return;
           presentationStoreRef.current = store;
           presentationStoreHandler = () => {
@@ -1041,7 +1042,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (provider?.parentElement) provider.parentElement.removeChild(provider);
       } catch {}
     };
-  }, [joinSession, leaveLecture, loadSessions, userName]);
+  }, [joinSession, leaveLecture, loadSessions, refreshStageRequests, userName]);
 
   const loadBoard = useCallback(async () => {
     if (!joinSession) return;
@@ -1057,11 +1058,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     } catch {}
   }, [joinSession, boardVersion, boardRevision]);
   useEffect(() => {
-    if (!joinSession || meetingState !== "joined" || presentationMode !== "whiteboard") return;
+    if (!joinSession || meetingState !== "joined" || (presentationMode !== "whiteboard" && activeTab !== "people")) return;
     void loadBoard();
     const interval = window.setInterval(() => { if (localBoardRevisionRef.current === 0) void loadBoard(); }, 2500);
     return () => window.clearInterval(interval);
-  }, [joinSession, meetingState, presentationMode, loadBoard]);
+  }, [joinSession, meetingState, presentationMode, activeTab, loadBoard]);
 
   useEffect(() => {
     if (!joinSession || !canEditBoard || boardRevision === 0) return;
