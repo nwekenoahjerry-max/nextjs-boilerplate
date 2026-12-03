@@ -17,8 +17,18 @@ type LectureSession = {
 type JoinSession = { authToken: string; meetingId: string; title: string; role: "presenter" | "viewer"; lectureId: string; expiresAt: number };
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
 type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; activePageId: string; writers?: string[] };
-type RealtimeKitParticipantLike = { id?: string; userId?: string; customParticipantId?: string; custom_participant_id?: string; name?: string };
-type RealtimeKitStore = { get: (key: string) => unknown; set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => Promise<unknown> | unknown; subscribe: (key: string, callback: () => void) => void; unsubscribe: (key: string, callback: () => void) => void };
+type RealtimeKitParticipantLike = {
+  id?: string; userId?: string; customParticipantId?: string; custom_participant_id?: string;
+  name?: string; stageStatus?: string; audioEnabled?: boolean; videoEnabled?: boolean;
+  disableAudio?: () => Promise<unknown> | unknown; disableVideo?: () => Promise<unknown> | unknown;
+};
+type RealtimeKitStore = {
+  get: (key: string) => unknown;
+  getAll?: () => Record<string, unknown>;
+  set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => Promise<unknown> | unknown;
+  subscribe: (key: string, callback: () => void) => void;
+  unsubscribe: (key: string, callback: () => void) => void;
+};
 type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
 type Quiz = { id: string; title: string; durationMinutes: number; status: string; questions: { id: string; prompt: string; options: { id: string; text: string }[] }[]; startsAt: number; endsAt: number; submitted: boolean; result: { score: number; total: number; submittedAt: number } | null; isLecturer: boolean; expired: boolean };
 type Attendee = { user_id: string; full_name: string; participant_role: string; first_joined_at: number; last_joined_at: number; attended_seconds: number; join_count: number; active_since: number | null };
@@ -26,7 +36,7 @@ type MeetingLike = {
   join?: () => Promise<unknown>;
   leave?: () => Promise<unknown> | unknown;
   self?: {
-    name?: string; roomJoined?: boolean; roomState?: string;
+    id?: string; name?: string; roomJoined?: boolean; roomState?: string;
     setName?: (name: string) => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
@@ -34,8 +44,21 @@ type MeetingLike = {
     off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
   meta?: { on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
-  stage?: { status?: string; stageStatus?: string; join?: () => Promise<unknown> | unknown; on?: (event: string, handler: (payload?: unknown) => void) => void; off?: (event: string, handler: (payload?: unknown) => void) => void };
-  participants?: { toArray?: () => RealtimeKitParticipantLike[]; joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined } };
+  stage?: {
+    status?: string; stageStatus?: string;
+    join?: () => Promise<unknown> | unknown; leave?: () => Promise<unknown> | unknown;
+    grantAccess?: (userIds: string[]) => Promise<unknown> | unknown;
+    kick?: (userIds: string[]) => Promise<unknown> | unknown;
+    on?: (event: string, handler: (payload?: unknown) => void) => void;
+    off?: (event: string, handler: (payload?: unknown) => void) => void;
+  };
+  participants?: {
+    toArray?: () => RealtimeKitParticipantLike[];
+    joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined };
+    broadcastMessage?: (type: string, payload: unknown) => void;
+    on?: (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
+    off?: (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
+  };
   stores?: { create?: (name: string) => Promise<unknown> | unknown; stores?: { get: (name: string) => RealtimeKitStore | undefined } };
 };
 type ProviderElement = HTMLElement & { meeting?: MeetingLike; showSetupScreen?: boolean; mode?: string };
@@ -191,6 +214,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [boardWriterBusyId, setBoardWriterBusyId] = useState("");
   const [stageJoining, setStageJoining] = useState(false);
   const [stageJoined, setStageJoined] = useState(false);
+  const [stageInvitedIds, setStageInvitedIds] = useState<string[]>([]);
+  const [stageActionBusyId, setStageActionBusyId] = useState("");
   const [board, setBoard] = useState<BoardState>(DEFAULT_BOARD);
   const [boardVersion, setBoardVersion] = useState(0);
   const [boardRevision, setBoardRevision] = useState(0);
@@ -234,22 +259,79 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     }
   };
 
-  const joinStageDirectly = async () => {
-    if (joinSession?.role !== "viewer" || stageJoining || stageJoined) return;
+  const findRtkParticipant = (appUserId: string) => {
+    const participants = meetingRef.current?.participants?.toArray?.() || [];
+    return participants.find(participant =>
+      participant.userId === appUserId ||
+      participant.customParticipantId === appUserId ||
+      participant.custom_participant_id === appUserId ||
+      participant.id === appUserId
+    );
+  };
+
+  const inviteStudentToStage = async (appUserId: string) => {
+    if (!appUserId || joinSession?.role !== "presenter" || stageActionBusyId) return;
+    const participant = findRtkParticipant(appUserId);
+    const userId = String(participant?.userId || appUserId);
     const stage = meetingRef.current?.stage;
-    if (!stage?.join) {
-      setMeetingError("Direct stage access is unavailable. Please leave and rejoin the lecture.");
+    if (!stage?.grantAccess) {
+      setMeetingError("The lecturer's stage invitation control is unavailable. Please retry.");
+      return;
+    }
+    setStageActionBusyId(appUserId);
+    try {
+      await Promise.resolve(stage.grantAccess([userId]));
+      setStageInvitedIds(current => current.includes(appUserId) ? current : [...current, appUserId]);
+      setNotice("Speaking and camera access invited for the selected student. They can join the stage and control their own devices.");
+    } catch (error) {
+      console.error("[ClerkME Lecture Hall] Student stage invitation failed.", error);
+      setMeetingError("The student could not be invited to speak. Please try again.");
+    } finally {
+      setStageActionBusyId("");
+    }
+  };
+
+  const removeStudentFromStage = async (appUserId: string) => {
+    if (!appUserId || joinSession?.role !== "presenter" || stageActionBusyId) return;
+    const participant = findRtkParticipant(appUserId);
+    const userId = String(participant?.userId || appUserId);
+    const stage = meetingRef.current?.stage;
+    if (!stage?.kick) {
+      setMeetingError("The lecturer's stage moderation control is unavailable. Please retry.");
+      return;
+    }
+    setStageActionBusyId(appUserId);
+    try {
+      await Promise.resolve(stage.kick([userId]));
+      setStageInvitedIds(current => current.filter(id => id !== appUserId));
+      setNotice("The student has been removed from the speaking stage.");
+    } catch (error) {
+      console.error("[ClerkME Lecture Hall] Could not remove student from stage.", error);
+      setMeetingError("The student could not be removed from the speaking stage.");
+    } finally {
+      setStageActionBusyId("");
+    }
+  };
+
+  const joinStageDirectly = async () => {
+    if (joinSession?.role !== "viewer" || stageJoining) return;
+    const stage = meetingRef.current?.stage;
+    const action = stageJoined ? stage?.leave : stage?.join;
+    if (!action) {
+      setMeetingError("The speaking stage is unavailable right now. Please try again.");
       return;
     }
     setStageJoining(true);
     setMeetingError("");
     try {
-      await Promise.resolve(stage.join());
-      setStageJoined(true);
-      setNotice("You are on the stage. You can now turn your microphone and camera on or off using the controls.");
+      await Promise.resolve(action());
+      setStageJoined(!stageJoined);
+      setNotice(stageJoined
+        ? "You have left the speaking stage. You can still follow the lecture."
+        : "You are on the stage. You can turn your microphone and camera on or off using the controls.");
     } catch (error) {
-      console.warn("[ClerkME Lecture Hall] Student could not join the stage directly.", error);
-      setMeetingError(error instanceof Error ? error.message : "You could not join the speaking stage. Please try again.");
+      console.warn("[ClerkME Lecture Hall] Student stage action failed.", error);
+      setMeetingError("You could not update your speaking-stage access. Please try again.");
     } finally {
       setStageJoining(false);
     }
@@ -581,7 +663,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       } catch {}
     }
     setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false);
-    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false);
+    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false); setStageInvitedIds([]); setStageActionBusyId("");
     providerRef.current = null;
     meetingMountRef.current?.replaceChildren();
     await loadSessions();
