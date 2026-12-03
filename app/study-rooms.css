@@ -3506,3 +3506,15 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
   .study-rooms-live-shell *::before,
   .study-rooms-live-shell *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; }
 }
+
+@media (min-width: 1024px) {
+  .study-rooms-live-shell .study-rooms-rtk-controlbar {
+    opacity: 1;
+    transition: opacity .24s ease, transform .24s ease;
+  }
+  .study-rooms-live-shell.controls-hidden .study-rooms-rtk-controlbar {
+    opacity: 0;
+    transform: translate(-50%, 9px);
+    pointer-events: none;
+  }
+}
