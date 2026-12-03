@@ -5,6 +5,9 @@ import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
+import { GreenRoomLobby, StageCanvas, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, useMeetingControlAutoHide, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { LectureQAManager } from "../components/meeting-experience/lecture-qa-manager";
+import "../components/meeting-experience/meeting-primitives.css";
 
 type LectureSession = {
   id: string; owner_id: string; title: string; description: string; topic: string;
@@ -20,7 +23,7 @@ type Stroke = { id: string; color: string; width: number; erase?: boolean; point
 type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; activePageId: string; writers?: string[] };
 type RealtimeKitParticipantLike = {
   id?: string; userId?: string; customParticipantId?: string; custom_participant_id?: string;
-  name?: string; stageStatus?: string; audioEnabled?: boolean; videoEnabled?: boolean;
+  name?: string; stageStatus?: string; audioEnabled?: boolean; videoEnabled?: boolean; screenShareEnabled?: boolean;
   disableAudio?: () => Promise<unknown> | unknown; disableVideo?: () => Promise<unknown> | unknown;
 };
 type RealtimeKitStore = {
@@ -30,7 +33,19 @@ type RealtimeKitStore = {
   subscribe: (key: string, callback: () => void) => void;
   unsubscribe: (key: string, callback: () => void) => void;
 };
-type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
+type LiveQuestion = {
+  id: string;
+  user_id: string;
+  display_name: string;
+  question: string;
+  status: "open" | "answered" | "dismissed";
+  created_at: number;
+  updated_at?: number;
+  upvote_count?: number;
+  has_voted?: boolean;
+  is_pinned?: boolean;
+  pinned_at?: number | null;
+};
 type Quiz = { id: string; title: string; durationMinutes: number; status: string; questions: { id: string; prompt: string; options: { id: string; text: string }[] }[]; startsAt: number; endsAt: number; submitted: boolean; result: { score: number; total: number; submittedAt: number } | null; isLecturer: boolean; expired: boolean };
 type Attendee = { user_id: string; full_name: string; participant_role: string; first_joined_at: number; last_joined_at: number; attended_seconds: number; join_count: number; active_since: number | null };
 type MeetingLike = {
@@ -38,11 +53,14 @@ type MeetingLike = {
   leave?: () => Promise<unknown> | unknown;
   self?: {
     id?: string; name?: string; roomJoined?: boolean; roomState?: string;
+    audioEnabled?: boolean; videoEnabled?: boolean; screenShareEnabled?: boolean;
+    enableAudio?: () => Promise<unknown> | unknown; disableAudio?: () => Promise<unknown> | unknown;
+    enableVideo?: () => Promise<unknown> | unknown; disableVideo?: () => Promise<unknown> | unknown;
     setName?: (name: string) => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    on?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string; screenShareEnabled?: boolean }) => void) => void;
+    off?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string; screenShareEnabled?: boolean }) => void) => void;
   };
   meta?: { on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
   stage?: {
@@ -54,11 +72,25 @@ type MeetingLike = {
     off?: (event: string, handler: (payload?: unknown) => void) => void;
   };
   participants?: {
+    setViewMode?: (mode: "ACTIVE_GRID" | "MANUAL" | "PAGINATED") => Promise<unknown> | unknown;
+    subscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
+    unsubscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
+    on?: {
+      (event: "participantJoined", handler: (payload: RealtimeKitParticipantLike) => void): void;
+      (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
+    };
+    off?: {
+      (event: "participantJoined", handler: (payload: RealtimeKitParticipantLike) => void): void;
+      (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
+    };
     toArray?: () => RealtimeKitParticipantLike[];
-    joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined };
+    joined?: {
+      get: (id: string) => RealtimeKitParticipantLike | undefined;
+      toArray?: () => RealtimeKitParticipantLike[];
+      on?: (event: "participantJoined" | "participantLeft" | "screenShareUpdate", handler: (payload?: RealtimeKitParticipantLike) => void) => void;
+      off?: (event: "participantJoined" | "participantLeft" | "screenShareUpdate", handler: (payload?: RealtimeKitParticipantLike) => void) => void;
+    };
     broadcastMessage?: (type: string, payload: unknown) => void;
-    on?: (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
-    off?: (event: string, handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
   };
   stores?: { create?: (name: string) => Promise<unknown> | unknown; stores?: { get: (name: string) => RealtimeKitStore | undefined } };
 };
@@ -206,9 +238,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [joinBusyId, setJoinBusyId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
+  const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
+  const [mobileToolMenuOpen, setMobileToolMenuOpen] = useState(false);
+  const [toolsDrawerOpen, setToolsDrawerOpen] = useState(false);
+  const [screenShareActive, setScreenShareActive] = useState(false);
+  const meetingWorkspaceRef = useRef<HTMLDivElement>(null);
+  const pushToTalkWasMutedRef = useRef(false);
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<"stage" | "quiz" | "questions" | "people">("stage");
+  const [activeTab, setActiveTab] = useState<"stage" | "quiz" | "questions" | "chat" | "people">("stage");
   const [presentationMode, setPresentationMode] = useState<"screen" | "whiteboard">("screen");
   const [canEditBoard, setCanEditBoard] = useState(false);
   const [boardWriterIds, setBoardWriterIds] = useState<string[]>([]);
@@ -244,8 +282,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questions, setQuestions] = useState<LiveQuestion[]>([]);
   const [questionDraft, setQuestionDraft] = useState("");
   const [questionBusy, setQuestionBusy] = useState(false);
+  const [questionActionBusyId, setQuestionActionBusyId] = useState("");
   const [hostBusy, setHostBusy] = useState(false);
-  const meetingMountRef = useRef<HTMLDivElement>(null);
+  const meetingMountRef = useRef<HTMLElement>(null);
   const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
   const presentationStoreRef = useRef<RealtimeKitStore | null>(null);
@@ -253,6 +292,130 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
   const localBoardRevisionRef = useRef(0);
+
+
+  const { controlsHidden: lectureControlsHidden } = useMeetingControlAutoHide(
+    screenShareActive,
+    meetingWorkspaceRef,
+    4_000
+  );
+  useEffect(() => {
+    if (meetingState !== "joined" && screenShareActive) setScreenShareActive(false);
+  }, [meetingState, screenShareActive]);
+
+  const toggleLectureMicrophone = () => {
+    const self = meetingRef.current?.self;
+    if (!self) return;
+    void Promise.resolve(self.audioEnabled === false ? self.enableAudio?.() : self.disableAudio?.()).catch(error => {
+      console.warn("[ClerkME Lecture Hall] Microphone shortcut failed.", error);
+    });
+  };
+  const toggleLectureCamera = () => {
+    const self = meetingRef.current?.self;
+    if (!self) return;
+    void Promise.resolve(self.videoEnabled === false ? self.enableVideo?.() : self.disableVideo?.()).catch(error => {
+      console.warn("[ClerkME Lecture Hall] Camera shortcut failed.", error);
+    });
+  };
+  const startLecturePushToTalk = () => {
+    const self = meetingRef.current?.self;
+    if (!self || self.audioEnabled !== false) return;
+    pushToTalkWasMutedRef.current = true;
+    void Promise.resolve(self.enableAudio?.()).catch(error => {
+      pushToTalkWasMutedRef.current = false;
+      console.warn("[ClerkME Lecture Hall] Push-to-talk could not enable audio.", error);
+    });
+  };
+  const stopLecturePushToTalk = () => {
+    if (!pushToTalkWasMutedRef.current) return;
+    pushToTalkWasMutedRef.current = false;
+    void Promise.resolve(meetingRef.current?.self?.disableAudio?.()).catch(error => {
+      console.warn("[ClerkME Lecture Hall] Push-to-talk could not restore mute.", error);
+    });
+  };
+  useMeetingKeyboardShortcuts(Boolean(joinSession && meetingState === "joined"), {
+    onMuteToggle: toggleLectureMicrophone,
+    onCameraToggle: toggleLectureCamera,
+    onRaiseHand: () => meetingMountRef.current?.querySelector<HTMLButtonElement>("[data-lecture-hand-raise]")?.click(),
+    onChatToggle: () => meetingMountRef.current?.querySelector<HTMLElement>('[data-lecture-control="chat"] rtk-chat-toggle')?.click(),
+    onPushToTalkStart: startLecturePushToTalk,
+    onPushToTalkEnd: stopLecturePushToTalk
+  });
+
+  const updateLectureDataSaver = async (enabled: boolean) => {
+    const participants = meetingRef.current?.participants;
+    if (!participants?.setViewMode) {
+      setMeetingError("Audio + Slides Only is not available in this RealtimeKit session.");
+      return;
+    }
+    try {
+      if (enabled) {
+        await Promise.resolve(participants.setViewMode("MANUAL"));
+        const ids = (participants.joined?.toArray?.() || [])
+          .map(item => item.id)
+          .filter((id): id is string => Boolean(id) && id !== meetingRef.current?.self?.id);
+        if (ids.length) {
+          await Promise.resolve(participants.subscribe?.(ids, ["audio", "screenshareAudio", "screenshareVideo"]));
+          await Promise.resolve(participants.unsubscribe?.(ids, ["video"]));
+        }
+      } else {
+        await Promise.resolve(participants.setViewMode("ACTIVE_GRID"));
+      }
+      setDataSaverEnabled(enabled);
+    } catch (error) {
+      console.warn("[ClerkME Lecture Hall] Data Saver mode could not be changed.", error);
+      setMeetingError("ClerkME could not change incoming video subscriptions. Your current audio and presentation remain connected.");
+    }
+  };
+
+  useEffect(() => {
+    if (!joinSession || meetingState !== "joined") {
+      setScreenShareActive(false);
+      return;
+    }
+    const activeMeeting = meetingRef.current;
+    if (!activeMeeting?.self) return;
+
+    const refreshScreenShareState = () => {
+      setScreenShareActive(Boolean(
+        activeMeeting.self?.screenShareEnabled
+        || activeMeeting.participants?.joined?.toArray?.().some(participant => participant.screenShareEnabled)
+      ));
+    };
+    const onLocalScreenShareUpdate = () => refreshScreenShareState();
+    const onRemoteScreenShareUpdate = () => refreshScreenShareState();
+    const onParticipantChange = () => refreshScreenShareState();
+    const joined = activeMeeting.participants?.joined;
+
+    activeMeeting.self.on?.("screenShareUpdate", onLocalScreenShareUpdate);
+    joined?.on?.("screenShareUpdate", onRemoteScreenShareUpdate);
+    joined?.on?.("participantJoined", onParticipantChange);
+    joined?.on?.("participantLeft", onParticipantChange);
+    refreshScreenShareState();
+
+    return () => {
+      activeMeeting.self?.off?.("screenShareUpdate", onLocalScreenShareUpdate);
+      joined?.off?.("screenShareUpdate", onRemoteScreenShareUpdate);
+      joined?.off?.("participantJoined", onParticipantChange);
+      joined?.off?.("participantLeft", onParticipantChange);
+    };
+  }, [joinSession, meetingState]);
+
+  useEffect(() => {
+    if (!dataSaverEnabled || meetingState !== "joined") return;
+    const participants = meetingRef.current?.participants;
+    const joined = participants?.joined;
+    if (!joined?.on || !participants?.subscribe || !participants?.unsubscribe) return;
+    const onParticipantJoined = (participant?: RealtimeKitParticipantLike) => {
+      const id = participant?.id;
+      if (!id || id === meetingRef.current?.self?.id) return;
+      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+        .then(() => participants.unsubscribe?.([id], ["video"]))
+        .catch(error => console.warn("[ClerkME Lecture Hall] New participant Data Saver subscription failed.", error));
+    };
+    joined.on("participantJoined", onParticipantJoined);
+    return () => joined.off?.("participantJoined", onParticipantJoined);
+  }, [dataSaverEnabled, meetingState]);
 
   const readAiQuizMaterial = async (file: File) => {
     if (!file || aiQuizFileBusy) return;
@@ -905,6 +1068,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       ].join("");
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
+      const screenShareToggle = content.querySelector<HTMLElement>('[data-lecture-control="share"] rtk-screen-share-toggle');
+      // Screen-share state is sourced from RealtimeKit events below, not a button-click guess.
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
@@ -1056,6 +1221,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           const raised = Boolean(value && typeof value === "object" && (value as { raised?: boolean }).raised);
           void Promise.resolve(handStore.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true));
         });
+        handButton.dataset.lectureHandRaise = "true";
         handButton.disabled = true;
         handButton.title = "Hand raising is connecting";
         const updateRaisedHands = () => {
@@ -1562,13 +1728,39 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     finally { setQuestionBusy(false); }
   };
   const moderateQuestion = async (item: LiveQuestion, status: "answered" | "dismissed") => {
-    if (!joinSession) return;
+    if (!joinSession || questionActionBusyId) return;
+    setQuestionActionBusyId(item.id);
     try {
       await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/questions", {
         method: "PATCH", headers: jsonHeaders(), body: JSON.stringify({ id: item.id, status })
       });
       await loadQuestions();
     } catch (error) { setMeetingError(error instanceof Error ? error.message : "That question could not be updated."); }
+    finally { setQuestionActionBusyId(""); }
+  };
+
+  const voteQuestion = async (item: LiveQuestion) => {
+    if (!joinSession || questionActionBusyId || item.status !== "open") return;
+    setQuestionActionBusyId(item.id);
+    try {
+      await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/questions", {
+        method: "POST", headers: jsonHeaders(), body: JSON.stringify({ action: "vote", id: item.id })
+      });
+      await loadQuestions();
+    } catch (error) { setMeetingError(error instanceof Error ? error.message : "Your vote could not be saved."); }
+    finally { setQuestionActionBusyId(""); }
+  };
+
+  const pinQuestion = async (item: LiveQuestion) => {
+    if (!joinSession || joinSession.role !== "presenter" || questionActionBusyId) return;
+    setQuestionActionBusyId(item.id);
+    try {
+      await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/questions", {
+        method: "PATCH", headers: jsonHeaders(), body: JSON.stringify({ id: item.id, pinned: !item.is_pinned })
+      });
+      await loadQuestions();
+    } catch (error) { setMeetingError(error instanceof Error ? error.message : "The stage question could not be changed."); }
+    finally { setQuestionActionBusyId(""); }
   };
 
   const exportAttendance = () => {
@@ -1734,19 +1926,34 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
 
                 <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
-      </> : <div className="lecture-hall-live-workspace">
+      </> : <div ref={meetingWorkspaceRef} className={"lecture-hall-live-workspace" + (lectureControlsHidden ? " controls-hidden" : "")}>
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
-          <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
+          <div className="lecture-hall-live-top-actions">
+            <span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>
+            {recordingStatus === "recording" && <MeetingStatusPill tone="live" pulse>Recording active</MeetingStatusPill>}
+            {(meetingState === "disconnected" || meetingState === "error") && <MeetingStatusPill tone="warning" pulse>Reconnecting…</MeetingStatusPill>}
+            <button type="button" className="lecture-hall-mobile-tools-trigger" onClick={() => setMobileToolMenuOpen(true)} aria-haspopup="dialog" aria-expanded={mobileToolMenuOpen}>Tools</button>
+            {joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}
+          </div>
         </div>
         {meetingError && <div className="lecture-hall-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
         {meetingState === "error" && joinSession && <div className="lecture-hall-retry-panel"><strong>The room did not finish loading.</strong><p>Your lecture access is still available. Retry the connection without leaving the lecture.</p><button type="button" className="lecture-hall-primary" onClick={() => setJoinSession(current => current ? { ...current } : current)}>Retry connection</button></div>}
-        <div className="lecture-hall-live-grid">
+        <div className={"lecture-hall-live-grid" + (toolsDrawerOpen ? " is-tools-open" : "")} data-active-tab={activeTab} data-tools-open={toolsDrawerOpen ? "true" : "false"}>
           <div className="lecture-hall-main-column">
             <div className={"lecture-hall-meeting-card" + (presentationMode === "whiteboard" ? " is-whiteboard-active" : "")} hidden={meetingState === "ended"}>
               {meetingBusy && <div className="lecture-hall-meeting-loading"><span className="lecture-hall-spinner"/><strong>Preparing your lecture room…</strong></div>}
-              <div className="lecture-hall-meeting-mount" ref={meetingMountRef}/>
+              <GreenRoomLobby
+                mode="lecture-hall"
+                preJoin={meetingState !== "joined"}
+                title={joinSession.title}
+                subtitle="Check your devices before entering the lecture theatre."
+                roleLabel={joinSession.role === "presenter" ? "Joining as Lecturer • Mic & Cam Off" : "Joining as Audience • Mic & Cam Off"}
+                status={meetingBusy ? "Preparing your devices…" : meetingState === "setup" ? "Ready to join" : "Connecting securely"}
+              >
+                <StageCanvas ref={meetingMountRef} className="lecture-hall-meeting-mount" label="Lecture Hall presentation stage" mode="lecture-hall"/>
+              </GreenRoomLobby>
               {meetingState === "joined" && <>
                 <div className="lecture-hall-presentation-switcher" aria-label="Presentation mode">
                   <div><span>LIVE PRESENTATION</span><strong>{presentationMode === "whiteboard" ? "Whiteboard" : "Screen and video"}</strong></div>
@@ -1757,6 +1964,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
                   {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
+                  <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateLectureDataSaver}/>
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
@@ -1824,10 +2032,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             </section>}
             <section className="lecture-hall-learning-tools">
               <div className="lecture-hall-tool-tabs" role="tablist" aria-label="Lecture tools">
-                <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Overview</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
-                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => { setActiveTab("stage"); setToolsDrawerOpen(true); }}><LectureHallIcon name="stage"/><span>Overview</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => { setActiveTab("quiz"); setToolsDrawerOpen(true); }}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => { setActiveTab("questions"); setToolsDrawerOpen(true); }}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "chat"} className={activeTab === "chat" ? "is-active" : ""} onClick={() => { setActiveTab("chat"); setToolsDrawerOpen(true); }}><LectureHallIcon name="chat"/><span>Live chat</span></button>
+                <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); setToolsDrawerOpen(true); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
+                <button type="button" className="lecture-hall-mobile-tool-close" onClick={() => setToolsDrawerOpen(false)} aria-label="Collapse tools">⌄</button>
               </div>
               {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
@@ -1837,9 +2047,27 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                   : <div className="lecture-hall-live-quiz"><div className="lecture-hall-quiz-meta"><span>LIVE QUIZ</span><span>{Math.max(0, Math.ceil((quiz.endsAt - Date.now() / 1000) / 60))} min remaining</span></div><h3>{quiz.title}</h3>{quiz.questions.map((question, index) => <fieldset className="lecture-hall-question-card" key={question.id}><legend><strong>Question {index + 1}</strong><span>{question.prompt}</span></legend>{question.options.map(option => <label key={option.id} className={quizAnswers[question.id] === option.id ? "is-picked" : ""}><input type="radio" name={question.id} value={option.id} checked={quizAnswers[question.id] === option.id} disabled={quiz.submitted || quiz.expired || joinSession.role === "presenter"} onChange={() => setQuizAnswers(current => ({ ...current, [question.id]: option.id }))}/><span>{option.text}</span></label>)}</fieldset>)}{quiz.result ? <div className="lecture-hall-quiz-result"><strong>{quiz.result.score} / {quiz.result.total}</strong><span>Your score</span></div> : quiz.expired ? <p className="lecture-hall-inline-notice">This quiz has closed.</p> : joinSession.role === "viewer" ? <button type="button" className="lecture-hall-primary" disabled={quizSubmitting || Object.keys(quizAnswers).length === 0} onClick={() => void submitQuiz()}>{quizSubmitting ? "Submitting…" : "Submit answers"}</button> : <p className="lecture-hall-inline-notice">Students can now submit their answers. The answer key stays private.</p>}</div>}
               </section>}
 
-              {activeTab === "questions" && <section className="lecture-hall-questions-panel"><header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS DISCUSSION</span><h2>Questions &amp; answers</h2><p>Keep questions focused on the topic so the lecturer can address them.</p></div></header>
-                {joinSession.role === "viewer" && <form className="lecture-hall-ask-form" onSubmit={sendQuestion}><input value={questionDraft} onChange={event => setQuestionDraft(event.target.value)} maxLength={500} placeholder="Ask the lecturer a question…" required/><button type="submit" disabled={questionBusy || questionDraft.trim().length < 4}>{questionBusy ? "Sending…" : "Send"}</button></form>}
-                <div className="lecture-hall-question-list">{questions.length === 0 ? <div className="lecture-hall-tool-empty"><span>?</span><strong>No questions yet</strong><p>Questions from the class will appear here.</p></div> : questions.map(item => <article key={item.id} className={"lecture-hall-live-question" + (item.status !== "open" ? " is-closed" : "")}><div className="lecture-hall-question-person"><strong>{item.display_name}</strong><span>{item.status === "open" ? "Needs an answer" : item.status}</span></div><p>{item.question}</p>{joinSession.role === "presenter" && item.status === "open" && <div className="lecture-hall-question-actions"><button type="button" onClick={() => void moderateQuestion(item, "answered")}>Mark answered</button><button type="button" onClick={() => void moderateQuestion(item, "dismissed")}>Dismiss</button></div>}</article>)}</div>
+              {activeTab === "questions" && <LectureQAManager
+                questions={questions}
+                isLecturer={joinSession.role === "presenter"}
+                draft={questionDraft}
+                onDraftChange={setQuestionDraft}
+                onSubmit={sendQuestion}
+                onVote={voteQuestion}
+                onModerate={moderateQuestion}
+                onPin={pinQuestion}
+                submitting={questionBusy}
+                busyId={questionActionBusyId}
+              />}
+
+              {activeTab === "chat" && <section className="lecture-hall-chat-panel" aria-label="Live lecture chat">
+                <div className="lecture-hall-chat-panel-heading">
+                  <span className="lecture-hall-eyebrow">LIVE CLASS DISCUSSION</span>
+                  <h2>Live chat</h2>
+                  <p>Open the meeting chat to send messages and share useful links with everyone in the lecture. Messages remain in RealtimeKit's live session.</p>
+                </div>
+                <button type="button" className="lecture-hall-primary" onClick={() => meetingMountRef.current?.querySelector<HTMLElement>('[data-lecture-control="chat"] rtk-chat-toggle')?.click()}>Open live chat</button>
+                <p className="lecture-hall-chat-panel-note">Use Q&amp;A for questions that need an answer. Use Live Chat for quick discussion, reactions and links.</p>
               </section>}
 
               {activeTab === "people" && <section className="lecture-hall-people-panel">
@@ -1871,6 +2099,31 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
         </div>
       </div>}
+
+      <MobileBottomSheet
+        open={mobileToolMenuOpen}
+        onClose={() => setMobileToolMenuOpen(false)}
+        title="Lecture tools"
+        eyebrow="LIVE CLASSROOM"
+        initialSnap="peek"
+      >
+        <div className="lecture-hall-mobile-tool-menu">
+          <p>Choose a class tool. Your presentation and audio remain connected.</p>
+          <button type="button" onClick={() => { setActiveTab("stage"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Overview <small>Presentation status</small></button>
+          <button type="button" onClick={() => { setActiveTab("quiz"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Quiz <small>Live knowledge checks</small></button>
+          <button type="button" onClick={() => { setActiveTab("questions"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Q&amp;A <small>Questions, votes and pinned topics</small></button>
+          <button type="button" onClick={() => { setActiveTab("chat"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Live chat <small>Quick discussion and shared links</small></button>
+          <button type="button" onClick={() => { setActiveTab("people"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); if (joinSession?.role === "presenter") void loadAttendance(); }}>People <small>Attendance and stage moderation</small></button>
+          {joinSession?.role === "presenter" && <div className="lecture-hall-mobile-host-actions">
+            <span className="lecture-hall-eyebrow">LECTURER RECORDING PERMISSION</span>
+            <span className="lecture-hall-mobile-record-status">{recordingStatus === "recording" ? "Recording active" : recordingStatus === "uploading" ? "Saving recording…" : recordingStatus === "ready" ? "Recording ready" : "Recording is off"}</span>
+            <button type="button" className={recordingStatus === "recording" ? "is-danger" : "is-primary"} onClick={() => void setLectureRecording(recordingStatus === "recording" ? "stop" : "start")} disabled={recordingBusy || ["uploading", "sharing"].includes(recordingStatus)}>{recordingBusy ? "Updating…" : recordingStatus === "recording" ? "■ Stop recording" : "● Start recording"}</button>
+            <button type="button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking Drive…" : driveConnected ? "Google Drive connected" : "Connect Google Drive"}</button>
+          </div>}
+          <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateLectureDataSaver}/>
+          <p className="lecture-hall-mobile-shortcuts">M mic · V camera · H raise hand · C chat · hold Space to talk while muted</p>
+        </div>
+      </MobileBottomSheet>
 
       {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
@@ -1931,7 +2184,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 }
 
 
-type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "people" | "pen" | "highlighter" | "eraser" | "clear" | "refresh";
+type LectureHallIconName = "back" | "stage" | "board" | "quiz" | "questions" | "chat" | "people" | "pen" | "highlighter" | "eraser" | "clear" | "refresh";
 function LectureHallIcon({ name }: { name: LectureHallIconName }) {
   const artwork = {
     back: <><path d="M19 12H5M12 19l-7-7 7-7"/></>,
@@ -1939,6 +2192,7 @@ function LectureHallIcon({ name }: { name: LectureHallIconName }) {
     board: <><rect x="3" y="3" width="18" height="15" rx="2"/><path d="M8 21h8M12 18v3M7 8h10M7 12h6"/></>,
     quiz: <><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3.5V2h6v1.5M8 9h8M8 13l2 2 4-4M8 18h8"/></>,
     questions: <><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.8 8.8 0 0 1-4-.95L3 21l1.9-4.5A8.4 8.4 0 0 1 4 12a8.5 8.5 0 0 1 8.5-8.5H13a8 8 0 0 1 8 8Z"/><path d="M10 9a2 2 0 1 1 3.6 1.2c-.7.9-1.6 1-1.6 2.3M12 16h.01"/></>,
+    chat: <><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 8.8 8.8 0 0 1-4-.95L3 21l1.9-4.5A8.4 8.4 0 0 1 4 12a8.5 8.5 0 0 1 8.5-8.5H13a8 8 0 0 1 8 8Z"/><path d="M8 10h8M8 14h5"/></>,
     people: <><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></>,
     pen: <><path d="m4 20 4.5-1 10-10a2.12 2.12 0 0 0-3-3l-10 10L4 20Z"/><path d="m14 7 3 3"/></>,
     highlighter: <><path d="m4 16 8-8 5 5-8 8H4z"/><path d="m12 8 3-3 5 5-3 3M3 21h18"/></>,
