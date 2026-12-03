@@ -392,6 +392,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [driveLoading, setDriveLoading] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
+  const automaticRecordingPromptedRoomRef = useRef("");
   const [roomRecording, setRoomRecording] = useState<StudyRoomRecording>({
     status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null,
     driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "",
@@ -537,10 +538,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       setDriveClientId(typeof data.clientId === "string" ? data.clientId : "");
       setDriveAccountEmail(typeof data.accountEmail === "string" ? data.accountEmail : "");
     } catch {
-      setDriveConnected(false);
-      setDriveEmail("");
-      setDriveClientId("");
-      setDriveAccountEmail("");
+      // A temporary status request failure is not proof that the saved
+      // server-side refresh-token connection has been revoked.
+      // Recording delivery checks the server connection before asking Google
+      // for any new authorisation, so keep the last known connected state.
     } finally {
       setDriveLoading(false);
     }
@@ -653,13 +654,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     if (!roomId || driveCopyBusyId) return;
     setDriveCopyBusyId(roomId);
     try {
-      // Open Google's permission popup immediately from the Save to Drive click.
-      const driveAuthorisation = beginGoogleDriveAuthorisation();
-      if (driveAuthorisation) {
-        const connected = await driveAuthorisation;
-        setDriveConnected(true);
-        setDriveEmail(connected.email);
-      }
+      // Ask ClerkMe's server first. The browser's cached status can be stale
+      // after a transient network failure; a valid encrypted refresh token
+      // should be reused without opening another Google sign-in popup.
       const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/recording", {
         method: "POST", credentials: "same-origin",
         headers: { "Content-Type": "application/json", "Accept": "application/json" },
@@ -667,7 +664,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       }, 20_000);
       const data = await response.json().catch(() => ({}));
       if (data.code === "DRIVE_NOT_CONNECTED") {
-        throw new Error("Google Drive is not connected yet. Approve the Google Drive popup and retry.");
+        setDriveConnected(false);
+        throw new Error("This ClerkMe account needs a valid Google Drive connection. Use Connect Drive once in the room storage panel, then retry. If the connection was recently approved, refresh the Drive status first.");
       }
       if (!response.ok) throw new Error(data.error || "The recording could not be copied to Google Drive.");
       setRooms(current => current.map(room => room.id === roomId ? {
@@ -684,11 +682,16 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }
   };
 
-  const setStudyRoomRecording = async (action: "start" | "stop") => {
+  const setStudyRoomRecording = async (action: "start" | "stop", automatic = false) => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the permanent master copy to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
-    )) return;
+      automatic
+        ? "ClerkMe can automatically record this Study Room from now while the session is running. Everyone in the room will be able to see the recording indicator. Please confirm that all attendees have been informed and agree. The recording is saved privately in ClerkMe after the session; if your Google Drive is connected, a permanent copy is queued there automatically. Start automatic recording now?"
+        : "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the permanent master copy to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
+    )) {
+      if (automatic) setNotice("Automatic recording was not started. The host can start it at any time using the recording control.");
+      return;
+    }
     setRecordingBusy(true);
     setMeetingError("");
     try {
@@ -701,13 +704,38 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!response.ok) throw new Error(data.error || "The Study Room recording action could not be completed.");
       await refreshStudyRoomRecording(activeRoomId);
       setNotice(action === "start"
-        ? "Study Room recording has started. Participants can see that recording is active."
+        ? automatic
+          ? "Automatic Study Room recording has started. All participants can see the recording indicator."
+          : "Study Room recording has started. Participants can see that recording is active."
         : "Recording stopped. ClerkMe is saving it to private temporary storage. It will be available to joined students for seven days.");
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The Study Room recording action could not be completed.");
     } finally {
       setRecordingBusy(false);
     }
+  };
+
+  const ensureAutomaticStudyRoomRecording = async () => {
+    const roomId = activeRoomId;
+    if (!roomId || joinSession?.role !== "host" || automaticRecordingPromptedRoomRef.current === roomId) return;
+    automaticRecordingPromptedRoomRef.current = roomId;
+    // Avoid asking again when the host reconnects to a room that is already
+    // recording or whose recording is being uploaded.
+    try {
+      const statusResponse = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/recording", {
+        credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" }
+      }, 10_000);
+      const statusData = await statusResponse.json().catch(() => ({}));
+      const status = String(statusData?.recording?.status || "");
+      if (statusResponse.ok && ["recording", "paused", "uploading", "sharing"].includes(status)) {
+        await refreshStudyRoomRecording(roomId);
+        return;
+      }
+    } catch {
+      // Starting is idempotent on the server; a status read failure must not
+      // prevent the host from beginning the automatic recording workflow.
+    }
+    await setStudyRoomRecording("start", true);
   };
 
   const joinRoom = useCallback(async (roomId: string, inviteToken = "") => {
@@ -788,13 +816,15 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!participantGridElement || !participantStageWrap) return;
       const bounds = participantStageWrap.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
-      const autoPortrait = bounds.height > bounds.width * 1.08 && bounds.width <= 900;
+      const portraitPhone = window.matchMedia("(max-width: 850px) and (orientation: portrait)").matches;
+      const autoPortrait = portraitPhone || (bounds.height > bounds.width * 0.96 && bounds.width <= 900);
       const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
-      // Portrait phones need a portrait tile to use the full height of the stage.
-      // 4:3 leaves unused space on tall screens; 9:16 matches the available stage.
+      // Use a portrait tile on phones even when the fixed meeting chrome takes
+      // a little height from the stage. This prevents a shallow landscape tile
+      // from dominating the available space on a portrait handset.
       participantGridElement.aspectRatio = portrait ? "9:16" : "16:9";
       participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
-      participantGridElement.size = "lg";
+      participantGridElement.size = "xl";
       participantGridElement.gap = portrait ? 6 : 10;
     };
     let videoBackgroundTransformer: RealtimeKitVideoBackgroundProcessor | null = null;
@@ -816,6 +846,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       setMeetingError("");
       setMeetingLoading(false);
       setMeetingMinimized(false);
+      automaticRecordingPromptedRoomRef.current = "";
       setJoinSession(null);
       setActiveRoomId("");
       void loadRooms();
@@ -1876,6 +1907,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           setMeetingError("");
           setMeetingLoading(false);
           setMeetingStage("");
+          if (joinSession.role === "host") void ensureAutomaticStudyRoomRecording();
         };
         roomLeftHandler = payload => {
           if (cancelled) return;
@@ -1911,6 +1943,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           renderJoinedScreen();
           setMeetingConnectionState("joined");
           setMeetingLoading(false);
+          if (joinSession.role === "host") void ensureAutomaticStudyRoomRecording();
         } else if (meeting.self?.roomState === "waitlisted") {
           renderWaitingScreen();
           setMeetingConnectionState("waiting");
@@ -2296,20 +2329,25 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
               <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
             </div>
-            {joinSession.role === "host" && <section className="study-rooms-host-drive-panel" aria-label="Host recording storage">
+            {joinSession.role === "host" && <details className="study-rooms-host-drive-panel" aria-label="Host recording storage">
+              <summary className="study-rooms-host-drive-summary">
+                <span>Google Drive</span>
+                <strong>{driveLoading ? "Checking…" : driveConnected ? "Connected" : "Not connected · connect once"}</strong>
+                <span className="study-rooms-host-drive-chevron" aria-hidden="true">⌄</span>
+              </summary>
               <div className="study-rooms-host-drive-copy">
                 <span>HOST RECORDING STORAGE</span>
                 <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Host Google Drive connected" : "Connect the host's Google Drive"}</strong>
-                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". New room recordings are copied to the host's Drive automatically. Students watch securely in ClerkMe." : "Connect once to keep the permanent master recording in your Drive. Participants do not need their own Drive to watch."}</small>
+                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe uses this saved connection for automatic copies without another sign-in. Students watch securely in ClerkMe." : "Connect once to keep a permanent master copy in your Drive. You will only be asked to approve Google Drive access when the connection is first created or revoked."}</small>
                 {roomRecording.hostDriveError && <small className="study-rooms-host-drive-error">{roomRecording.hostDriveError}</small>}
               </div>
               <div className="study-rooms-host-drive-actions">
                 <span className={"study-rooms-host-drive-status" + (roomRecording.hostDriveSaved ? " is-saved" : "")}>{roomRecording.hostDriveSaved ? "Permanent copy saved" : ["queued", "processing", "retry"].includes(roomRecording.hostDriveStatus) ? "Copy " + roomRecording.hostDriveStatus : "Temporary ClerkMe copy"}</span>
-                <button type="button" className="study-rooms-dock-button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking…" : driveConnected ? "Refresh Drive" : "Connect Drive"}</button>
-                {roomRecording.status === "ready" && !roomRecording.hostDriveSaved && !["queued", "processing"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Saving…" : driveConnected ? "Save recording to host Drive" : "Connect & save recording"}</button>}
+                <button type="button" className="study-rooms-dock-button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking…" : driveConnected ? "Verify Drive" : "Connect Drive"}</button>
+                {roomRecording.status === "ready" && !roomRecording.hostDriveSaved && !["queued", "processing"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Saving…" : "Save copy now"}</button>}
                 {roomRecording.hostDriveSaved && roomRecording.hostDriveUrl && <a className="study-rooms-dock-button" href={roomRecording.hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
               </div>
-            </section>}
+            </details>}
             <div className="study-rooms-bottom-dock-actions">
               {joinSession.role === "host" && <>
                 <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
