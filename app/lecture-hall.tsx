@@ -248,7 +248,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questionBusy, setQuestionBusy] = useState(false);
   const [questionActionBusyId, setQuestionActionBusyId] = useState("");
   const [hostBusy, setHostBusy] = useState(false);
-  const meetingMountRef = useRef<HTMLDivElement>(null);
+  const meetingMountRef = useRef<HTMLElement>(null);
   const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
   const presentationStoreRef = useRef<RealtimeKitStore | null>(null);
@@ -1775,7 +1775,16 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <div className="lecture-hall-main-column">
             <div className={"lecture-hall-meeting-card" + (presentationMode === "whiteboard" ? " is-whiteboard-active" : "")} hidden={meetingState === "ended"}>
               {meetingBusy && <div className="lecture-hall-meeting-loading"><span className="lecture-hall-spinner"/><strong>Preparing your lecture room…</strong></div>}
-              <div className="lecture-hall-meeting-mount" ref={meetingMountRef}/>
+              <GreenRoomLobby
+                mode="lecture-hall"
+                preJoin={meetingState !== "joined"}
+                title={joinSession.title}
+                subtitle="Check your devices before entering the lecture theatre."
+                roleLabel={joinSession.role === "presenter" ? "Joining as Lecturer • Mic & Cam Off" : "Joining as Audience • Mic & Cam Off"}
+                status={meetingBusy ? "Preparing your devices…" : meetingState === "setup" ? "Ready to join" : "Connecting securely"}
+              >
+                <StageCanvas ref={meetingMountRef} className="lecture-hall-meeting-mount" label="Lecture Hall presentation stage" mode="lecture-hall"/>
+              </GreenRoomLobby>
               {meetingState === "joined" && <>
                 <div className="lecture-hall-presentation-switcher" aria-label="Presentation mode">
                   <div><span>LIVE PRESENTATION</span><strong>{presentationMode === "whiteboard" ? "Whiteboard" : "Screen and video"}</strong></div>
