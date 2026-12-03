@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
-import { loadRealtimeKit } from "./study-rooms";
+import { friendlyMeetingError, loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
 
 type LectureSession = {
@@ -97,6 +97,17 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
     const timeout = window.setTimeout(() => reject(new Error(message)), timeoutMs);
     promise.then(value => { window.clearTimeout(timeout); resolve(value); }).catch(error => { window.clearTimeout(timeout); reject(error); });
   });
+}
+function lectureMeetingStateLabel(state: string) {
+  switch (state) {
+    case "setup": return "READY TO JOIN";
+    case "joined": return "LIVE";
+    case "waiting": return "WAITING FOR LECTURER";
+    case "disconnected": return "RECONNECTING";
+    case "ended": return "ENDED";
+    case "error": return "CONNECTION ISSUE";
+    default: return "CONNECTING";
+  }
 }
 function currentPage(board: BoardState) {
   return board.pages.find(page => page.id === board.activePageId) || board.pages[0] || { id: "page-1", title: "Page 1", strokes: [] };
@@ -751,7 +762,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
-      if (status) status.textContent = message;
+      if (status) status.textContent = message ? friendlyMeetingError(message, "join") : "";
     };
     const renderSetup = () => {
       if (!content || !meeting) return;
@@ -795,8 +806,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             throw new Error("The join request returned, but the lecture service has not confirmed entry. Please retry.");
           }
         } catch (error) {
-          const message = error instanceof Error ? error.message : "The lecture could not be joined.";
-          updateSetupError(message.slice(0, 220));
+          updateSetupError(friendlyMeetingError(error, "join"));
           if (setupButton) { setupButton.disabled = false; setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Enter lecture"; }
         } finally { setupBusy = false; }
       });
@@ -1677,7 +1687,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
         {pageError && <div className="lecture-hall-alert" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}>Dismiss</button></div>}
         {notice && <div className="lecture-hall-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
-        {!providerReady && <div className="lecture-hall-setup-alert"><strong>Lecture connection needs attention</strong><p>The server could not verify the webinar presets. Ask the ClerkME administrator to check the RealtimeKit credential and webinar preset configuration before starting a new session.</p></div>}
+        {!providerReady && <div className="lecture-hall-setup-alert"><strong>Live lectures are temporarily unavailable.</strong><p>You can still browse scheduled and past lectures. Please try again shortly.</p></div>}
 
         <div className="lecture-hall-section-heading">
           <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
@@ -1744,7 +1754,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
-          <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
+          <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{lectureMeetingStateLabel(meetingState)}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
         </div>
         {meetingError && <div className="lecture-hall-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
         {meetingState === "error" && joinSession && <div className="lecture-hall-retry-panel"><strong>The room did not finish loading.</strong><p>Your lecture access is still available. Retry the connection without leaving the lecture.</p><button type="button" className="lecture-hall-primary" onClick={() => setJoinSession(current => current ? { ...current } : current)}>Retry connection</button></div>}
