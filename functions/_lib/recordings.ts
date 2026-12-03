@@ -67,7 +67,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
     ).bind(copyType(type), row.provider_recording_id || "", row.owner_id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>(),
     type === "study_room"
       ? context.env.DB.prepare(
-        "SELECT s.recording_id, s.segment_number, s.status, s.recording_file_name, s.duration_seconds, s.recording_expires_at, " +
+        "SELECT s.recording_id, s.segment_number, s.status, s.recording_file_name, s.duration_seconds, s.recording_expires_at, s.recording_r2_key, " +
         "own.status AS owner_drive_status, own.drive_web_view_link AS owner_drive_url, own.error AS owner_drive_error, " +
         "mine.status AS my_drive_status, mine.drive_web_view_link AS my_drive_url, mine.error AS my_drive_error " +
         "FROM study_room_recording_segments s " +
@@ -76,7 +76,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
         "WHERE s.room_id = ? ORDER BY s.segment_number ASC"
       ).bind(row.owner_id, user.id, id).all<{
         recording_id: string; segment_number: number; status: string; recording_file_name: string | null;
-        duration_seconds: number | null; recording_expires_at: number | null;
+        duration_seconds: number | null; recording_expires_at: number | null; recording_r2_key: string | null;
         owner_drive_status: string | null; owner_drive_url: string | null; owner_drive_error: string | null;
         my_drive_status: string | null; my_drive_url: string | null; my_drive_error: string | null;
       }>()
@@ -84,7 +84,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
   ]);
 
   const segments = (segmentRows.results || []).map(segment => {
-    const available = (segment.status === "ready" && Boolean(segment.recording_expires_at && segment.recording_expires_at > now))
+    const available = (segment.status === "ready" && Boolean(segment.recording_r2_key))
       || segment.owner_drive_status === "completed";
     const segmentUrl = available ? baseUrl + "?segment=" + encodeURIComponent(segment.recording_id) : "";
     return {
@@ -259,9 +259,7 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
       file_size_bytes: number | null; status: string;
     }>();
     if (!segment) return json({ error: "The recording part could not be found." }, 404);
-    const r2SegmentReady = segment.status === "ready" && Boolean(
-      segment.recording_r2_key && segment.recording_expires_at && segment.recording_expires_at > now
-    );
+    const r2SegmentReady = segment.status === "ready" && Boolean(segment.recording_r2_key);
     const segmentName = (segment.recording_file_name || "ClerkME Study Room recording part").replace(/[\\/\\r\\n"]/g, "_");
 
     if (r2SegmentReady) {
