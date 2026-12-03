@@ -1752,3 +1752,35 @@ html[data-theme="dark"] .lecture-hall-question-actions button{color:#9bc9f5!impo
     -webkit-tap-highlight-color:transparent!important;touch-action:manipulation!important;
   }
 }
+
+
+/* ClerkMe polished connection states and entry surfaces */
+.lecture-hall-setup-alert{
+  border:1px solid #dce6f1!important;border-radius:12px!important;
+  background:#f5f8fc!important;color:#405773!important;
+  box-shadow:0 5px 16px rgba(16,45,90,.035)!important;
+}
+.lecture-hall-setup-alert strong{color:#17375f!important}
+.lecture-hall-setup-alert p{color:#61748d!important}
+.lecture-hall-meeting-loading{
+  z-index:30!important;
+  background:rgba(7,22,42,.96)!important;
+  backdrop-filter:blur(14px)!important;
+  -webkit-backdrop-filter:blur(14px)!important;
+  transition:opacity .18s ease!important;
+}
+.lecture-hall-meeting-loading .lecture-hall-spinner{
+  border-color:rgba(220,233,248,.24)!important;border-top-color:#e8cc83!important;
+}
+.lecture-hall-rtk-provider{min-width:0!important;max-width:100%!important}
+.lecture-hall-live-status{white-space:nowrap!important}
+.lecture-hall-live-topbar,.lecture-hall-stat-grid article,.lecture-hall-session-card{
+  box-shadow:0 7px 22px rgba(13,39,73,.035);
+}
+@media(max-width:900px){
+  .lecture-hall-setup-alert{padding:12px 13px!important}
+  .lecture-hall-setup-alert p{font-size:10px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .lecture-hall-meeting-loading{backdrop-filter:none!important;transition:none!important}
+}

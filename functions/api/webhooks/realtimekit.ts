@@ -1,4 +1,7 @@
 import type { AppContext } from "../../_lib/auth";
+import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../_lib/realtimekit";
+
+const ROOM_RECORDING_SEGMENT_SECONDS = 600;
 
 function toArrayBuffer(value: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(value.byteLength);
@@ -18,6 +21,11 @@ type RecordingEvent = {
     outputFileName?: string;
     recordingDuration?: number;
     meetingId?: string;
+  };
+  meeting?: {
+    id?: string;
+    status?: string;
+    endedAt?: string;
   };
 };
 
@@ -44,6 +52,61 @@ async function verifyRealtimeKitSignature(body: ArrayBuffer, signature: string):
   return crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, toArrayBuffer(signatureBytes), body);
 }
 
+async function startNextRoomSegment(context: AppContext, room: {
+  id: string;
+  owner_id: string;
+  realtimekit_meeting_id: string;
+  recording_id: string | null;
+}, finishedRecordingId: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const lease = await context.env.DB.prepare(
+    "UPDATE study_rooms SET recording_rotation_locked_until = ? WHERE id = ? AND status = 'live' AND recording_auto_continue = 1 AND recording_id = ? AND COALESCE(recording_rotation_locked_until, 0) < ?"
+  ).bind(now + 90, room.id, finishedRecordingId, now).run() as { meta?: { changes?: number } };
+  if (!lease?.meta?.changes) return { started: false, skipped: true };
+
+  let nextRecordingId = "";
+  try {
+    const latest = await context.env.DB.prepare(
+      "SELECT COALESCE(MAX(segment_number), 0) AS segment_number FROM study_room_recording_segments WHERE room_id = ?"
+    ).bind(room.id).first<{ segment_number: number }>();
+    const segmentNumber = Number(latest?.segment_number || 0) + 1;
+    const recording = await startRealtimeKitRecording(context.env, room.realtimekit_meeting_id, {
+      allowMultipleRecordings: true,
+      maxSeconds: ROOM_RECORDING_SEGMENT_SECONDS
+    });
+    if (!recording.id) throw new Error("RealtimeKit did not return a new recording ID.");
+    nextRecordingId = recording.id;
+    const startedAt = Math.floor(Date.now() / 1000);
+    await context.env.DB.prepare(
+      "INSERT INTO study_room_recording_segments (recording_id, room_id, segment_number, status, started_at, output_file_name, created_at, updated_at) VALUES (?, ?, ?, 'recording', ?, ?, unixepoch(), unixepoch())"
+    ).bind(
+      nextRecordingId, room.id, segmentNumber, startedAt,
+      typeof recording.output_file_name === "string" ? recording.output_file_name.slice(0, 180) : null
+    ).run();
+
+    const updated = await context.env.DB.prepare(
+      "UPDATE study_rooms SET recording_id = ?, recording_status = 'recording', recording_started_at = ?, recording_rotation_locked_until = 0, recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND status = 'live' AND recording_auto_continue = 1 AND recording_id = ?"
+    ).bind(nextRecordingId, startedAt, room.id, finishedRecordingId).run() as { meta?: { changes?: number } };
+    if (!updated?.meta?.changes) {
+      await context.env.DB.prepare("DELETE FROM study_room_recording_segments WHERE recording_id = ?").bind(nextRecordingId).run();
+      try { await stopRealtimeKitRecording(context.env, nextRecordingId); } catch {}
+      return { started: false, skipped: true };
+    }
+    console.info("[Study Rooms] Automatic recording segment started.", {
+      roomId: room.id, segmentNumber, recordingId: nextRecordingId
+    });
+    return { started: true, recordingId: nextRecordingId, segmentNumber };
+  } catch (error) {
+    await context.env.DB.prepare(
+      "UPDATE study_rooms SET recording_rotation_locked_until = 0, recording_error = ?, updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
+    ).bind(
+      (error instanceof Error ? error.message : "The next recording segment could not be started.").slice(0, 300),
+      room.id, finishedRecordingId
+    ).run();
+    throw error;
+  }
+}
+
 export const onRequestPost = async (context: AppContext) => {
   const signature = context.request.headers.get("rtk-signature") || "";
   const deliveryId = context.request.headers.get("rtk-uuid") || "";
@@ -64,6 +127,18 @@ export const onRequestPost = async (context: AppContext) => {
   } catch {
     return new Response("Invalid event body.", { status: 400 });
   }
+  if (event.event === "meeting.ended") {
+    const meetingId = event.meeting?.id || "";
+    if (!meetingId) return new Response("Meeting ended event is missing its meeting ID.", { status: 400 });
+    await context.env.DB.prepare(
+      "UPDATE study_rooms SET status = 'ended', recording_auto_continue = 0, recording_rotation_locked_until = 0, " +
+      "recording_status = CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
+      "recording_completed_at = CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
+      "recording_error = CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN COALESCE(recording_error, 'No recording parts could be saved.') WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+      "ended_at = COALESCE(ended_at, unixepoch()), updated_at = unixepoch() WHERE realtimekit_meeting_id = ? AND status = 'live'"
+    ).bind(meetingId).run();
+    return new Response(null, { status: 200 });
+  }
   if (event.event !== "recording.statusUpdate") return new Response(null, { status: 200 });
 
   const recording = event.recording;
@@ -76,22 +151,74 @@ export const onRequestPost = async (context: AppContext) => {
     "SELECT id, recording_id FROM lecture_sessions WHERE realtimekit_meeting_id = ? LIMIT 1"
   ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
   const room = lecture ? null : await context.env.DB.prepare(
-    "SELECT id, recording_id FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
-  ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
-
+    "SELECT id, owner_id, realtimekit_meeting_id, recording_id, recording_started_at, status, ends_at, recording_auto_continue, recording_rotation_locked_until FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
+  ).bind(meetingId).first<{
+    id: string; owner_id: string; realtimekit_meeting_id: string; recording_id: string | null; recording_started_at: number | null;
+    status: string; ends_at: number; recording_auto_continue: number; recording_rotation_locked_until: number;
+  }>();
   const session = lecture || room;
   if (!session) return new Response(null, { status: 200 });
-  if (session.recording_id && session.recording_id !== recordingId) return new Response(null, { status: 200 });
 
   const isStudyRoom = Boolean(room);
   const sessionTable = isStudyRoom ? "study_rooms" : "lecture_sessions";
   const jobTable = isStudyRoom ? "study_room_recording_jobs" : "lecture_recording_jobs";
   const sessionIdColumn = isStudyRoom ? "room_id" : "lecture_id";
+  let segment = isStudyRoom
+    ? await context.env.DB.prepare(
+      "SELECT recording_id, segment_number FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
+    ).bind(session.id, recordingId).first<{ recording_id: string; segment_number: number }>()
+    : null;
+
+  // Adopt an in-flight recording created by the pre-checkpoint flow. This is
+  // important during rollout: its first UPLOADING/UPLOADED event must enter
+  // the same durable segment pipeline instead of being mistaken as obsolete.
+  if (isStudyRoom && room && !segment && room.recording_id === recordingId) {
+    const latest = await context.env.DB.prepare(
+      "SELECT COALESCE(MAX(segment_number), 0) AS segment_number FROM study_room_recording_segments WHERE room_id = ?"
+    ).bind(room.id).first<{ segment_number: number }>();
+    const segmentNumber = Number(latest?.segment_number || 0) + 1;
+    await context.env.DB.prepare(
+      "INSERT OR IGNORE INTO study_room_recording_segments (recording_id, room_id, segment_number, status, started_at, created_at, updated_at) VALUES (?, ?, ?, 'recording', ?, unixepoch(), unixepoch())"
+    ).bind(recordingId, room.id, segmentNumber, Number(room.recording_started_at || Math.floor(Date.now() / 1000))).run();
+    segment = { recording_id: recordingId, segment_number: segmentNumber };
+  }
+
+  if (session.recording_id !== recordingId && !segment) return new Response(null, { status: 200 });
 
   if (status === "ERRORED") {
-    await context.env.DB.prepare(
-      "UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = 'RealtimeKit could not produce the recording.', updated_at = unixepoch() WHERE id = ?"
-    ).bind(session.id).run();
+    if (isStudyRoom && segment) {
+      await context.env.DB.prepare(
+        "UPDATE study_room_recording_segments SET status = 'error', recording_error = 'RealtimeKit could not produce this recording segment.', updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
+      ).bind(session.id, recordingId).run();
+      // A provider-side error must not silently end server-side recording
+      // while the meeting is still live. Try to start the next part; webhook
+      // delivery is retried if RealtimeKit cannot allocate it yet.
+      if (room && room.status === "live" && Number(room.recording_auto_continue) === 1
+        && room.ends_at > Math.floor(Date.now() / 1000) && event.meeting?.status === "LIVE") {
+        try {
+          await startNextRoomSegment(context, room, recordingId);
+        } catch (error) {
+          console.error("[Study Rooms] Recovery after a failed recording segment could not start.", {
+            roomId: room.id, recordingId,
+            detail: error instanceof Error ? error.message.slice(0, 180) : "Unknown error"
+          });
+          return new Response("ClerkME could not restart the Study Room recording after a segment error.", { status: 503 });
+        }
+      }
+    }
+    if (isStudyRoom && room && Number(room.recording_auto_continue) === 0) {
+      await context.env.DB.prepare(
+        "UPDATE study_rooms SET " +
+        "recording_status = CASE WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
+        "recording_completed_at = CASE WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
+        "recording_error = CASE WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'No recording parts could be saved.' WHEN NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+        "updated_at = unixepoch() WHERE id = ?"
+      ).bind(session.id).run();
+    } else if (session.recording_id === recordingId) {
+      await context.env.DB.prepare(
+        "UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = 'RealtimeKit could not produce the recording.', updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
+      ).bind(session.id, recordingId).run();
+    }
     return new Response(null, { status: 200 });
   }
 
@@ -101,28 +228,51 @@ export const onRequestPost = async (context: AppContext) => {
     if (!downloadUrl.startsWith("https://") || !Number.isSafeInteger(fileSize) || fileSize <= 0) {
       return new Response("Uploaded recording event is missing a valid download URL or file size.", { status: 500 });
     }
+    const expiryMs = recording?.downloadUrlExpiry ? Date.parse(recording.downloadUrlExpiry) : NaN;
+    const sourceExpiresAt = Number.isFinite(expiryMs)
+      ? Math.floor(expiryMs / 1000)
+      : Math.floor(Date.now() / 1000) + 6 * 24 * 60 * 60;
 
     const jobId = crypto.randomUUID();
-    await context.env.DB.prepare(
-      "INSERT OR IGNORE INTO " + jobTable + " (id, recording_id, " + sessionIdColumn + ", download_url, file_size_bytes, duration_seconds, output_file_name, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
-    ).bind(
-      jobId,
-      recordingId,
-      session.id,
-      downloadUrl,
-      fileSize,
-      Number(recording?.recordingDuration) || null,
-      typeof recording?.outputFileName === "string" ? recording.outputFileName.slice(0, 180) : null
-    ).run();
+    if (isStudyRoom) {
+      await context.env.DB.prepare(
+        "INSERT OR IGNORE INTO " + jobTable + " (id, recording_id, " + sessionIdColumn + ", download_url, file_size_bytes, duration_seconds, output_file_name, source_expires_at, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+      ).bind(
+        jobId, recordingId, session.id, downloadUrl, fileSize,
+        Number(recording?.recordingDuration) || null,
+        typeof recording?.outputFileName === "string" ? recording.outputFileName.slice(0, 180) : null,
+        sourceExpiresAt
+      ).run();
+      if (segment) {
+        await context.env.DB.prepare(
+          "UPDATE study_room_recording_segments SET status = 'uploading', stopped_at = COALESCE(stopped_at, unixepoch()), download_url = ?, source_expires_at = ?, file_size_bytes = ?, duration_seconds = ?, output_file_name = ?, recording_error = NULL, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
+        ).bind(
+          downloadUrl, sourceExpiresAt, fileSize,
+          Number(recording?.recordingDuration) || null,
+          typeof recording?.outputFileName === "string" ? recording.outputFileName.slice(0, 180) : null,
+          session.id, recordingId
+        ).run();
+      }
+    } else {
+      await context.env.DB.prepare(
+        "INSERT OR IGNORE INTO " + jobTable + " (id, recording_id, " + sessionIdColumn + ", download_url, file_size_bytes, duration_seconds, output_file_name, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+      ).bind(
+        jobId, recordingId, session.id, downloadUrl, fileSize,
+        Number(recording?.recordingDuration) || null,
+        typeof recording?.outputFileName === "string" ? recording.outputFileName.slice(0, 180) : null
+      ).run();
+    }
 
     if (deliveryId) {
       await context.env.DB.prepare(
         "INSERT OR IGNORE INTO realtimekit_webhook_events (delivery_id, event_type, received_at) VALUES (?, ?, unixepoch())"
       ).bind(deliveryId, event.event).run();
     }
-    await context.env.DB.prepare(
-      "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = 'uploading', recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
-    ).bind(recordingId, session.id).run();
+    if (session.recording_id === recordingId) {
+      await context.env.DB.prepare(
+        "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = 'uploading', recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
+      ).bind(recordingId, session.id, recordingId).run();
+    }
     return new Response(null, { status: 202 });
   }
 
@@ -131,8 +281,33 @@ export const onRequestPost = async (context: AppContext) => {
     : status === "UPLOADING" ? "uploading"
     : status === "PAUSED" ? "paused"
     : "uploading";
-  await context.env.DB.prepare(
-    "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = ?, updated_at = unixepoch() WHERE id = ?"
-  ).bind(recordingId, mappedStatus, session.id).run();
+
+  if (isStudyRoom && segment) {
+    await context.env.DB.prepare(
+      "UPDATE study_room_recording_segments SET status = ?, stopped_at = CASE WHEN ? = 'uploading' THEN COALESCE(stopped_at, unixepoch()) ELSE stopped_at END, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
+    ).bind(mappedStatus, mappedStatus, session.id, recordingId).run();
+
+    // RealtimeKit automatically ends the segment at max_seconds. As soon as it
+    // enters UPLOADING, start the next capture if the meeting is still live.
+    // This happens on the server and does not depend on the host's browser.
+    if (status === "UPLOADING" && room && event.meeting?.status === "LIVE"
+      && room.status === "live" && Number(room.recording_auto_continue) === 1
+      && room.ends_at > Math.floor(Date.now() / 1000)) {
+      try {
+        await startNextRoomSegment(context, room, recordingId);
+      } catch (error) {
+        console.error("[Study Rooms] Automatic segment rollover failed.", {
+          roomId: room.id, recordingId,
+          detail: error instanceof Error ? error.message.slice(0, 180) : "Unknown error"
+        });
+        return new Response("The next Study Room recording segment could not be started.", { status: 503 });
+      }
+    }
+  }
+  if (session.recording_id === recordingId) {
+    await context.env.DB.prepare(
+      "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = ?, updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
+    ).bind(recordingId, mappedStatus, session.id, recordingId).run();
+  }
   return new Response(null, { status: 200 });
 };

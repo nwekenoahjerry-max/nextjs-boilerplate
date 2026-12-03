@@ -737,7 +737,7 @@ export default function Home() {
   const selectSection = (id: string, messagingSection?: "chats"|"connections") => {
     if (id !== active) {
       const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      window.scrollTo({ top: 0, behavior: "auto" });
     }
     setActive(id);
     setVisitedSections(current => current.has(id) ? current : new Set(current).add(id));

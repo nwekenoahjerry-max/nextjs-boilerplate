@@ -13,16 +13,40 @@ export const onRequestGet = async (context: AppContext) => {
   ).bind(now - 1800).run();
   const result = await context.env.DB.prepare(
     "SELECT r.id, r.owner_id, r.title, r.description, r.room_type, r.visibility, r.status, r.starts_at, r.ends_at, r.timezone, r.max_participants, r.created_at, r.recording_status, r.recording_file_name, CASE WHEN r.recording_file_id IS NOT NULL THEN NULL ELSE r.recording_expires_at END AS recording_expires_at, " +
-    "CASE WHEN ((r.recording_r2_key IS NOT NULL AND r.recording_expires_at > unixepoch()) OR r.recording_file_id IS NOT NULL) AND (r.owner_id = m.user_id OR m.joined_at IS NOT NULL) THEN '/api/study-rooms/' || r.id || '/recording-file' " +
+    "CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = r.id AND ((seg.status = 'ready' AND seg.recording_expires_at > unixepoch()) OR EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = r.owner_id AND cp.status = 'completed'))) AND (r.owner_id = m.user_id OR m.joined_at IS NOT NULL) THEN '/api/study-rooms/' || r.id || '/recording-file?segment=' || (SELECT seg.recording_id FROM study_room_recording_segments seg WHERE seg.room_id = r.id AND ((seg.status = 'ready' AND seg.recording_expires_at > unixepoch()) OR EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = r.owner_id AND cp.status = 'completed')) ORDER BY seg.segment_number ASC LIMIT 1) " +
+    "WHEN ((r.recording_r2_key IS NOT NULL AND r.recording_expires_at > unixepoch()) OR r.recording_file_id IS NOT NULL) AND (r.owner_id = m.user_id OR m.joined_at IS NOT NULL) THEN '/api/study-rooms/' || r.id || '/recording-file' " +
     "WHEN r.recording_r2_key IS NULL AND r.recording_file_id IS NULL AND (r.owner_id = m.user_id OR EXISTS (SELECT 1 FROM study_room_recording_access ra WHERE ra.room_id = r.id AND ra.user_id = m.user_id AND ra.status = 'shared')) THEN r.recording_web_view_link ELSE NULL END AS recording_url, " +
     "(SELECT c.status FROM recording_drive_copies c WHERE c.recording_type = 'study_room' AND c.recording_id = r.recording_id AND c.user_id = m.user_id LIMIT 1) AS recording_drive_copy_status, " +
     "(SELECT c.drive_web_view_link FROM recording_drive_copies c WHERE c.recording_type = 'study_room' AND c.recording_id = r.recording_id AND c.user_id = m.user_id LIMIT 1) AS recording_drive_copy_url, " +
+    "(SELECT json_group_array(json_object('recordingId', seg.recording_id, 'segmentNumber', seg.segment_number, 'status', seg.status, 'fileName', seg.recording_file_name, 'durationSeconds', seg.duration_seconds, 'expiresAt', seg.recording_expires_at, 'hasR2Copy', CASE WHEN seg.recording_r2_key IS NOT NULL THEN 1 ELSE 0 END, 'hostDriveStatus', (SELECT cp.status FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = r.owner_id LIMIT 1))) FROM study_room_recording_segments seg WHERE seg.room_id = r.id AND (r.owner_id = m.user_id OR m.joined_at IS NOT NULL)) AS recording_segments_json, " +
     "p.full_name AS host_name, m.role AS member_role, (SELECT COUNT(*) FROM study_room_members total WHERE total.room_id = r.id) AS participant_count " +
     "FROM study_rooms r JOIN study_room_members m ON m.room_id = r.id JOIN student_profiles p ON p.id = r.owner_id WHERE m.user_id = ? " +
     "ORDER BY CASE r.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, r.starts_at DESC LIMIT 60"
   ).bind(user.id).all<Record<string, unknown>>();
+  const rooms = result.results.map(room => {
+    let segments: Array<Record<string, unknown>> = [];
+    try {
+      const parsed = typeof room.recording_segments_json === "string" ? JSON.parse(room.recording_segments_json) : [];
+      if (Array.isArray(parsed)) segments = parsed;
+    } catch {}
+    const readySegments = segments.filter(segment =>
+      Boolean(segment.recordingId) && (
+        (segment.status === "ready" && Boolean(segment.hasR2Copy) && Number(segment.expiresAt || 0) > now)
+        || segment.hostDriveStatus === "completed"
+      )
+    );
+    return {
+      ...room,
+      recording_segments: readySegments.map(segment => ({
+        ...segment,
+        watchUrl: "/api/study-rooms/" + encodeURIComponent(String(room.id)) + "/recording-file?segment=" + encodeURIComponent(String(segment.recordingId)),
+        downloadUrl: "/api/study-rooms/" + encodeURIComponent(String(room.id)) + "/recording-file?segment=" + encodeURIComponent(String(segment.recordingId)) + "&download=1"
+      })),
+      recording_segments_json: undefined
+    };
+  });
   return json({
-    rooms: result.results,
+    rooms,
     providerReady: Boolean(context.env.CLOUDFLARE_API_TOKEN?.trim())
   });
 };

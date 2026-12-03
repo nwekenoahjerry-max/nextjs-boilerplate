@@ -4,6 +4,17 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
 
+type RoomRecordingSegment = {
+  recordingId: string;
+  segmentNumber: number;
+  status: string;
+  fileName: string;
+  durationSeconds: number | null;
+  watchUrl: string;
+  downloadUrl: string;
+  expiresAt: number | null;
+};
+
 type Room = {
   id: string;
   owner_id: string;
@@ -25,6 +36,7 @@ type Room = {
   recording_url?: string | null;
   recording_drive_copy_status?: string | null;
   recording_drive_copy_url?: string | null;
+  recording_segments?: RoomRecordingSegment[];
 };
 
 type JoinSession = {
@@ -56,6 +68,7 @@ type StudyRoomRecording = {
   hostDriveError: string;
   error: string;
   completedAt: number | null;
+  segments: RoomRecordingSegment[];
 };
 
 type RealtimeKitStore = {
@@ -144,6 +157,19 @@ function roomStatus(room: Room) {
   if (room.status === "ended") return "Ended";
   if (room.status === "cancelled") return "Cancelled";
   return "Scheduled";
+}
+
+export function friendlyMeetingError(error: unknown, context: "join" | "connection" = "connection") {
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  if (/NotAllowedError|NotFoundError|NotReadableError|permission|camera|microphone|getUserMedia|device/i.test(message)) {
+    return "Check your browser's camera and microphone permissions, then try again.";
+  }
+  if (/timed out|timeout|network|fetch|offline|socket|connection|connect|unavailable/i.test(message)) {
+    return "Your connection is taking longer than expected. Check your internet connection and try again.";
+  }
+  return context === "join"
+    ? "We couldn't get you into this room. Please check your connection and try again."
+    : "The live classroom couldn't connect. Please try again shortly.";
 }
 
 const REALTIMEKIT_WEB_VERSION = "2.1.0";
@@ -397,7 +423,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null,
     driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "",
     hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "",
-    error: "", completedAt: null
+    error: "", completedAt: null, segments: []
   });
   const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
   const playbackHistoryRef = useRef(false);
@@ -587,7 +613,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         hostDriveUrl: typeof recording.hostDriveUrl === "string" ? recording.hostDriveUrl : "",
         hostDriveError: typeof recording.hostDriveError === "string" ? recording.hostDriveError : "",
         error: typeof recording.error === "string" ? recording.error : "",
-        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null
+        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null,
+        segments: Array.isArray(recording.segments) ? recording.segments.filter((segment: any) => segment && typeof segment.recordingId === "string" && typeof segment.watchUrl === "string").map((segment: any) => ({
+          recordingId: segment.recordingId, segmentNumber: Number(segment.segmentNumber) || 0,
+          status: String(segment.status || "uploading"), fileName: String(segment.fileName || ""),
+          durationSeconds: typeof segment.durationSeconds === "number" ? segment.durationSeconds : null,
+          watchUrl: segment.watchUrl, downloadUrl: String(segment.downloadUrl || ""),
+          expiresAt: typeof segment.expiresAt === "number" ? segment.expiresAt : null
+        })) : []
       });
       if (/authorisation has expired or was revoked/i.test(String(recording.driveCopyError || ""))) {
         setDriveConnected(false);
@@ -616,7 +649,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => {
     if (!activeRoomId) {
-      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null, driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "", hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "", error: "", completedAt: null });
+      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null, driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "", hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "", error: "", completedAt: null, segments: [] });
       return;
     }
     let active = true;
@@ -681,6 +714,19 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       setDriveCopyBusyId("");
     }
   };
+
+  useEffect(() => {
+    const button = meetingMountRef.current?.querySelector("#clerkme-record-toggle") as HTMLButtonElement | null;
+    if (!button) return;
+    const active = roomRecording.status === "recording" || roomRecording.status === "paused";
+    const pending = roomRecording.status === "uploading" || roomRecording.status === "sharing";
+    button.disabled = recordingBusy || pending || meetingConnectionState !== "joined";
+    button.classList.toggle("is-recording", active);
+    button.setAttribute("aria-label", active ? "Stop recording" : "Start recording");
+    button.title = active ? "Stop recording" : "Start recording";
+    const label = button.querySelector("[data-record-label]");
+    if (label) label.textContent = recordingBusy ? "Updating…" : pending ? "Saving…" : active ? "Stop" : "Record";
+  }, [roomRecording.status, recordingBusy, meetingConnectionState, joinSession?.role]);
 
   const setStudyRoomRecording = async (action: "start" | "stop", automatic = false) => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
@@ -870,23 +916,24 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const state = getSocketConnectionState();
       setupStatusElement.dataset.state = state;
       if (state === "connected") {
-        setupStatusElement.textContent = "Connected to the meeting service — ready to join";
+        setupStatusElement.textContent = "You're connected. Check your camera and microphone, then join.";
       } else if (state === "failed") {
-        setupStatusElement.textContent = "The meeting connection failed. You can retry Join to receive the exact error.";
+        setupStatusElement.textContent = "We couldn't connect just yet. You can try joining again below.";
       } else if (state === "reconnecting" || state === "disconnected") {
-        setupStatusElement.textContent = "Reconnecting to the meeting service…";
+        setupStatusElement.textContent = "Restoring your room connection…";
       } else {
-        setupStatusElement.textContent = "Establishing the meeting connection… You can still try joining below.";
+        setupStatusElement.textContent = "Preparing your room. You can still try joining below.";
       }
     };
 
     const showSetupJoinFeedback = (message: string) => {
+      const safeMessage = message ? friendlyMeetingError(message, "join") : "";
       if (!setupJoinFeedbackElement) {
-        pendingClientError = message;
+        pendingClientError = safeMessage;
         return;
       }
-      setupJoinFeedbackElement.textContent = message;
-      setupJoinFeedbackElement.hidden = !message;
+      setupJoinFeedbackElement.textContent = safeMessage;
+      setupJoinFeedbackElement.hidden = !safeMessage;
     };
 
     const hideNativeSetupJoinButton = (setupScreen: HTMLElement) => {
@@ -1022,9 +1069,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             const raw = joinError instanceof Error
               ? joinError.message
               : String(errorInfo.message || errorInfo.reason || joinError || "Unknown join error.");
-            const safeMessage = (raw + (code ? " (code " + code + ")" : ""))
-              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
-              .slice(0, 220);
+            const safeMessage = friendlyMeetingError(raw + (code ? " (code " + code + ")" : ""), "join");
             console.error("[ClerkME Study Rooms] Explicit join request failed.", {
               roomState: meeting?.self?.roomState || "unknown",
               socketState: getSocketConnectionState(),
@@ -1541,11 +1586,22 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle title="Messages" aria-label="Messages"></rtk-chat-toggle><span>Chat</span></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<button type="button" id="clerkme-record-toggle" class="study-rooms-record-control" aria-label="Start recording" title="Start recording"><span class="study-rooms-record-dot" aria-hidden="true"></span><span data-record-label>Record</span></button>',
           '</div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
+      const recordToggle = content.querySelector("#clerkme-record-toggle") as HTMLButtonElement | null;
+      if (recordToggle) {
+        recordToggle.hidden = joinSession.role !== "host";
+        recordToggle.addEventListener("click", () => {
+          // Read the live toolbar state, not the React state captured when this
+          // meeting DOM was first mounted.
+          const isRecording = recordToggle.classList.contains("is-recording");
+          void setStudyRoomRecording(isRecording ? "stop" : "start");
+        });
+      }
       content.querySelector("#clerkme-back-to-rooms")?.addEventListener("click", () => {
         if (roomNavigationRef.current && window.history.state?.clerkmeStudyRoomId) {
           window.history.back();
@@ -1836,6 +1892,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         provider.style.display = "flex";
         provider.style.flexDirection = "column";
         provider.style.overflow = "hidden";
+        // Keep provider internals covered until ClerkME has mounted its own setup or waiting screen.
+        provider.style.visibility = "hidden";
 
         meetingContent = document.createElement("div");
         meetingContent.className = "study-rooms-rtk-content";
@@ -1875,7 +1933,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         socketConnectionHandler = payload => {
           updateSetupStatus();
           if (payload?.state === "failed") {
-            showSetupJoinFeedback("RealtimeKit could not establish the meeting connection. Tap Join again to retrieve the specific SDK response.");
+            showSetupJoinFeedback("We couldn't connect to your room. Please try joining again.");
           }
         };
         meeting.meta?.on?.("socketConnectionUpdate", socketConnectionHandler);
@@ -1886,11 +1944,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           const nested = info.error && typeof info.error === "object" ? info.error as Record<string, unknown> : {};
           const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a client connection error.");
           const code = String(info.code || nested.code || "");
-          const safe = /RealtimeKit UI module|meeting interface|meeting control.*register|RealtimeKit Core asset/i.test(message)
-            ? "The meeting controls are taking longer to load. Check your connection and reconnect to the room."
-            : (message + (code ? " (code " + code + ")" : ""))
-              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
-              .slice(0, 220);
+          const safe = friendlyMeetingError(message + (code ? " (code " + code + ")" : ""), "connection");
           console.error("[ClerkME Study Rooms] RealtimeKit ClientError.", { code, message: safe });
           showSetupJoinFeedback(safe);
         };
@@ -1958,6 +2012,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         if (!meeting.self?.roomJoined && meeting.self?.roomState !== "waitlisted") {
           renderSetupScreen();
         }
+        provider.style.visibility = "visible";
 
       } catch (err) {
         const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
@@ -2326,6 +2381,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
               {roomRecording.status === "ready" && !roomRecording.watchUrl && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
               {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
+              {roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).length > 0 && <div className="study-rooms-ready-segments" aria-label="Saved recording parts">{roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => <button type="button" key={segment.recordingId} onClick={() => openRecordingPlayback({ title: joinSession.title + " · Part " + segment.segmentNumber, url: segment.watchUrl, downloadUrl: segment.downloadUrl })}>▶ Part {segment.segmentNumber}</button>)}</div>}
               <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
             </div>
             {joinSession.role === "host" && <details className="study-rooms-host-drive-panel" aria-label="Host recording storage">
@@ -2349,7 +2405,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             </details>}
             <div className="study-rooms-bottom-dock-actions">
               {joinSession.role === "host" && <>
-                <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
+
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}
               {roomRecording.watchUrl && <>
@@ -2389,8 +2445,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
           {!providerReady && (
             <div className="study-rooms-setup-alert" role="status">
-              <strong>Live meeting credentials are not configured.</strong>
-              <span>Room scheduling and invitations are separate from the video service. Run the connection check below to confirm the production RealtimeKit secret and presets.</span>
+              <strong>Live rooms are temporarily unavailable.</strong>
+              <span>Your room list is still available. Please try again shortly.</span>
             </div>
           )}
           {notice && <div className="study-rooms-notice" role="status">{notice}</div>}
@@ -2487,12 +2543,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             {selectedPastRoom && <article className="study-rooms-history-detail">
               <div className="study-rooms-history-meta">
                 <div><span className={"study-rooms-status status-" + selectedPastRoom.status}>{roomStatus(selectedPastRoom)}</span><strong>{selectedPastRoom.title}</strong><small>{dateLabel(selectedPastRoom.ends_at, selectedPastRoom.timezone)} · Host: {selectedPastRoom.host_name}</small></div>
-                {selectedPastRoom.recording_url && <span className="study-rooms-history-ready">Recording available</span>}
+                {(selectedPastRoom.recording_url || selectedPastRoom.recording_segments?.length) && <span className="study-rooms-history-ready">Recording available</span>}
               </div>
               <div className="study-rooms-history-player">
-                {selectedPastRoom.recording_url
-                  ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
-                  : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
+                {selectedPastRoom.recording_segments?.length ? <div className="study-rooms-history-actions">{selectedPastRoom.recording_segments.map(segment => <button type="button" className="study-rooms-history-action" key={segment.recordingId} onClick={() => openRecordingPlayback({ title: selectedPastRoom.title + " · Part " + segment.segmentNumber, url: segment.watchUrl, downloadUrl: segment.downloadUrl })}>▶ Watch part {segment.segmentNumber}{segment.durationSeconds ? " · " + Math.ceil(segment.durationSeconds / 60) + " min" : ""}</button>)}</div> : selectedPastRoom.recording_url ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video> : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
               </div>
               {selectedPastRoom.recording_url && <div className="study-rooms-history-actions">
                 <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>

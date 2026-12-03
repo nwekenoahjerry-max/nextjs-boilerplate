@@ -178,10 +178,21 @@ export type RealtimeKitRecording = {
   session_id?: string;
 };
 
-export async function startRealtimeKitRecording(env: Env, meetingId: string): Promise<RealtimeKitRecording> {
+export type RealtimeKitRecordingOptions = {
+  allowMultipleRecordings?: boolean;
+  maxSeconds?: number;
+};
+
+export async function startRealtimeKitRecording(
+  env: Env,
+  meetingId: string,
+  options: RealtimeKitRecordingOptions = {}
+): Promise<RealtimeKitRecording> {
+  const maxSeconds = Math.min(86_400, Math.max(60, Math.floor(options.maxSeconds ?? 14_400)));
   return realtimeKitRequest<RealtimeKitRecording>(env, "/recordings", "POST", {
     meeting_id: meetingId,
-    max_seconds: 14_400,
+    allow_multiple_recordings: options.allowMultipleRecordings ?? false,
+    max_seconds: maxSeconds,
     realtimekit_bucket_config: { enabled: true }
   });
 }
