@@ -1483,7 +1483,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
           '<div class="study-rooms-rtk-view-actions" aria-label="Meeting window controls">',
-            '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-minimize-button" title="Leave this room and return to the room list" aria-label="Back to rooms">← <span>Back to rooms</span></button>',
+            '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-back-button" title="Leave this room and return to the room list" aria-label="Back to rooms">← <span>Back to rooms</span></button>',
             '<button type="button" id="clerkme-rtk-fullscreen" class="study-rooms-fullscreen-button" title="Expand meeting" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><span>Full screen</span></button>',
           '</div>',
         '</div>',
@@ -2471,7 +2471,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
       {recordingPlayback && <div className="study-rooms-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="study-rooms-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
-          <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="study-rooms-playback-back" onClick={() => closeRecordingPlayback()} aria-label="Back to rooms">← Back to rooms</button></header>
+          <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="study-rooms-playback-back" onClick={() => closeRecordingPlayback()} aria-label="Back to the live study room">← Back to room</button></header>
           <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
           <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
         </section>
