@@ -1584,7 +1584,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (recordToggle) {
         recordToggle.hidden = joinSession.role !== "host";
         recordToggle.addEventListener("click", () => {
-          void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start");
+          // Read the live toolbar state, not the React state captured when this
+          // meeting DOM was first mounted.
+          const isRecording = recordToggle.classList.contains("is-recording");
+          void setStudyRoomRecording(isRecording ? "stop" : "start");
         });
       }
       content.querySelector("#clerkme-back-to-rooms")?.addEventListener("click", () => {
