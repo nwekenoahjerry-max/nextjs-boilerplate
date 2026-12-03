@@ -1262,6 +1262,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         provider.setAttribute("mode", "fill");
         provider.style.width = "100%"; provider.style.height = "100%"; provider.style.minHeight = "0";
         provider.style.display = "flex"; provider.style.flexDirection = "column"; provider.style.overflow = "hidden";
+        // Keep provider internals covered until the ClerkME pre-join screen is ready.
+        provider.style.visibility = "hidden";
         content = document.createElement("div");
         content.className = "lecture-hall-rtk-content";
         content.style.flex = "1 1 auto"; content.style.minHeight = "0"; content.style.display = "flex"; content.style.flexDirection = "column";
@@ -1318,6 +1320,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         }
         meetingMountRef.current?.replaceChildren(provider);
         renderSetup();
+        provider.style.visibility = "visible";
         setMeetingState("setup"); setMeetingBusy(false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "The lecture room could not be opened.";
