@@ -18,7 +18,7 @@ export const onRequestGet = async (context: AppContext) => {
     "WHEN r.recording_r2_key IS NULL AND r.recording_file_id IS NULL AND (r.owner_id = m.user_id OR EXISTS (SELECT 1 FROM study_room_recording_access ra WHERE ra.room_id = r.id AND ra.user_id = m.user_id AND ra.status = 'shared')) THEN r.recording_web_view_link ELSE NULL END AS recording_url, " +
     "(SELECT c.status FROM recording_drive_copies c WHERE c.recording_type = 'study_room' AND c.recording_id = r.recording_id AND c.user_id = m.user_id LIMIT 1) AS recording_drive_copy_status, " +
     "(SELECT c.drive_web_view_link FROM recording_drive_copies c WHERE c.recording_type = 'study_room' AND c.recording_id = r.recording_id AND c.user_id = m.user_id LIMIT 1) AS recording_drive_copy_url, " +
-    "(SELECT json_group_array(json_object('recordingId', seg.recording_id, 'segmentNumber', seg.segment_number, 'status', seg.status, 'fileName', seg.recording_file_name, 'durationSeconds', seg.duration_seconds, 'expiresAt', seg.recording_expires_at, 'hostDriveStatus', (SELECT cp.status FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = r.owner_id LIMIT 1))) FROM study_room_recording_segments seg WHERE seg.room_id = r.id) AS recording_segments_json, " +
+    "(SELECT json_group_array(json_object('recordingId', seg.recording_id, 'segmentNumber', seg.segment_number, 'status', seg.status, 'fileName', seg.recording_file_name, 'durationSeconds', seg.duration_seconds, 'expiresAt', seg.recording_expires_at, 'hasR2Copy', CASE WHEN seg.recording_r2_key IS NOT NULL THEN 1 ELSE 0 END, 'hostDriveStatus', (SELECT cp.status FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = r.owner_id LIMIT 1))) FROM study_room_recording_segments seg WHERE seg.room_id = r.id) AS recording_segments_json, " +
     "p.full_name AS host_name, m.role AS member_role, (SELECT COUNT(*) FROM study_room_members total WHERE total.room_id = r.id) AS participant_count " +
     "FROM study_rooms r JOIN study_room_members m ON m.room_id = r.id JOIN student_profiles p ON p.id = r.owner_id WHERE m.user_id = ? " +
     "ORDER BY CASE r.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, r.starts_at DESC LIMIT 60"
@@ -31,7 +31,7 @@ export const onRequestGet = async (context: AppContext) => {
     } catch {}
     const readySegments = segments.filter(segment =>
       Boolean(segment.recordingId) && (
-        (segment.status === "ready" && Number(segment.expiresAt || 0) > now)
+        (segment.status === "ready" && Boolean(segment.hasR2Copy))
         || segment.hostDriveStatus === "completed"
       )
     );
