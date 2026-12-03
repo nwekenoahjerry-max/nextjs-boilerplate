@@ -796,7 +796,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         }
       };
       void initPresentationStore();
-      if (meeting.stage?.on) {
+      const activeStage = meeting?.stage;
+      if (activeStage?.on) {
         stageRequestUpdateHandler = () => { if (joinSession.role === "presenter") void refreshStageRequests(); };
         stageRequestApprovedHandler = () => {
           setStageRequestPending(false);
@@ -811,10 +812,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           setStageRequestPending(false);
           if (joinSession.role === "viewer") setNotice("The lecturer did not approve this speaking request.");
         };
-        meeting.stage.on("stageAccessRequestUpdate", stageRequestUpdateHandler);
-        meeting.stage.on("newStageRequest", stageRequestUpdateHandler);
-        meeting.stage.on("stageRequestApproved", stageRequestApprovedHandler);
-        meeting.stage.on("stageRequestRejected", stageRequestRejectedHandler);
+        activeStage.on("stageAccessRequestUpdate", stageRequestUpdateHandler);
+        activeStage.on("newStageRequest", stageRequestUpdateHandler);
+        activeStage.on("stageRequestApproved", stageRequestApprovedHandler);
+        activeStage.on("stageRequestRejected", stageRequestRejectedHandler);
       }
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
