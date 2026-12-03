@@ -2365,7 +2365,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <span>{meetingConnectionState === "joined" ? "Connected" : meetingConnectionState === "waiting" ? "Waiting for host" : meetingConnectionState === "disconnected" ? "Connection interrupted" : meetingConnectionState === "ended" ? "Meeting ended" : meetingConnectionState === "error" ? "Connection unavailable" : "Complete setup to join"}</span>
               {(roomRecording.status === "recording" || roomRecording.status === "paused") && <span className="study-rooms-recording-live" role="status"><i/> {roomRecording.status === "paused" ? "Recording paused" : "Recording"}</span>}
               {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
-              {roomRecording.status === "ready" && !roomRecording.watchUrl && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
+               {roomRecording.segments.some(segment => ["uploading", "retry"].includes(segment.status)) && <span className="study-rooms-recording-pending" role="status">Saving {roomRecording.segments.filter(segment => ["uploading", "retry"].includes(segment.status)).length} part(s)…</span>}
+               {roomRecording.segments.some(segment => segment.status === "ready") && <span className="study-rooms-recording-pending" role="status">{roomRecording.segments.filter(segment => segment.status === "ready").length} part(s) safely saved</span>}
+               {roomRecording.status === "ready" && !roomRecording.watchUrl && roomRecording.segments.length === 0 && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
               {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
               <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
             </div>
@@ -2378,13 +2380,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <div className="study-rooms-host-drive-copy">
                 <span>HOST RECORDING STORAGE</span>
                 <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Host Google Drive connected" : "Connect the host's Google Drive"}</strong>
-                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe uses this saved connection for automatic copies without another sign-in. Students watch securely in ClerkMe." : "Connect once to keep a permanent master copy in your Drive. You will only be asked to approve Google Drive access when the connection is first created or revoked."}</small>
+                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe copies every completed segment to this Drive automatically without asking you to sign in again." : "Connect once to keep permanent copies of completed recording parts in your Drive. ClerkMe's private storage does not depend on the host's phone connection."}</small>
                 {roomRecording.hostDriveError && <small className="study-rooms-host-drive-error">{roomRecording.hostDriveError}</small>}
               </div>
               <div className="study-rooms-host-drive-actions">
                 <span className={"study-rooms-host-drive-status" + (roomRecording.hostDriveSaved ? " is-saved" : "")}>{roomRecording.hostDriveSaved ? "Permanent copy saved" : ["queued", "processing", "retry"].includes(roomRecording.hostDriveStatus) ? "Copy " + roomRecording.hostDriveStatus : "Temporary ClerkMe copy"}</span>
                 <button type="button" className="study-rooms-dock-button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking…" : driveConnected ? "Verify Drive" : "Connect Drive"}</button>
-                {roomRecording.status === "ready" && !roomRecording.hostDriveSaved && !["queued", "processing"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Saving…" : "Save copy now"}</button>}
+                {roomRecording.segments.some(segment => segment.status === "ready") && !roomRecording.hostDriveSaved && !["queued", "processing", "retry"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Queueing…" : "Save all parts now"}</button>}
                 {roomRecording.hostDriveSaved && roomRecording.hostDriveUrl && <a className="study-rooms-dock-button" href={roomRecording.hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
               </div>
             </details>}
