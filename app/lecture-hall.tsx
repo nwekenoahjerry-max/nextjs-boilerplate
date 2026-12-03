@@ -40,6 +40,9 @@ type MeetingLike = {
   leave?: () => Promise<unknown> | unknown;
   self?: {
     id?: string; name?: string; roomJoined?: boolean; roomState?: string;
+    audioEnabled?: boolean; videoEnabled?: boolean;
+    enableAudio?: () => Promise<unknown> | unknown; disableAudio?: () => Promise<unknown> | unknown;
+    enableVideo?: () => Promise<unknown> | unknown; disableVideo?: () => Promise<unknown> | unknown;
     setName?: (name: string) => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
@@ -56,6 +59,11 @@ type MeetingLike = {
     off?: (event: string, handler: (payload?: unknown) => void) => void;
   };
   participants?: {
+    setViewMode?: (mode: "ACTIVE_GRID" | "MANUAL" | "PAGINATED") => Promise<unknown> | unknown;
+    subscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
+    unsubscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
+    on?: (event: string, handler: (payload: RealtimeKitParticipantLike) => void) => void;
+    off?: (event: string, handler: (payload: RealtimeKitParticipantLike) => void) => void;
     toArray?: () => RealtimeKitParticipantLike[];
     joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined };
     broadcastMessage?: (type: string, payload: unknown) => void;
@@ -208,6 +216,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [joinBusyId, setJoinBusyId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
+  const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
+  const [mobileToolMenuOpen, setMobileToolMenuOpen] = useState(false);
+  const pushToTalkWasMutedRef = useRef(false);
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"stage" | "quiz" | "questions" | "people">("stage");
@@ -256,6 +267,87 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const activeStrokeRef = useRef<Stroke | null>(null);
   const localBoardRevisionRef = useRef(0);
+
+
+  const toggleLectureMicrophone = () => {
+    const self = meetingRef.current?.self;
+    if (!self) return;
+    void Promise.resolve(self.audioEnabled === false ? self.enableAudio?.() : self.disableAudio?.()).catch(error => {
+      console.warn("[ClerkME Lecture Hall] Microphone shortcut failed.", error);
+    });
+  };
+  const toggleLectureCamera = () => {
+    const self = meetingRef.current?.self;
+    if (!self) return;
+    void Promise.resolve(self.videoEnabled === false ? self.enableVideo?.() : self.disableVideo?.()).catch(error => {
+      console.warn("[ClerkME Lecture Hall] Camera shortcut failed.", error);
+    });
+  };
+  const startLecturePushToTalk = () => {
+    const self = meetingRef.current?.self;
+    if (!self || self.audioEnabled !== false) return;
+    pushToTalkWasMutedRef.current = true;
+    void Promise.resolve(self.enableAudio?.()).catch(error => {
+      pushToTalkWasMutedRef.current = false;
+      console.warn("[ClerkME Lecture Hall] Push-to-talk could not enable audio.", error);
+    });
+  };
+  const stopLecturePushToTalk = () => {
+    if (!pushToTalkWasMutedRef.current) return;
+    pushToTalkWasMutedRef.current = false;
+    void Promise.resolve(meetingRef.current?.self?.disableAudio?.()).catch(error => {
+      console.warn("[ClerkME Lecture Hall] Push-to-talk could not restore mute.", error);
+    });
+  };
+  useMeetingKeyboardShortcuts(Boolean(joinSession && meetingState === "joined"), {
+    onMuteToggle: toggleLectureMicrophone,
+    onCameraToggle: toggleLectureCamera,
+    onRaiseHand: () => meetingMountRef.current?.querySelector<HTMLButtonElement>(".lecture-hall-more-action")?.click(),
+    onChatToggle: () => meetingMountRef.current?.querySelector<HTMLElement>('[data-lecture-control="chat"] rtk-chat-toggle')?.click(),
+    onPushToTalkStart: startLecturePushToTalk,
+    onPushToTalkEnd: stopLecturePushToTalk
+  });
+
+  const updateLectureDataSaver = async (enabled: boolean) => {
+    const participants = meetingRef.current?.participants;
+    if (!participants?.setViewMode) {
+      setMeetingError("Audio + Slides Only is not available in this RealtimeKit session.");
+      return;
+    }
+    try {
+      if (enabled) {
+        await Promise.resolve(participants.setViewMode("MANUAL"));
+        const ids = (participants.toArray?.() || [])
+          .map(item => item.id || item.userId || item.customParticipantId || item.custom_participant_id)
+          .filter((id): id is string => Boolean(id) && id !== meetingRef.current?.self?.id);
+        if (ids.length) {
+          await Promise.resolve(participants.subscribe?.(ids, ["audio", "screenshareAudio", "screenshareVideo"]));
+          await Promise.resolve(participants.unsubscribe?.(ids, ["video"]));
+        }
+      } else {
+        await Promise.resolve(participants.setViewMode("ACTIVE_GRID"));
+      }
+      setDataSaverEnabled(enabled);
+    } catch (error) {
+      console.warn("[ClerkME Lecture Hall] Data Saver mode could not be changed.", error);
+      setMeetingError("ClerkME could not change incoming video subscriptions. Your current audio and presentation remain connected.");
+    }
+  };
+
+  useEffect(() => {
+    if (!dataSaverEnabled || meetingState !== "joined") return;
+    const participants = meetingRef.current?.participants;
+    if (!participants?.on) return;
+    const onParticipantJoined = (participant: RealtimeKitParticipantLike) => {
+      const id = participant.id || participant.userId || participant.customParticipantId || participant.custom_participant_id;
+      if (!id || id === meetingRef.current?.self?.id) return;
+      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+        .then(() => participants.unsubscribe?.([id], ["video"]))
+        .catch(error => console.warn("[ClerkME Lecture Hall] New participant Data Saver subscription failed.", error));
+    };
+    participants.on("participantJoined", onParticipantJoined);
+    return () => participants.off?.("participantJoined", onParticipantJoined);
+  }, [dataSaverEnabled, meetingState]);
 
   const readAiQuizMaterial = async (file: File) => {
     if (!file || aiQuizFileBusy) return;
