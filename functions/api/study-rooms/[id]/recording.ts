@@ -24,7 +24,7 @@ type SegmentRow = {
 
 async function retryPendingStops(context: AppContext, roomId: string) {
   const pending = await context.env.DB.prepare(
-    "SELECT recording_id FROM study_room_recording_segments WHERE room_id = ? AND status = 'stop_pending' ORDER BY segment_number ASC LIMIT 10"
+    "SELECT recording_id FROM study_room_recording_segments WHERE room_id = ? AND status = 'stop_pending' AND updated_at <= unixepoch() - 30 ORDER BY segment_number ASC LIMIT 10"
   ).bind(roomId).all<{ recording_id: string }>();
   for (const item of pending.results || []) {
     try {
@@ -33,9 +33,12 @@ async function retryPendingStops(context: AppContext, roomId: string) {
         "UPDATE study_room_recording_segments SET status = 'uploading', stopped_at = COALESCE(stopped_at, unixepoch()), recording_error = NULL, updated_at = unixepoch() WHERE recording_id = ? AND status = 'stop_pending'"
       ).bind(item.recording_id).run();
     } catch (error) {
-      console.warn("[Study Rooms] A previous recording segment still needs stopping.", {
-        roomId, recordingId: item.recording_id,
-        detail: error instanceof Error ? error.message.slice(0, 160) : "Unknown error"
+      const detail = error instanceof Error ? error.message : "The recording segment could not be stopped.";
+      await context.env.DB.prepare(
+        "UPDATE study_room_recording_segments SET recording_error = ?, updated_at = unixepoch() WHERE recording_id = ? AND status = 'stop_pending'"
+      ).bind(detail.slice(0, 300), item.recording_id).run();
+      console.warn("[Study Rooms] A previous recording segment still needs stopping; next retry is throttled.", {
+        roomId, recordingId: item.recording_id, detail: detail.slice(0, 160)
       });
     }
   }
@@ -67,6 +70,17 @@ async function startSegment(context: AppContext, room: RecordingRoom, segmentNum
 
 export const onRequestGet = async (context: AppContext) => {
   const id = context.params.id || "";
+  const user = await requireUser(context);
+  if (isResponse(user)) return user;
+  const room = await context.env.DB.prepare(
+    "SELECT owner_id FROM study_rooms WHERE id = ? LIMIT 1"
+  ).bind(id).first<{ owner_id: string }>();
+  if (room?.owner_id === user.id) {
+    // The host's normal recording-status poll also retries a failed stop.
+    // A 30-second DB throttle prevents a poor connection from hammering the
+    // provider while keeping the operation independent of a second button.
+    await retryPendingStops(context, id);
+  }
   return getRecordingStatus(context, "study_room", id);
 };
 
@@ -188,6 +202,9 @@ export const onRequestPost = async (context: AppContext) => {
     return json({ ok: true, status: "uploading" });
   } catch (error) {
     const detail = error instanceof Error ? error.message : "Recording could not be stopped.";
-    return json({ error: detail.slice(0, 220) }, 502);
+    await context.env.DB.prepare(
+      "UPDATE study_room_recording_segments SET status = 'stop_pending', recording_error = ?, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND status IN ('recording','paused','stop_pending')"
+    ).bind(detail.slice(0, 300), id, room.recording_id).run();
+    return json({ error: "ClerkME has queued a retry for the recording stop. Keep the meeting open while it retries." }, 502);
   }
 };
