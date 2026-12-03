@@ -260,6 +260,19 @@ export const onRequestPost = async (context: AppContext) => {
       "UPDATE study_room_recording_segments SET status = ?, stopped_at = CASE WHEN ? = 'uploading' THEN COALESCE(stopped_at, unixepoch()) ELSE stopped_at END, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
     ).bind(mappedStatus, mappedStatus, session.id, recordingId).run();
 
+    // If the provider has ended the meeting (for example, after the host's
+    // connection drops and the keep-alive window expires), close the segment
+    // chain. The Worker can then mark the room ready after the final upload.
+    if (status === "UPLOADING" && room && (
+      room.status !== "live"
+      || room.ends_at <= Math.floor(Date.now() / 1000)
+      || Boolean(event.meeting?.status && event.meeting.status !== "LIVE")
+    )) {
+      await context.env.DB.prepare(
+        "UPDATE study_rooms SET recording_auto_continue = 0, recording_rotation_locked_until = 0, recording_status = 'uploading', updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
+      ).bind(room.id, recordingId).run();
+    }
+
     // RealtimeKit automatically ends the segment at max_seconds. As soon as it
     // enters UPLOADING, start the next capture if the meeting is still live.
     // This happens on the server and does not depend on the host's browser.
