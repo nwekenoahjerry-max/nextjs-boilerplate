@@ -123,6 +123,22 @@ export const onRequestPost = async (context: AppContext) => {
     await context.env.DB.prepare(
       "UPDATE " + sessionTable + " SET recording_id = ?, recording_status = 'uploading', recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
     ).bind(recordingId, session.id).run();
+
+    // Kick the matching private-R2 transfer immediately instead of waiting
+    // for the next one-minute cron tick. The Worker verifies the original
+    // RealtimeKit signature again; cron remains the retry and recovery path.
+    const dispatch = fetch("https://clerkme-lecture-recordings.nwekenoahjerry.workers.dev", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "rtk-signature": signature },
+      body: body.slice(0)
+    }).then(response => {
+      if (!response.ok) console.warn("[RealtimeKit] Immediate recording transfer dispatch was not accepted.", response.status);
+    }).catch(error => {
+      console.warn("[RealtimeKit] Immediate recording transfer dispatch failed; scheduled retry remains active.", error instanceof Error ? error.message : "Unknown error");
+    });
+    if (context.waitUntil) context.waitUntil(dispatch);
+    else void dispatch;
+
     return new Response(null, { status: 202 });
   }
 
