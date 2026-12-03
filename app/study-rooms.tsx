@@ -2409,23 +2409,3 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     </section>
   );
 }
-
-
-/* Zoom-informed responsive toolbar: full collaboration controls on desktop,
-   five fixed primary actions on compact screens, with lower-frequency actions in More. */
-.study-rooms-menu-section-label{display:block!important;padding:5px 9px 2px!important;color:#8ea4bd!important;font:800 9px/1.4 Manrope,Arial,sans-serif!important;letter-spacing:.12em!important}
-@media(max-width:850px){
- .study-rooms-rtk-controlbar{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;align-items:center!important;justify-items:center!important;gap:3px!important;padding:7px 8px!important;min-height:62px!important}
- .study-rooms-rtk-control-left,.study-rooms-rtk-control-main,.study-rooms-rtk-control-right{display:contents!important}
- .study-rooms-rtk-controlbar rtk-mic-toggle{grid-column:1!important;grid-row:1!important;justify-self:center!important}
- .study-rooms-rtk-controlbar rtk-camera-toggle{grid-column:2!important;grid-row:1!important;justify-self:center!important}
- .study-rooms-rtk-controlbar rtk-chat-toggle{grid-column:3!important;grid-row:1!important;justify-self:center!important}
- .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:4!important;grid-row:1!important;justify-self:center!important;width:100%!important;min-width:0!important}
- .study-rooms-rtk-controlbar rtk-leave-button{grid-column:5!important;grid-row:1!important;justify-self:center!important}
- .study-rooms-rtk-controlbar rtk-mic-toggle,.study-rooms-rtk-controlbar rtk-camera-toggle,.study-rooms-rtk-controlbar rtk-chat-toggle,.study-rooms-rtk-controlbar rtk-leave-button,.study-rooms-rtk-controlbar .study-rooms-more-trigger{min-width:44px!important;min-height:46px!important}
-}
-@media(max-width:420px){
- .study-rooms-rtk-controlbar{padding:6px 5px!important;gap:1px!important}
- .study-rooms-rtk-controlbar rtk-mic-toggle,.study-rooms-rtk-controlbar rtk-camera-toggle,.study-rooms-rtk-controlbar rtk-chat-toggle,.study-rooms-rtk-controlbar rtk-leave-button,.study-rooms-rtk-controlbar .study-rooms-more-trigger{min-width:42px!important}
-}
-html[data-theme="dark"] .study-rooms-menu-section-label{color:#a9bdd4!important}
