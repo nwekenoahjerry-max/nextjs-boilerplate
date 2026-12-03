@@ -936,6 +936,212 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           document.removeEventListener("pointerdown", onOutsidePointer, true);
           document.removeEventListener("keydown", onMoreKeyDown, true);
         };
+        const appendMenuSection = (label: string) => {
+          const section = document.createElement("div");
+          section.className = "lecture-hall-more-section-label";
+          section.textContent = label;
+          moreMenu.append(section);
+        };
+        const appendMenuButton = (label: string, onClick: () => void) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "lecture-hall-more-action";
+          button.textContent = label;
+          button.addEventListener("click", onClick);
+          moreMenu.append(button);
+          return button;
+        };
+        const appendNativeToggle = (tag: string, label: string) => {
+          if (!customElements.get(tag)) return;
+          const item = document.createElement("div");
+          item.className = "lecture-hall-more-native-item";
+          const control = document.createElement(tag);
+          control.setAttribute("title", label);
+          control.setAttribute("aria-label", label);
+          const caption = document.createElement("span");
+          caption.textContent = label;
+          item.append(control, caption);
+          moreMenu.append(item);
+        };
+
+        appendMenuSection("MEETING");
+        appendNativeToggle("rtk-settings-toggle", "Audio & video settings");
+        appendMenuButton("ⓘ Meeting information", () => {
+          const existing = moreMenu.querySelector(".lecture-hall-meeting-info");
+          if (existing) { existing.remove(); return; }
+          const panel = document.createElement("div");
+          panel.className = "lecture-hall-meeting-info";
+          const title = document.createElement("strong");
+          title.textContent = joinSession.title;
+          const meetingId = document.createElement("code");
+          meetingId.textContent = joinSession.meetingId;
+          const copyId = document.createElement("button");
+          copyId.type = "button";
+          copyId.className = "lecture-hall-more-action is-secondary";
+          copyId.textContent = "Copy meeting ID";
+          copyId.addEventListener("click", async () => {
+            try {
+              await navigator.clipboard.writeText(joinSession.meetingId);
+              copyId.textContent = "Copied";
+            } catch {
+              window.prompt("Copy this meeting ID:", joinSession.meetingId);
+            }
+          });
+          panel.append(title, meetingId, copyId);
+          moreMenu.append(panel);
+        });
+        appendNativeToggle("rtk-pip-toggle", "Picture in picture");
+
+        const handRaiseTimers: number[] = [];
+        let handStore: RealtimeKitStore | undefined;
+        let handStoreUpdate: (() => void) | null = null;
+        let raisedHandsPanel: HTMLDivElement | null = null;
+        let raisedHandsButton: HTMLButtonElement | null = null;
+        let cancelledMoreEnhancements = false;
+        const handButton = appendMenuButton("✋ Raise hand", () => {
+          const selfId = meeting?.self?.id || "";
+          if (!selfId || !handStore) return;
+          const value = handStore.get(selfId);
+          const raised = Boolean(value && typeof value === "object" && (value as { raised?: boolean }).raised);
+          void Promise.resolve(handStore.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true));
+        });
+        const updateRaisedHands = () => {
+          const all = handStore?.getAll?.() || {};
+          const raised = Object.entries(all).filter(([, value]) =>
+            Boolean(value && typeof value === "object" && (value as { raised?: boolean }).raised)
+          ).sort((a, b) => {
+            const left = a[1] && typeof a[1] === "object" ? Number((a[1] as { raisedOn?: number }).raisedOn || 0) : 0;
+            const right = b[1] && typeof b[1] === "object" ? Number((b[1] as { raisedOn?: number }).raisedOn || 0) : 0;
+            return left - right;
+          });
+          const mine = raised.some(([id]) => id === meeting?.self?.id);
+          handButton.textContent = mine ? "✋ Lower hand" : "✋ Raise hand";
+          handButton.classList.toggle("is-active", mine);
+          if (raisedHandsButton) {
+            raisedHandsButton.textContent = raised.length ? "Raised hands (" + raised.length + ")" : "Raised hands";
+            raisedHandsButton.classList.toggle("is-active", raised.length > 0);
+          }
+          if (!raisedHandsPanel || raisedHandsPanel.hidden) return;
+          raisedHandsPanel.replaceChildren();
+          const heading = document.createElement("strong");
+          heading.textContent = raised.length ? "Students waiting to speak (" + raised.length + ")" : "No raised hands";
+          raisedHandsPanel.append(heading);
+          raised.forEach(([participantId]) => {
+            const participant = participantId === meeting?.self?.id
+              ? meeting?.self
+              : meeting?.participants?.joined?.get(participantId);
+            const row = document.createElement("div");
+            row.className = "lecture-hall-raised-hand-row";
+            const name = document.createElement("span");
+            name.textContent = participant?.name || "ClerkMe student";
+            const lower = document.createElement("button");
+            lower.type = "button";
+            lower.textContent = "Lower";
+            lower.addEventListener("click", () => {
+              void Promise.resolve(handStore?.set(participantId, null, true, true));
+            });
+            row.append(name, lower);
+            raisedHandsPanel?.append(row);
+          });
+        };
+        void (async () => {
+          try {
+            await meeting?.stores?.create?.("handRaise");
+            if (cancelledMoreEnhancements || !meeting?.stores?.stores) return;
+            handStore = meeting.stores.stores.get("handRaise");
+            if (!handStore) return;
+            handStoreUpdate = updateRaisedHands;
+            handStore.subscribe("*", updateRaisedHands);
+            updateRaisedHands();
+          } catch (error) {
+            console.warn("[ClerkME Lecture Hall] Hand-raise tools could not initialise.", error);
+          }
+        })();
+
+        if (joinSession.role === "presenter") {
+          appendMenuSection("LECTURER TOOLS");
+          appendNativeToggle("rtk-mute-all-button", "Mute all students");
+          appendMenuButton("＋ Invite students", () => {
+            closeMoreMenu();
+            void fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/invite", {
+              method: "POST", headers: jsonHeaders(), body: "{}"
+            }).then(data => showInvite(data.title || joinSession.title, data.inviteUrl || ""))
+              .catch(error => setMeetingError(error instanceof Error ? error.message : "The invitation link could not be created."));
+          });
+          appendMenuButton("Manage participants", () => {
+            closeMoreMenu();
+            setActiveTab("people");
+            void loadAttendance();
+          });
+          raisedHandsButton = appendMenuButton("Raised hands", () => {
+            if (!raisedHandsPanel) return;
+            raisedHandsPanel.hidden = !raisedHandsPanel.hidden;
+            if (!raisedHandsPanel.hidden) updateRaisedHands();
+          });
+          raisedHandsPanel = document.createElement("div");
+          raisedHandsPanel.className = "lecture-hall-raised-hands-panel";
+          raisedHandsPanel.hidden = true;
+          moreMenu.append(raisedHandsPanel);
+        }
+
+        const reactionOverlay = document.createElement("div");
+        reactionOverlay.className = "lecture-hall-reaction-overlay";
+        reactionOverlay.setAttribute("aria-live", "polite");
+        reactionOverlay.setAttribute("aria-label", "Live reactions");
+        const stageWrap = content.querySelector(".lecture-hall-stage-wrap");
+        stageWrap?.append(reactionOverlay);
+        appendMenuSection("INTERACTION");
+        const reactionControl = document.createElement("div");
+        reactionControl.className = "lecture-hall-reaction-control";
+        const reactionPicker = document.createElement("div");
+        reactionPicker.className = "lecture-hall-reaction-picker";
+        reactionPicker.hidden = true;
+        const reactionTrigger = appendMenuButton("☺ Send a reaction", () => {
+          reactionPicker.hidden = !reactionPicker.hidden;
+          reactionTrigger.setAttribute("aria-expanded", String(!reactionPicker.hidden));
+        });
+        reactionTrigger.setAttribute("aria-expanded", "false");
+        const reactionMessages: Array<{ emoji: string; label: string }> = [
+          { emoji: "👍", label: "Like" }, { emoji: "❤️", label: "Love" },
+          { emoji: "😂", label: "Laugh" }, { emoji: "😮", label: "Surprised" },
+          { emoji: "👏", label: "Applause" }, { emoji: "🎉", label: "Celebrate" }
+        ];
+        reactionMessages.forEach(option => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "lecture-hall-reaction-option";
+          button.textContent = option.emoji;
+          button.title = option.label;
+          button.setAttribute("aria-label", option.label);
+          button.addEventListener("click", () => {
+            meeting?.participants?.broadcastMessage?.("reaction", { emoji: option.emoji, peerId: meeting?.self?.id });
+            reactionPicker.hidden = true;
+            reactionTrigger.setAttribute("aria-expanded", "false");
+            closeMoreMenu();
+          });
+          reactionPicker.append(button);
+        });
+        reactionControl.append(reactionPicker);
+        moreMenu.append(reactionControl);
+        const reactionMessageHandler = (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => {
+          if (message?.type !== "reaction" || !message.payload?.emoji || !reactionOverlay.isConnected) return;
+          const peerId = message.payload.peerId || "";
+          const participant = peerId === meeting?.self?.id ? meeting?.self : meeting?.participants?.joined?.get(peerId);
+          const bubble = document.createElement("div");
+          bubble.className = "lecture-hall-reaction-bubble";
+          const emoji = document.createElement("span");
+          emoji.textContent = message.payload.emoji;
+          bubble.append(emoji);
+          if (participant?.name) {
+            const name = document.createElement("small");
+            name.textContent = participant.name.trim().split(/\\s+/)[0];
+            bubble.append(name);
+          }
+          reactionOverlay.append(bubble);
+          handRaiseTimers.push(window.setTimeout(() => bubble.remove(), 3_200));
+        };
+        meeting?.participants?.on?.("broadcastedMessage", reactionMessageHandler);
+
         const onOutsidePointer = (event: Event) => {
           const path = event.composedPath();
           if (path.includes(moreMenu) || path.includes(moreButton)) return;
@@ -963,6 +1169,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           closeMoreMenu();
           responsiveControlMedia.removeEventListener("change", syncResponsiveControls);
           moreButton.removeEventListener("click", onMoreClick);
+          cancelledMoreEnhancements = true;
+          if (handStore && handStoreUpdate) handStore.unsubscribe("*", handStoreUpdate);
+          handRaiseTimers.forEach(timer => window.clearTimeout(timer));
+          meeting?.participants?.off?.("broadcastedMessage", reactionMessageHandler);
+          reactionPicker.hidden = true;
+          reactionOverlay.remove();
         };
       }
       // Attendance begins only after RealtimeKit confirms that the user is in the room.
