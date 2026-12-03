@@ -406,8 +406,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     const participants = meetingRef.current?.participants;
     const joined = participants?.joined;
     if (!joined?.on || !participants?.subscribe || !participants?.unsubscribe) return;
-    const onParticipantJoined = (participant: RealtimeKitParticipantLike) => {
-      const id = participant.id;
+    const onParticipantJoined = (participant?: RealtimeKitParticipantLike) => {
+      const id = participant?.id;
       if (!id || id === meetingRef.current?.self?.id) return;
       void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
