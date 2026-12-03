@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
-import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, StageCanvas, MobileBottomSheet, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, StageCanvas, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
 import "../components/meeting-experience/meeting-primitives.css";
 
 type RoomRecordingSegment = {
@@ -108,6 +108,12 @@ type RealtimeKitMeeting = {
   };
   self?: {
     id?: string;
+    audioEnabled?: boolean;
+    videoEnabled?: boolean;
+    enableAudio?: () => Promise<unknown> | unknown;
+    disableAudio?: () => Promise<unknown> | unknown;
+    enableVideo?: () => Promise<unknown> | unknown;
+    disableVideo?: () => Promise<unknown> | unknown;
     userId?: string;
     name?: string;
     roomJoined?: boolean;
@@ -127,6 +133,12 @@ type RealtimeKitMeeting = {
     stores?: { get: (name: string) => RealtimeKitStore | undefined };
   };
   participants?: {
+    setViewMode?: (mode: "ACTIVE_GRID" | "MANUAL" | "PAGINATED") => Promise<unknown> | unknown;
+    subscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
+    unsubscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
+    toArray?: () => RealtimeKitParticipant[];
+    on?: (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void) => void;
+    off?: (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void) => void;
     joined?: { get: (id: string) => RealtimeKitParticipant | undefined };
     broadcastMessage?: (type: string, payload: unknown) => void;
     on?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
@@ -474,6 +486,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const wasWorkspaceActiveRef = useRef(isActive);
   const [meetingRetry, setMeetingRetry] = useState(0);
   const [meetingConnectionState, setMeetingConnectionState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
+  const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
+  const [mobileCollaborationOpen, setMobileCollaborationOpen] = useState(false);
+  const pushToTalkWasMutedRef = useRef(false);
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
   const [cohostPanelOpen, setCohostPanelOpen] = useState(false);
@@ -504,6 +519,87 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }
     wasWorkspaceActiveRef.current = isActive;
   }, [isActive, joinSession, meetingMinimized]);
+
+
+  const toggleStudyRoomMicrophone = () => {
+    const self = meetingInstanceRef.current?.self;
+    if (!self) return;
+    void Promise.resolve(self.audioEnabled === false ? self.enableAudio?.() : self.disableAudio?.()).catch(error => {
+      console.warn("[ClerkME Study Rooms] Microphone shortcut failed.", error);
+    });
+  };
+  const toggleStudyRoomCamera = () => {
+    const self = meetingInstanceRef.current?.self;
+    if (!self) return;
+    void Promise.resolve(self.videoEnabled === false ? self.enableVideo?.() : self.disableVideo?.()).catch(error => {
+      console.warn("[ClerkME Study Rooms] Camera shortcut failed.", error);
+    });
+  };
+  const startStudyRoomPushToTalk = () => {
+    const self = meetingInstanceRef.current?.self;
+    if (!self || self.audioEnabled !== false) return;
+    pushToTalkWasMutedRef.current = true;
+    void Promise.resolve(self.enableAudio?.()).catch(error => {
+      pushToTalkWasMutedRef.current = false;
+      console.warn("[ClerkME Study Rooms] Push-to-talk could not enable audio.", error);
+    });
+  };
+  const stopStudyRoomPushToTalk = () => {
+    if (!pushToTalkWasMutedRef.current) return;
+    pushToTalkWasMutedRef.current = false;
+    void Promise.resolve(meetingInstanceRef.current?.self?.disableAudio?.()).catch(error => {
+      console.warn("[ClerkME Study Rooms] Push-to-talk could not restore mute.", error);
+    });
+  };
+  useMeetingKeyboardShortcuts(Boolean(joinSession && meetingConnectionState === "joined"), {
+    onMuteToggle: toggleStudyRoomMicrophone,
+    onCameraToggle: toggleStudyRoomCamera,
+    onRaiseHand: () => meetingMountRef.current?.querySelector<HTMLButtonElement>('[aria-label="Raise your hand"], [aria-label="Lower your hand"]')?.click(),
+    onChatToggle: () => meetingMountRef.current?.querySelector<HTMLElement>('[data-study-control="chat"] rtk-chat-toggle')?.click(),
+    onPushToTalkStart: startStudyRoomPushToTalk,
+    onPushToTalkEnd: stopStudyRoomPushToTalk
+  });
+
+  const updateStudyRoomDataSaver = async (enabled: boolean) => {
+    const participants = meetingInstanceRef.current?.participants;
+    if (!participants?.setViewMode) {
+      setMeetingError("Audio + Slides Only is not available in this RealtimeKit session.");
+      return;
+    }
+    try {
+      if (enabled) {
+        await Promise.resolve(participants.setViewMode("MANUAL"));
+        const ids = (participants.toArray?.() || [])
+          .map(item => item.id)
+          .filter((id): id is string => Boolean(id) && id !== meetingInstanceRef.current?.self?.id);
+        if (ids.length) {
+          await Promise.resolve(participants.subscribe?.(ids, ["audio", "screenshareAudio", "screenshareVideo"]));
+          await Promise.resolve(participants.unsubscribe?.(ids, ["video"]));
+        }
+      } else {
+        await Promise.resolve(participants.setViewMode("ACTIVE_GRID"));
+      }
+      setDataSaverEnabled(enabled);
+    } catch (error) {
+      console.warn("[ClerkME Study Rooms] Data Saver mode could not be changed.", error);
+      setMeetingError("ClerkME could not change the incoming video subscriptions. Your current audio and video settings are unchanged.");
+    }
+  };
+
+  useEffect(() => {
+    if (!dataSaverEnabled || meetingConnectionState !== "joined") return;
+    const participants = meetingInstanceRef.current?.participants;
+    if (!participants?.on) return;
+    const onParticipantJoined = (participant: RealtimeKitParticipant) => {
+      const id = participant.id;
+      if (!id || id === meetingInstanceRef.current?.self?.id) return;
+      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+        .then(() => participants.unsubscribe?.([id], ["video"]))
+        .catch(error => console.warn("[ClerkME Study Rooms] New participant Data Saver subscription failed.", error));
+    };
+    participants.on("participantJoined", onParticipantJoined);
+    return () => participants.off?.("participantJoined", onParticipantJoined);
+  }, [dataSaverEnabled, meetingConnectionState]);
 
   const loadRooms = useCallback(async () => {
     setLoading(true);
