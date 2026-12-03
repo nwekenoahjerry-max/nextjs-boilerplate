@@ -63,6 +63,7 @@ export function GreenRoomLobby({
   subtitle,
   roleLabel,
   status = "Ready to join",
+  preJoin = true,
   className = ""
 }: {
   children: ReactNode;
@@ -71,10 +72,11 @@ export function GreenRoomLobby({
   subtitle: string;
   roleLabel: string;
   status?: string;
+  preJoin?: boolean;
   className?: string;
 }) {
   return (
-    <section className={`meeting-green-room meeting-green-room--${mode} ${className}`.trim()} aria-label="Pre-join lobby">
+    <section className={`meeting-green-room meeting-green-room--${mode} ${preJoin ? "is-prejoin" : "is-live"} ${className}`.trim()} data-prejoin={preJoin ? "true" : "false"} aria-label={preJoin ? "Pre-join lobby" : "Meeting stage"}>
       <div className="meeting-green-room__card">
         <div className="meeting-green-room__brand">
           <span className="meeting-green-room__brand-mark" aria-hidden="true">C</span>
@@ -89,9 +91,9 @@ export function GreenRoomLobby({
           <span className="meeting-green-room__role">{roleLabel}</span>
         </div>
         <div className="meeting-green-room__devices">{children}</div>
-        <p className="meeting-green-room__privacy">
+        {preJoin && <p className="meeting-green-room__privacy">
           Your camera and microphone stay under your control. You can change either one before joining.
-        </p>
+        </p>}
       </div>
     </section>
   );
