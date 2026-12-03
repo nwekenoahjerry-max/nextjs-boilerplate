@@ -976,7 +976,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       // Use a portrait tile on phones even when the fixed meeting chrome takes
       // a little height from the stage. This prevents a shallow landscape tile
       // from dominating the available space on a portrait handset.
-      participantGridElement.aspectRatio = portrait ? "9:16" : "16:9";
+      const visibleTiles = Math.max(1, participantGridElement.querySelectorAll("rtk-participant-tile").length || participantGridElement.children.length);
+      const portraitTileRatio = visibleTiles <= 2 ? "4:3" : "1:1";
+      participantGridElement.aspectRatio = portrait ? portraitTileRatio : "16:9";
       participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
       participantGridElement.size = "xl";
       participantGridElement.gap = portrait ? 6 : 10;
