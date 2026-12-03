@@ -17,13 +17,13 @@ export const onRequestGet = async (context: AppContext) => {
       s.starts_at, s.ends_at, s.timezone, s.max_participants, s.created_at,
       s.recording_status, s.recording_file_name, s.recording_expires_at,
       CASE
-        WHEN s.recording_r2_key IS NOT NULL AND s.recording_expires_at > unixepoch()
+        WHEN ((s.recording_r2_key IS NOT NULL AND s.recording_expires_at > unixepoch()) OR s.recording_file_id IS NOT NULL)
           AND (s.owner_id = ? OR EXISTS (
             SELECT 1 FROM lecture_attendance a2
             WHERE a2.lecture_id = s.id AND a2.user_id = ? AND a2.first_joined_at IS NOT NULL
           ))
           THEN '/api/lecture-hall/' || s.id || '/recording-file'
-        WHEN s.recording_r2_key IS NULL AND (s.owner_id = ? OR EXISTS (
+        WHEN s.recording_r2_key IS NULL AND s.recording_file_id IS NULL AND (s.owner_id = ? OR EXISTS (
           SELECT 1 FROM lecture_recording_access ra
           WHERE ra.lecture_id = s.id AND ra.user_id = ? AND ra.status = 'shared'
         )) THEN s.recording_web_view_link
