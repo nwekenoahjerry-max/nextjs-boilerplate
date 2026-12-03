@@ -36,7 +36,7 @@ export const onRequestPost = async (context: AppContext) => {
   if (action === "start") {
     if (room.status !== "live") return json({ error: "Join the live study room before starting its recording." }, 409);
     if (["recording", "paused", "uploading", "sharing"].includes(room.recording_status)) {
-      return json({ error: "A recording is already running or being delivered." }, 409);
+      return json({ ok: true, status: room.recording_status, alreadyRunning: true, recordingId: room.recording_id });
     }
     try {
       const recording = await startRealtimeKitRecording(context.env, room.realtimekit_meeting_id);
