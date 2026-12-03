@@ -348,6 +348,25 @@ async function processDriveCopy(env: any) {
   }
 }
 
+async function expireStudyRoomRecordingSegments(env: any) {
+  const rows = await env.DB.prepare(
+    "SELECT recording_id, room_id, recording_r2_key FROM study_room_recording_segments WHERE recording_r2_key IS NOT NULL AND recording_expires_at <= unixepoch() ORDER BY recording_expires_at ASC LIMIT 50"
+  ).all();
+  for (const row of rows.results || []) {
+    try {
+      await env.RECORDINGS.delete(row.recording_r2_key);
+    } catch (error) {
+      console.error("[ClerkME recordings] Study Room segment expiry delete failed.", error instanceof Error ? error.message : "Unknown error");
+      continue;
+    }
+    // The host's completed Drive copy remains available as the permanent
+    // archive; the private R2 copy is removed after its seven-day window.
+    await env.DB.prepare(
+      "UPDATE study_room_recording_segments SET recording_r2_key = NULL, status = 'archived', recording_error = NULL, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
+    ).bind(row.room_id, row.recording_id).run();
+  }
+}
+
 async function expireR2Recordings(env: any, table: string) {
   const rows = await env.DB.prepare(
     "SELECT id, recording_r2_key FROM " + table + " WHERE recording_r2_key IS NOT NULL AND recording_expires_at <= unixepoch() ORDER BY recording_expires_at ASC LIMIT 50"
@@ -372,7 +391,8 @@ export default {
       processRecordingJob(env, "study_room_recording_jobs", "study_rooms", "room_id", "study_room"),
       processDriveCopy(env),
       expireR2Recordings(env, "lecture_sessions"),
-      expireR2Recordings(env, "study_rooms")
+      expireR2Recordings(env, "study_rooms"),
+      expireStudyRoomRecordingSegments(env)
     ]));
   }
 };
