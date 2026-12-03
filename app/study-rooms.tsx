@@ -2521,6 +2521,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               </div>
             </details>}
             <FloatingControlDock className="study-rooms-bottom-dock-actions" label="Study Room controls" compact>
+              <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateStudyRoomDataSaver}/>
               {joinSession.role === "host" && <>
                 <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
