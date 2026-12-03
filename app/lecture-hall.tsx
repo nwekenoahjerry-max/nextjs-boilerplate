@@ -86,8 +86,9 @@ type MeetingLike = {
     toArray?: () => RealtimeKitParticipantLike[];
     joined?: {
       get: (id: string) => RealtimeKitParticipantLike | undefined;
-      on?: (event: "screenShareUpdate", handler: (payload?: RealtimeKitParticipantLike) => void) => void;
-      off?: (event: "screenShareUpdate", handler: (payload?: RealtimeKitParticipantLike) => void) => void;
+      toArray?: () => RealtimeKitParticipantLike[];
+      on?: (event: "participantJoined" | "participantLeft" | "screenShareUpdate", handler: (payload?: RealtimeKitParticipantLike) => void) => void;
+      off?: (event: "participantJoined" | "participantLeft" | "screenShareUpdate", handler: (payload?: RealtimeKitParticipantLike) => void) => void;
     };
     broadcastMessage?: (type: string, payload: unknown) => void;
   };
