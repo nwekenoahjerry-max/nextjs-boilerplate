@@ -3327,3 +3327,20 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
 .study-rooms-live-shell .study-rooms-bottom-dock{flex:0 0 auto!important}
 @media(max-width:850px){.study-rooms-live-shell{height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 8px)!important;min-height:420px!important;padding:4px!important;gap:4px!important}.study-rooms-live-shell .study-rooms-live-topbar{min-height:34px!important;padding:3px 6px!important}.study-rooms-live-shell .study-rooms-bottom-dock{min-height:0!important;padding:3px!important}.study-rooms-live-shell .study-rooms-privacy-note{display:none!important}}
 @media(max-height:620px){.study-rooms-live-shell{height:calc(100dvh - 8px)!important;min-height:0!important}.study-rooms-live-shell .study-rooms-live-topbar{min-height:30px!important}.study-rooms-live-shell .study-rooms-bottom-dock{min-height:0!important}}
+
+/* Eight compact controls fit on one phone row, including Share. */
+@media(max-width:850px){
+  .study-rooms-live-shell .study-rooms-rtk-controlbar{
+    grid-template-columns:repeat(8,minmax(0,1fr))!important;
+    grid-template-rows:minmax(48px,auto)!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"]{grid-column:1!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="mic"]{grid-column:2!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="camera"]{grid-column:3!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="chat"]{grid-column:4!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="polls"]{grid-column:5!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="people"]{grid-column:6!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control{grid-column:7!important;grid-row:1!important;min-width:0!important;width:100%!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:8!important;grid-row:1!important;min-width:0!important;width:100%!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item rtk-screen-share-toggle{width:32px!important;height:30px!important;min-width:32px!important;min-height:30px!important}
+}
