@@ -2,13 +2,15 @@ const RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const MAX_RECORDING_BYTES = 2_000_000_000;
 
 const safeFileName = (value: string, fallback: string) => (value || fallback).replace(/[^a-z0-9 _.-]/gi, "").replace(/\s+/g, " ").trim().slice(0, 140) || fallback;
-async function claimJob(env: any, table: string, idColumn: string) {
+async function claimJob(env: any, table: string, idColumn: string, recordingId?: string) {
+  const recordingFilter = recordingId ? " AND recording_id = ?" : "";
   const sql =
-    "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
+    "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 120, updated_at = unixepoch() " +
     "WHERE id = (SELECT id FROM " + table + " WHERE ((status IN ('queued','retry','sharing') AND next_attempt_at <= unixepoch()) " +
-    "OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch())) ORDER BY created_at ASC LIMIT 1) " +
+    "OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch()))" + recordingFilter + " ORDER BY created_at ASC LIMIT 1) " +
     "RETURNING id, recording_id, " + idColumn + " AS session_id, download_url, file_size_bytes, duration_seconds, output_file_name, attempts";
-  return env.DB.prepare(sql).first();
+  const statement = env.DB.prepare(sql);
+  return (recordingId ? statement.bind(recordingId) : statement).first();
 }
 
 async function markJobFailure(env: any, job: any, table: string, sessionTable: string, idColumn: string, message: string) {
@@ -68,8 +70,8 @@ async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | '
   return { key, expiresAt, fileName };
 }
 
-async function processRecordingJob(env: any, table: string, sessionTable: string, idColumn: string, recordingType: 'lecture' | 'study_room') {
-  const job = await claimJob(env, table, idColumn);
+async function processRecordingJob(env: any, table: string, sessionTable: string, idColumn: string, recordingType: 'lecture' | 'study_room', recordingId?: string) {
+  const job = await claimJob(env, table, idColumn, recordingId);
   if (!job) return;
   try {
     const session = await env.DB.prepare(
@@ -111,6 +113,29 @@ async function processRecordingJob(env: any, table: string, sessionTable: string
     console.error("[ClerkME recordings] R2 transfer failed.", { jobId: job.id, attempt: job.attempts, message: detail.slice(0, 240) });
     await markJobFailure(env, job, table, sessionTable, idColumn, detail);
   }
+}
+
+async function verifyRealtimeKitSignature(body: ArrayBuffer, signature: string): Promise<boolean> {
+  const response = await fetch("https://api.realtime.cloudflare.com/.well-known/webhooks.json", {
+    headers: { Accept: "application/json" }
+  });
+  if (!response.ok) return false;
+  const payload = await response.json().catch(() => ({})) as { data?: { publicKey?: string } };
+  const pem = payload.data?.publicKey;
+  if (!pem) return false;
+  const base64Key = pem
+    .replace(/\\n/g, "\n")
+    .replace(/-----BEGIN PUBLIC KEY-----/g, "")
+    .replace(/-----END PUBLIC KEY-----/g, "")
+    .replace(/\s+/g, "");
+  const binary = atob(base64Key);
+  const keyBytes = Uint8Array.from(binary, character => character.charCodeAt(0));
+  const key = await crypto.subtle.importKey("spki", toArrayBuffer(keyBytes), {
+    name: "RSASSA-PKCS1-v1_5",
+    hash: "SHA-256"
+  }, false, ["verify"]);
+  const signatureBytes = Uint8Array.from(atob(signature), character => character.charCodeAt(0));
+  return crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, toArrayBuffer(signatureBytes), body);
 }
 
 function decodeBase64(value: string) {
@@ -311,6 +336,40 @@ async function expireR2Recordings(env: any, table: string) {
 }
 
 export default {
+  async fetch(request: Request, env: any, context: { waitUntil(promise: Promise<unknown>): void }) {
+    if (request.method !== "POST") return new Response("Not found.", { status: 404 });
+    const signature = request.headers.get("rtk-signature") || "";
+    if (!signature) return new Response("Missing RealtimeKit signature.", { status: 400 });
+    const body = await request.arrayBuffer();
+    let valid = false;
+    try {
+      valid = await verifyRealtimeKitSignature(body, signature);
+    } catch (error) {
+      console.error("[ClerkME recordings] Immediate dispatch signature check failed.", error instanceof Error ? error.message : "Unknown error");
+    }
+    if (!valid) return new Response("Invalid RealtimeKit signature.", { status: 401 });
+
+    let event: any;
+    try {
+      event = JSON.parse(new TextDecoder().decode(body));
+    } catch {
+      return new Response("Invalid event body.", { status: 400 });
+    }
+    if (event?.event !== "recording.statusUpdate" || event?.recording?.status !== "UPLOADED") {
+      return new Response(null, { status: 204 });
+    }
+    const recordingId = String(event.recording.recordingId || event.recording.id || "");
+    if (!recordingId) return new Response("Missing recording ID.", { status: 400 });
+
+    // Start the matching R2 transfer as soon as RealtimeKit confirms upload.
+    // The scheduled trigger remains the durable retry path if this dispatch
+    // is interrupted or the transfer needs another attempt.
+    context.waitUntil(Promise.allSettled([
+      processRecordingJob(env, "lecture_recording_jobs", "lecture_sessions", "lecture_id", "lecture", recordingId),
+      processRecordingJob(env, "study_room_recording_jobs", "study_rooms", "room_id", "study_room", recordingId)
+    ]));
+    return new Response(null, { status: 202 });
+  },
   async scheduled(_controller: unknown, env: any, context: { waitUntil(promise: Promise<unknown>): void }) {
     context.waitUntil(Promise.allSettled([
       processRecordingJob(env, "lecture_recording_jobs", "lecture_sessions", "lecture_id", "lecture"),
