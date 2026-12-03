@@ -56,41 +56,94 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
   const expired = Boolean(row.recording_expires_at && row.recording_expires_at <= now);
   const r2Available = Boolean(row.recording_r2_key && row.recording_expires_at && !expired);
   const hostDriveAvailable = Boolean(row.recording_file_id);
-  const recordingAvailable = r2Available || hostDriveAvailable;
-  const canAccessLegacyDrive = Boolean(row.owner_id === user.id || row.legacy_shared);
   const baseUrl = routePrefix(type) + encodeURIComponent(id) + "/recording-file";
-  const watchUrl = recordingAvailable && row.has_attended
-    ? baseUrl
-    : !row.recording_r2_key && !row.recording_file_id && canAccessLegacyDrive
-      ? row.recording_web_view_link
-      : null;
-  const downloadUrl = recordingAvailable && row.has_attended ? baseUrl + "?download=1" : null;
 
-  const [copy, hostCopy] = await Promise.all([
+  const [copy, hostCopy, segmentRows] = await Promise.all([
     context.env.DB.prepare(
       "SELECT status, drive_web_view_link, error FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
     ).bind(copyType(type), row.provider_recording_id || "", user.id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>(),
     context.env.DB.prepare(
       "SELECT status, drive_web_view_link, error FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
-    ).bind(copyType(type), row.provider_recording_id || "", row.owner_id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>()
+    ).bind(copyType(type), row.provider_recording_id || "", row.owner_id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>(),
+    type === "study_room"
+      ? context.env.DB.prepare(
+        "SELECT s.recording_id, s.segment_number, s.status, s.recording_file_name, s.duration_seconds, s.recording_expires_at, " +
+        "own.status AS owner_drive_status, own.drive_web_view_link AS owner_drive_url, own.error AS owner_drive_error, " +
+        "mine.status AS my_drive_status, mine.drive_web_view_link AS my_drive_url, mine.error AS my_drive_error " +
+        "FROM study_room_recording_segments s " +
+        "LEFT JOIN recording_drive_copies own ON own.recording_type = 'study_room' AND own.recording_id = s.recording_id AND own.user_id = ? " +
+        "LEFT JOIN recording_drive_copies mine ON mine.recording_type = 'study_room' AND mine.recording_id = s.recording_id AND mine.user_id = ? " +
+        "WHERE s.room_id = ? ORDER BY s.segment_number ASC"
+      ).bind(row.owner_id, user.id, id).all<{
+        recording_id: string; segment_number: number; status: string; recording_file_name: string | null;
+        duration_seconds: number | null; recording_expires_at: number | null;
+        owner_drive_status: string | null; owner_drive_url: string | null; owner_drive_error: string | null;
+        my_drive_status: string | null; my_drive_url: string | null; my_drive_error: string | null;
+      }>()
+      : Promise.resolve({ results: [] })
   ]);
+
+  const segments = (segmentRows.results || []).map(segment => {
+    const available = segment.status === "ready" && Boolean(segment.recording_expires_at && segment.recording_expires_at > now);
+    const segmentUrl = available ? baseUrl + "?segment=" + encodeURIComponent(segment.recording_id) : "";
+    return {
+      recordingId: segment.recording_id,
+      segmentNumber: segment.segment_number,
+      status: available ? "ready" : segment.status,
+      fileName: segment.recording_file_name || ("Part " + segment.segment_number),
+      durationSeconds: segment.duration_seconds,
+      watchUrl: segmentUrl,
+      downloadUrl: segmentUrl ? segmentUrl + "&download=1" : "",
+      expiresAt: segment.recording_expires_at,
+      driveCopyStatus: segment.my_drive_status || "not_requested",
+      driveCopyUrl: segment.my_drive_url || "",
+      driveCopyError: segment.my_drive_error || "",
+      hostDriveStatus: segment.owner_drive_status || "not_connected",
+      hostDriveUrl: segment.owner_drive_url || "",
+      hostDriveError: segment.owner_drive_error || ""
+    };
+  });
+  const readySegments = segments.filter(segment => segment.status === "ready" && segment.watchUrl);
+  const watchUrl = row.has_attended
+    ? readySegments[0]?.watchUrl || (r2Available || hostDriveAvailable ? baseUrl : null)
+    : !row.recording_r2_key && !row.recording_file_id && (row.owner_id === user.id || row.legacy_shared)
+      ? row.recording_web_view_link
+      : null;
+  const downloadUrl = readySegments[0]?.downloadUrl || (watchUrl && (r2Available || hostDriveAvailable) ? baseUrl + "?download=1" : null);
+
+  const allSegmentsSavedToHostDrive = segments.length > 0
+    && segments.every(segment => segment.hostDriveStatus === "completed");
+  const hostDriveStatuses = segments.map(segment => segment.hostDriveStatus);
+  const hostDriveStatus = allSegmentsSavedToHostDrive
+    ? "completed"
+    : hostDriveStatuses.includes("processing") ? "processing"
+    : hostDriveStatuses.includes("queued") ? "queued"
+    : hostDriveStatuses.includes("retry") ? "retry"
+    : hostDriveStatuses.includes("failed") ? "failed"
+    : hostCopy?.status || "not_connected";
+  const latestHostDriveUrl = [...segments].reverse().find(segment => segment.hostDriveUrl)?.hostDriveUrl || hostCopy?.drive_web_view_link || "";
+  const latestHostDriveError = [...segments].reverse().find(segment => segment.hostDriveError)?.hostDriveError || hostCopy?.error || null;
+  const latestUserCopy = [...segments].reverse().find(segment => segment.driveCopyStatus !== "not_requested");
 
   return json({
     recording: {
-      status: recordingAvailable ? "ready" : expired ? "expired" : row.recording_status,
-      fileName: row.recording_file_name,
+      status: row.recording_status === "ready" && (readySegments.length > 0 || r2Available || hostDriveAvailable)
+        ? "ready"
+        : expired && readySegments.length === 0 ? "expired" : row.recording_status,
+      fileName: row.recording_file_name || (readySegments.length ? "ClerkME Study Room recording" : ""),
       watchUrl,
       downloadUrl,
       expiresAt: hostDriveAvailable ? null : row.recording_expires_at,
-      driveCopyStatus: copy?.status || "not_requested",
-      driveCopyUrl: copy?.drive_web_view_link || null,
-      driveCopyError: copy?.error || null,
-      hostDriveSaved: hostDriveAvailable,
-      hostDriveStatus: row.owner_id === user.id ? (hostDriveAvailable ? "completed" : hostCopy?.status || "not_connected") : null,
-      hostDriveUrl: row.owner_id === user.id ? (row.recording_web_view_link || hostCopy?.drive_web_view_link || null) : null,
-      hostDriveError: row.owner_id === user.id ? (hostCopy?.error || null) : null,
+      driveCopyStatus: latestUserCopy?.driveCopyStatus || copy?.status || "not_requested",
+      driveCopyUrl: latestUserCopy?.driveCopyUrl || copy?.drive_web_view_link || null,
+      driveCopyError: latestUserCopy?.driveCopyError || copy?.error || null,
+      hostDriveSaved: hostDriveAvailable || allSegmentsSavedToHostDrive,
+      hostDriveStatus: row.owner_id === user.id ? (hostDriveAvailable ? "completed" : hostDriveStatus) : null,
+      hostDriveUrl: row.owner_id === user.id ? (row.recording_web_view_link || latestHostDriveUrl || null) : null,
+      hostDriveError: row.owner_id === user.id ? latestHostDriveError : null,
       error: row.owner_id === user.id ? row.recording_error : null,
-      completedAt: row.recording_completed_at
+      completedAt: row.recording_completed_at,
+      segments
     }
   });
 }
@@ -155,6 +208,50 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
   const disposition = download ? "attachment" : "inline";
   const contentDisposition = disposition + '; filename="' + filename + '"; filename*=UTF-8\'\'' + encodeURIComponent(filename);
   const rangeHeader = context.request.headers.get("Range");
+  const segmentId = new URL(context.request.url).searchParams.get("segment") || "";
+
+  if (type === "study_room" && segmentId) {
+    if (!/^[a-f0-9-]{36}$/i.test(segmentId)) return json({ error: "The recording segment could not be found." }, 404);
+    const segment = await context.env.DB.prepare(
+      "SELECT recording_r2_key, recording_expires_at, recording_file_name, file_size_bytes, status FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
+    ).bind(id, segmentId).first<{
+      recording_r2_key: string | null; recording_expires_at: number | null; recording_file_name: string | null;
+      file_size_bytes: number | null; status: string;
+    }>();
+    if (!segment || segment.status !== "ready" || !segment.recording_r2_key) {
+      return json({ error: "This recording part is still being saved. Please try again shortly." }, 409);
+    }
+    if (!segment.recording_expires_at || segment.recording_expires_at <= now) {
+      return json({ error: "This temporary recording part has expired." }, 410);
+    }
+    const bucket = context.env.RECORDINGS;
+    if (!bucket) return json({ error: "Temporary recording storage is not available right now." }, 503);
+    let object;
+    try {
+      object = await bucket.get(segment.recording_r2_key, rangeHeader ? { range: context.request.headers } : undefined);
+    } catch (error) {
+      console.error("[ClerkME recordings] R2 segment read failed.", error instanceof Error ? error.message : "Unknown error");
+      return json({ error: "The recording part could not be opened. Please try again." }, 502);
+    }
+    if (!object) return json({ error: "This recording part is no longer available." }, 410);
+    const range = rangeHeader ? object.range : undefined;
+    const partial = Boolean(range);
+    const offset = range?.offset || 0;
+    const length = range?.length || object.size;
+    const segmentName = (segment.recording_file_name || "ClerkME Study Room recording part").replace(/[\\/\\r\\n"]/g, "_");
+    const headers = new Headers({
+      "Content-Type": object.httpMetadata?.contentType || "video/mp4",
+      "Content-Disposition": (download ? "attachment" : "inline") + '; filename="' + segmentName + '"',
+      "Content-Length": String(length),
+      "Accept-Ranges": "bytes",
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff"
+    });
+    if (object.httpEtag) headers.set("ETag", object.httpEtag);
+    if (partial) headers.set("Content-Range", "bytes " + offset + "-" + (offset + length - 1) + "/" + object.size);
+    return new Response(object.body, { status: partial ? 206 : 200, headers });
+  }
+
 
   if (r2Available) {
     const bucket = context.env.RECORDINGS;
