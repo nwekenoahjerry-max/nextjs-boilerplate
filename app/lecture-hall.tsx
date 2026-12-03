@@ -5,7 +5,8 @@ import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
-import { GreenRoomLobby, StageCanvas, LectureQAManager, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { GreenRoomLobby, StageCanvas, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { LectureQAManager } from "../components/meeting-experience/lecture-qa-manager";
 import "../components/meeting-experience/meeting-primitives.css";
 
 type LectureSession = {
