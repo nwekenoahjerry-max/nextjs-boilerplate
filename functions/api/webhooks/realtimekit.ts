@@ -131,7 +131,11 @@ export const onRequestPost = async (context: AppContext) => {
     const meetingId = event.meeting?.id || "";
     if (!meetingId) return new Response("Meeting ended event is missing its meeting ID.", { status: 400 });
     await context.env.DB.prepare(
-      "UPDATE study_rooms SET status = 'ended', recording_auto_continue = 0, recording_rotation_locked_until = 0, ended_at = COALESCE(ended_at, unixepoch()), updated_at = unixepoch() WHERE realtimekit_meeting_id = ? AND status = 'live'"
+      "UPDATE study_rooms SET status = 'ended', recording_auto_continue = 0, recording_rotation_locked_until = 0, " +
+      "recording_status = CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
+      "recording_completed_at = CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
+      "recording_error = CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN COALESCE(recording_error, 'No recording parts could be saved.') WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+      "ended_at = COALESCE(ended_at, unixepoch()), updated_at = unixepoch() WHERE realtimekit_meeting_id = ? AND status = 'live'"
     ).bind(meetingId).run();
     return new Response(null, { status: 200 });
   }
