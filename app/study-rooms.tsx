@@ -4,6 +4,24 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
 
+type RoomRecordingSegment = {
+  recordingId: string;
+  segmentNumber: number;
+  status: string;
+  fileName: string;
+  durationSeconds: number | null;
+  watchUrl: string;
+  downloadUrl: string;
+  expiresAt: number | null;
+  driveCopyStatus?: string;
+  driveCopyUrl?: string;
+  driveCopyError?: string;
+  hostDriveStatus?: string;
+  hostDriveUrl?: string;
+  hostDriveError?: string;
+};
+type PlaybackSegment = { url: string; downloadUrl: string; label: string };
+
 type Room = {
   id: string;
   owner_id: string;
@@ -25,6 +43,7 @@ type Room = {
   recording_url?: string | null;
   recording_drive_copy_status?: string | null;
   recording_drive_copy_url?: string | null;
+  recording_segments?: RoomRecordingSegment[];
 };
 
 type JoinSession = {
@@ -56,6 +75,7 @@ type StudyRoomRecording = {
   hostDriveError: string;
   error: string;
   completedAt: number | null;
+  segments: RoomRecordingSegment[];
 };
 
 type RealtimeKitStore = {
@@ -397,18 +417,20 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null,
     driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "",
     hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "",
-    error: "", completedAt: null
+    error: "", completedAt: null, segments: []
   });
-  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
+  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; segments: PlaybackSegment[]; index: number } | null>(null);
   const playbackHistoryRef = useRef(false);
   const roomNavigationRef = useRef(false);
-  const openRecordingPlayback = useCallback((details: { title: string; url: string; downloadUrl: string }) => {
+  const openRecordingPlayback = useCallback((details: { title: string; segments: PlaybackSegment[] }) => {
+    const readySegments = details.segments.filter(segment => Boolean(segment.url));
+    if (!readySegments.length) return;
     if (!playbackHistoryRef.current) {
       const currentState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
       window.history.pushState({ ...currentState, clerkmeStudyRoomPlayer: true }, "", window.location.href);
       playbackHistoryRef.current = true;
     }
-    setRecordingPlayback(details);
+    setRecordingPlayback({ title: details.title, segments: readySegments, index: 0 });
   }, []);
   const closeRecordingPlayback = useCallback(() => {
     if (playbackHistoryRef.current && window.history.state?.clerkmeStudyRoomPlayer) {
@@ -573,6 +595,23 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const data = await response.json().catch(() => ({}));
       if (!response.ok || !data.recording) return;
       const recording = data.recording;
+      const segments: RoomRecordingSegment[] = Array.isArray(recording.segments)
+        ? recording.segments.map((segment: Record<string, unknown>) => ({
+          recordingId: String(segment.recordingId || ""),
+          segmentNumber: Number(segment.segmentNumber || 0),
+          status: String(segment.status || "uploading"),
+          fileName: String(segment.fileName || ""),
+          durationSeconds: Number(segment.durationSeconds) || null,
+          watchUrl: String(segment.watchUrl || ""),
+          downloadUrl: String(segment.downloadUrl || ""),
+          expiresAt: Number(segment.expiresAt) || null,
+          driveCopyStatus: String(segment.driveCopyStatus || "not_requested"),
+          driveCopyUrl: String(segment.driveCopyUrl || ""),
+          driveCopyError: String(segment.driveCopyError || ""),
+          hostDriveStatus: String(segment.hostDriveStatus || "not_connected"),
+          hostDriveUrl: String(segment.hostDriveUrl || ""),
+          hostDriveError: String(segment.hostDriveError || "")
+        })) : [];
       setRoomRecording({
         status: typeof recording.status === "string" ? recording.status : "not_recorded",
         fileName: typeof recording.fileName === "string" ? recording.fileName : "",
@@ -587,7 +626,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         hostDriveUrl: typeof recording.hostDriveUrl === "string" ? recording.hostDriveUrl : "",
         hostDriveError: typeof recording.hostDriveError === "string" ? recording.hostDriveError : "",
         error: typeof recording.error === "string" ? recording.error : "",
-        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null
+        completedAt: typeof recording.completedAt === "number" ? recording.completedAt : null,
+        segments
       });
       if (/authorisation has expired or was revoked/i.test(String(recording.driveCopyError || ""))) {
         setDriveConnected(false);
@@ -616,7 +656,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => {
     if (!activeRoomId) {
-      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null, driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "", hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "", error: "", completedAt: null });
+      setRoomRecording({ status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null, driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "", hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "", error: "", completedAt: null, segments: [] });
       return;
     }
     let active = true;
@@ -625,6 +665,27 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     const interval = window.setInterval(refresh, 6000);
     return () => { active = false; window.clearInterval(interval); };
   }, [activeRoomId, refreshStudyRoomRecording]);
+
+  useEffect(() => {
+    if (!activeRoomId || joinSession?.role !== "host" || roomRecording.status !== "recording" || meetingConnectionState !== "joined") return;
+    let active = true;
+    const checkpoint = async () => {
+      try {
+        const response = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(activeRoomId) + "/recording", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify({ action: "checkpoint" })
+        }, 12_000);
+        if (active && response.ok) await refreshStudyRoomRecording(activeRoomId);
+      } catch {
+        // Server-side 10-minute rollover remains active if the host's browser
+        // is offline or a checkpoint request cannot reach ClerkME.
+      }
+    };
+    const interval = window.setInterval(() => void checkpoint(), 30_000);
+    return () => { active = false; window.clearInterval(interval); };
+  }, [activeRoomId, joinSession?.role, roomRecording.status, meetingConnectionState, refreshStudyRoomRecording]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setClockNow(Math.floor(Date.now() / 1000)), 30_000);
@@ -687,7 +748,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     if (action === "start" && !window.confirm(
       automatic
         ? "ClerkMe can automatically record this Study Room from now while the session is running. Everyone in the room will be able to see the recording indicator. Please confirm that all attendees have been informed and agree. The recording is saved privately in ClerkMe after the session; if your Google Drive is connected, a permanent copy is queued there automatically. Start automatic recording now?"
-        : "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. RealtimeKit captures the meeting while it is live. After you stop recording or end the room, it finalizes the video and ClerkMe automatically transfers a private playback copy in the background. That final transfer is server-side, so the host does not need to stay online or click Save after the meeting. Students who joined can watch in ClerkMe as soon as the recording is ready. If the host has connected Google Drive, ClerkMe also queues the permanent master copy there automatically; otherwise the private ClerkMe copy is kept for seven days."
+        : "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe saves the meeting in short cloud segments throughout the live session. Completed parts are stored privately as the meeting continues, while the next part is recorded. This protects earlier content if the host loses connection near the end. Students who joined can watch each completed part in ClerkMe; the final part is saved after recording stops. If the host has connected Google Drive, ClerkMe also queues permanent copies there automatically; otherwise private ClerkMe copies are kept for seven days."
     )) {
       if (automatic) setNotice("Automatic recording was not started. The host can start it at any time using the recording control.");
       return;
@@ -707,7 +768,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         ? automatic
           ? "Automatic Study Room recording has started. All participants can see the recording indicator."
           : "Study Room recording has started. Participants can see that recording is active."
-        : "Recording stopped. ClerkMe is saving it to private temporary storage. It will be available to joined students for seven days.");
+        : "Recording stopped. ClerkMe is finalising the last part. Earlier saved parts are already available to joined students in the room.");
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The Study Room recording action could not be completed.");
     } finally {
