@@ -1070,8 +1070,8 @@ html[data-theme="dark"] .lecture-hall-history-picker select{background:#172d46!i
 .lecture-hall-presentation-mode-actions button{min-height:29px;padding:6px 12px;border:0;border-radius:7px;background:transparent;color:#dce8f5;font:700 10px Manrope,sans-serif;cursor:pointer}
 .lecture-hall-presentation-mode-actions button.is-active{background:#fff;color:#102d5a}
 .lecture-hall-presentation-live-label{font-size:10px;color:#d5e3f3}
-.lecture-hall-request-stage-button{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:7px 11px;border:1px solid rgba(255,255,255,.25);border-radius:8px;background:#fff;color:#102d5a;font:800 10px Manrope,sans-serif;cursor:pointer;white-space:nowrap}
-.lecture-hall-request-stage-button:disabled{opacity:.58;cursor:default}
+.lecture-hall-join-stage-button{display:inline-flex;align-items:center;justify-content:center;min-height:30px;padding:7px 11px;border:1px solid rgba(255,255,255,.25);border-radius:8px;background:#fff;color:#102d5a;font:800 10px Manrope,sans-serif;cursor:pointer;white-space:nowrap}
+.lecture-hall-join-stage-button:disabled{opacity:.58;cursor:default}
 .lecture-hall-meeting-card.is-whiteboard-active .lecture-hall-stage-wrap{visibility:hidden!important}
 .lecture-hall-whiteboard-stage{position:absolute;z-index:12;inset:96px 0 70px;display:flex;flex-direction:column;min-height:0;padding:12px 14px 10px;background:#f8fafc;color:#102d5a;border-top:1px solid #dce6f2;overflow:hidden}
 .lecture-hall-whiteboard-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;padding:0 2px 9px}
@@ -1082,23 +1082,19 @@ html[data-theme="dark"] .lecture-hall-history-picker select{background:#172d46!i
 .lecture-hall-presentation-canvas{height:auto!important;min-height:0!important;flex:1 1 auto!important;width:100%;background:#fff!important;border:1px solid #d7e1ed!important;border-radius:9px;touch-action:none;box-shadow:0 5px 18px rgba(16,45,90,.05)}
 .lecture-hall-presentation-canvas canvas{width:100%;height:100%;display:block;touch-action:none}
 .lecture-hall-whiteboard-stage .lecture-hall-board-footer{flex:0 0 auto;padding:8px 2px 0;font-size:9px}
-.lecture-hall-stage-requests{display:grid;gap:8px;padding:12px 14px;margin-bottom:12px;border:1px solid #dbe5f0;border-radius:11px;background:#f7faff}
-.lecture-hall-stage-requests>strong{font:800 11px Manrope,sans-serif;color:#173b68}
-.lecture-hall-stage-requests>div{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding-top:7px;border-top:1px solid #e4ebf4;font-size:11px}
-.lecture-hall-stage-requests>div>div{display:flex;gap:6px;flex-wrap:wrap}
-.lecture-hall-stage-requests button,.lecture-hall-participant-permissions button{min-height:30px;padding:6px 9px;border:1px solid #153a6a;border-radius:7px;background:#153a6a;color:#fff;font:700 9px Manrope,sans-serif;cursor:pointer}
-.lecture-hall-stage-requests button.is-secondary,.lecture-hall-participant-permissions button.is-secondary{background:#fff;color:#27496f;border-color:#cbd8e7}
+.lecture-hall-participant-permissions button{min-height:30px;padding:6px 9px;border:1px solid #153a6a;border-radius:7px;background:#153a6a;color:#fff;font:700 9px Manrope,sans-serif;cursor:pointer}
+.lecture-hall-participant-permissions button.is-secondary{background:#fff;color:#27496f;border-color:#cbd8e7}
 .lecture-hall-participant-permissions{display:flex;gap:5px;flex-wrap:wrap;grid-column:2/-1}
 .lecture-hall-attendance-row{display:grid!important;grid-template-columns:32px minmax(100px,1fr) auto auto;align-items:center;gap:8px;padding:12px 0;border-bottom:1px solid #e4ebf3}
 .lecture-hall-attendance-row .lecture-hall-participant-permissions{grid-column:2/-1}
-.lecture-hall-request-stage-button:focus-visible,.lecture-hall-presentation-mode-actions button:focus-visible,.lecture-hall-participant-permissions button:focus-visible,.lecture-hall-stage-requests button:focus-visible{outline:3px solid rgba(79,127,183,.45);outline-offset:2px}
+.lecture-hall-join-stage-button:focus-visible,.lecture-hall-presentation-mode-actions button:focus-visible,.lecture-hall-participant-permissions button:focus-visible{outline:3px solid rgba(79,127,183,.45);outline-offset:2px}
 @media(max-width:760px){
  .lecture-hall-presentation-switcher{top:40px;left:7px;right:7px;min-height:38px;padding:5px 7px;gap:6px}
  .lecture-hall-presentation-switcher>div:first-child span{font-size:7px}
  .lecture-hall-presentation-switcher>div:first-child strong{font-size:10px}
  .lecture-hall-presentation-mode-actions button{min-height:27px;padding:5px 8px;font-size:9px}
  .lecture-hall-presentation-live-label{font-size:8px}
- .lecture-hall-request-stage-button{min-height:27px;padding:5px 7px;font-size:8px}
+ .lecture-hall-join-stage-button{min-height:27px;padding:5px 7px;font-size:8px}
  .lecture-hall-whiteboard-stage{inset:82px 0 76px;padding:8px 7px 7px}
  .lecture-hall-presentation-canvas{min-height:180px!important}
  .lecture-hall-presentation-toolbar{flex-wrap:wrap}
@@ -1107,15 +1103,12 @@ html[data-theme="dark"] .lecture-hall-history-picker select{background:#172d46!i
  .lecture-hall-attendance-row .lecture-hall-person-live,.lecture-hall-attendance-row .lecture-hall-person-away{grid-column:3;grid-row:1}
  .lecture-hall-attendance-row .lecture-hall-participant-permissions{grid-column:2/-1}
 }
-html[data-theme="dark"] .lecture-hall-stage-requests{background:#14253a;border-color:#2e435c}
-html[data-theme="dark"] .lecture-hall-stage-requests>strong{color:#dce8f6}
-html[data-theme="dark"] .lecture-hall-stage-requests>div{border-color:#30445c}
 html[data-theme="dark"] .lecture-hall-attendance-row{border-color:#30445c}
 
 /* Final mobile pass: keep the presentation switcher and whiteboard usable on small screens. */
 .lecture-hall-presentation-switcher{top:58px!important;left:12px!important;right:12px!important;min-height:44px!important}
 .lecture-hall-whiteboard-stage{inset:108px 0 70px!important}
-.lecture-hall-stage-requests button,.lecture-hall-participant-permissions button{min-height:36px!important;padding:8px 11px!important;font-size:10px!important}
+.lecture-hall-participant-permissions button{min-height:36px!important;padding:8px 11px!important;font-size:10px!important}
 .lecture-hall-participant-permissions{width:100%;min-width:0}
 .lecture-hall-attendance-row{min-width:0}
 .lecture-hall-attendance-name{overflow:hidden}
@@ -1130,7 +1123,7 @@ html[data-theme="dark"] .lecture-hall-attendance-row{border-color:#30445c}
  .lecture-hall-presentation-switcher>div:first-child strong{font-size:11px!important;line-height:1.2!important}
  .lecture-hall-presentation-mode-actions{grid-column:2!important;justify-self:end!important;gap:3px!important}
  .lecture-hall-presentation-mode-actions button{min-height:34px!important;padding:7px 11px!important;font-size:10px!important}
- .lecture-hall-presentation-switcher .lecture-hall-request-stage-button{
+ .lecture-hall-presentation-switcher .lecture-hall-join-stage-button{
   grid-column:1/-1!important;width:100%!important;min-height:36px!important;padding:8px 10px!important;
   font-size:10px!important;
  }
@@ -1144,9 +1137,6 @@ html[data-theme="dark"] .lecture-hall-attendance-row{border-color:#30445c}
  .lecture-hall-attendance-row .lecture-hall-attendance-name{grid-column:2!important}
  .lecture-hall-attendance-row .lecture-hall-person-live,.lecture-hall-attendance-row .lecture-hall-person-away{grid-column:2!important;grid-row:auto!important;justify-self:start!important}
  .lecture-hall-attendance-row .lecture-hall-participant-permissions{grid-column:2!important;display:flex!important;gap:6px!important;flex-wrap:wrap!important}
- .lecture-hall-stage-requests>div{align-items:flex-start!important;flex-direction:column!important}
- .lecture-hall-stage-requests>div>div{width:100%!important;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
- .lecture-hall-stage-requests button{width:100%!important;min-height:38px!important}
 }
 @media(max-width:390px){
  .lecture-hall-presentation-switcher{gap:5px!important;padding:6px!important}
