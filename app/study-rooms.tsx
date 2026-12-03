@@ -608,8 +608,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     const participants = meetingInstanceRef.current?.participants;
     const joined = participants?.joined;
     if (!joined?.on || !participants?.subscribe || !participants?.unsubscribe) return;
-    const onParticipantJoined = (participant: RealtimeKitParticipant) => {
-      const id = participant.id;
+    const onParticipantJoined = (participant?: RealtimeKitParticipant) => {
+      const id = participant?.id;
       if (!id || id === meetingInstanceRef.current?.self?.id) return;
       void Promise.resolve(participants.subscribe([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
