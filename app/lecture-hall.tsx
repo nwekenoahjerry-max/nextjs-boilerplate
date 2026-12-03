@@ -93,6 +93,8 @@ function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, width: nu
 
 export default function LectureHall({ userName, isActive = true }: { userName: string; isActive?: boolean }) {
   const [sessions, setSessions] = useState<LectureSession[]>([]);
+  const [sessionSearch, setSessionSearch] = useState("");
+  const [sessionStatusFilter, setSessionStatusFilter] = useState<"all" | "live" | "upcoming" | "past">("all");
   const [loading, setLoading] = useState(true);
   const [canCreate, setCanCreate] = useState(false);
   const [providerReady, setProviderReady] = useState(false);
@@ -468,6 +470,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
     let stateHandler: ((event: Event) => void) | null = null;
     let socketHandler: ((payload: { state?: string }) => void) | null = null;
+    let moreMenuCleanup: (() => void) | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
@@ -558,16 +561,21 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
           '<div class="lecture-hall-control-group lecture-hall-control-devices">',
-            '<div class="lecture-hall-control-item"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="mic"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="camera"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-main">',
-            '<div class="lecture-hall-control-item"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
-            '<div class="lecture-hall-control-item"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>\n            <div class="lecture-hall-control-item"><rtk-pip-toggle title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="share"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="chat"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="polls"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="people"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<button type="button" class="lecture-hall-more-trigger" data-more-toggle aria-expanded="false" aria-controls="lecture-hall-more-menu" aria-haspopup="true"><span aria-hidden="true">•••</span><span>More</span></button>',
+            '<div class="lecture-hall-more-menu" id="lecture-hall-more-menu" role="group" aria-label="More lecture controls" hidden></div>',
           '</div>',
-          '<div class="lecture-hall-control-group lecture-hall-control-exit"><button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button></div>',
+          '<div class="lecture-hall-control-group lecture-hall-control-exit">',
+            '<div class="lecture-hall-control-item" data-lecture-control="pip"><rtk-pip-toggle title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
+            '<button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button>',
+          '</div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-live-title]");
@@ -580,6 +588,70 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         });
       });
       content.querySelector("[data-leave]")?.addEventListener("click", () => void leaveLecture());
+
+      const moreMenu = content.querySelector("#lecture-hall-more-menu") as HTMLDivElement | null;
+      const moreButton = content.querySelector("[data-more-toggle]") as HTMLButtonElement | null;
+      if (moreMenu && moreButton) {
+        const controlItems = Array.from(content.querySelectorAll<HTMLElement>("[data-lecture-control]"));
+        const controlOrigins = new Map<HTMLElement, { parent: Node; nextSibling: Node | null }>();
+        for (const item of controlItems) {
+          if (item.parentNode) controlOrigins.set(item, { parent: item.parentNode, nextSibling: item.nextSibling });
+        }
+        const responsiveControlMedia = window.matchMedia("(max-width: 760px)");
+        const syncResponsiveControls = () => {
+          const compact = responsiveControlMedia.matches;
+          const mobileMore = new Set(["share", "polls", "people", "pip"]);
+          for (const item of controlItems) {
+            const name = item.dataset.lectureControl || "";
+            const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
+            const origin = controlOrigins.get(item);
+            if (moveToMore) {
+              if (item.parentNode !== moreMenu) moreMenu.append(item);
+            } else if (origin && item.parentNode !== origin.parent) {
+              const anchor = origin.nextSibling?.parentNode === origin.parent ? origin.nextSibling : null;
+              origin.parent.insertBefore(item, anchor);
+            }
+          }
+        };
+        syncResponsiveControls();
+        responsiveControlMedia.addEventListener("change", syncResponsiveControls);
+
+        const closeMoreMenu = () => {
+          moreMenu.hidden = true;
+          moreButton.setAttribute("aria-expanded", "false");
+          moreButton.classList.remove("is-active");
+          document.removeEventListener("pointerdown", onOutsidePointer, true);
+          document.removeEventListener("keydown", onMoreKeyDown, true);
+        };
+        const onOutsidePointer = (event: Event) => {
+          const path = event.composedPath();
+          if (path.includes(moreMenu) || path.includes(moreButton)) return;
+          closeMoreMenu();
+        };
+        const onMoreKeyDown = (event: KeyboardEvent) => {
+          if (event.key === "Escape" && !moreMenu.hidden) {
+            event.preventDefault();
+            closeMoreMenu();
+            moreButton.focus();
+          }
+        };
+        const onMoreClick = (event: Event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!moreMenu.hidden) { closeMoreMenu(); return; }
+          moreMenu.hidden = false;
+          moreButton.setAttribute("aria-expanded", "true");
+          moreButton.classList.add("is-active");
+          document.addEventListener("pointerdown", onOutsidePointer, true);
+          document.addEventListener("keydown", onMoreKeyDown, true);
+        };
+        moreButton.addEventListener("click", onMoreClick);
+        moreMenuCleanup = () => {
+          closeMoreMenu();
+          responsiveControlMedia.removeEventListener("change", syncResponsiveControls);
+          moreButton.removeEventListener("click", onMoreClick);
+        };
+      }
       // Attendance begins only after RealtimeKit confirms that the user is in the room.
       void fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/presence", {
         method: "POST", headers: { "Accept": "application/json" }
@@ -664,6 +736,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     return () => {
       cancelled = true;
       try {
+        moreMenuCleanup?.();
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
           else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
@@ -961,9 +1034,22 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   };
 
   const activePage = currentPage(board);
-  const upcoming = sessions.filter(item => item.status === "scheduled");
-  const live = sessions.filter(item => item.status === "live");
-  const past = sessions.filter(item => item.status === "ended" || item.status === "cancelled");
+  const allLive = sessions.filter(item => item.status === "live");
+  const allUpcoming = sessions.filter(item => item.status === "scheduled");
+  const allPast = sessions.filter(item => item.status === "ended" || item.status === "cancelled");
+  const searchNeedle = sessionSearch.trim().toLocaleLowerCase();
+  const filteredSessions = sessions.filter(item => {
+    const values = [item.title, item.topic, item.description, item.lecturer_name];
+    const matchesSearch = !searchNeedle || values.some(value => typeof value === "string" && value.toLocaleLowerCase().includes(searchNeedle));
+    const matchesStatus = sessionStatusFilter === "all"
+      || (sessionStatusFilter === "live" && item.status === "live")
+      || (sessionStatusFilter === "upcoming" && item.status === "scheduled")
+      || (sessionStatusFilter === "past" && (item.status === "ended" || item.status === "cancelled"));
+    return matchesSearch && matchesStatus;
+  });
+  const upcoming = filteredSessions.filter(item => item.status === "scheduled");
+  const live = filteredSessions.filter(item => item.status === "live");
+  const past = filteredSessions.filter(item => item.status === "ended" || item.status === "cancelled");
   const lectureRecordings = sessions.filter(item => Boolean(item.recording_url));
 
   return (
@@ -977,26 +1063,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <div className="lecture-hall-hero-actions">
               {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
               <a className="lecture-hall-outline" href="#lecture-hall-recordings">My recordings <span aria-hidden="true">↓</span></a>
-              {canCreate && <button type="button" className="lecture-hall-outline lecture-hall-drive-connect" onClick={() => {
-                if (driveConnected) return;
-                try {
-                  const authorisation = beginGoogleDriveAuthorisation();
-                  if (authorisation) void authorisation.then(connection => {
-                    setDriveConnected(true);
-                    setDriveEmail(connection.email);
-                    setNotice("Google Drive is connected. You can now save permanent copies of recordings.");
-                  }).catch(error => setPageError(error instanceof Error ? error.message : "Google Drive could not be connected."));
-                } catch (error) {
-                  setPageError(error instanceof Error ? error.message : "Google Drive could not be connected.");
-                }
-              }} disabled={driveLoading || !driveAuthReady || !driveClientId || driveConnected}>
-                {driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive linked · Optional copies" : !driveAuthReady ? "Loading secure Google connection…" : "Link Google Drive (optional)"}
-              </button>}
               <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
             </div>
-            {canCreate && <p className="lecture-hall-drive-caption">{driveConnected
-              ? "Google Drive is linked for optional permanent copies: " + (driveEmail || "your Google account") + ". Recording and seven-day playback work without it."
-              : "Recording works without Google Drive. Link it only when you want to save a permanent personal copy."}</p>}
           </div>
           <div className="lecture-hall-hero-art" aria-hidden="true">
             <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
@@ -1006,11 +1074,48 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         </header>
 
 
-        <div className="lecture-hall-stat-grid">
-          <article><span className="lecture-hall-stat-icon">◉</span><div><strong>{live.length}</strong><span>Live now</span></div></article>
-          <article><span className="lecture-hall-stat-icon">▣</span><div><strong>{upcoming.length}</strong><span>Upcoming lectures</span></div></article>
-          <article><span className="lecture-hall-stat-icon">♧</span><div><strong>{sessions.length}</strong><span>In your lecture list</span></div></article>
+        <div className="lecture-hall-stat-grid" aria-label="Lecture overview">
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">◉</span><div><strong>{allLive.length}</strong><span>Live now</span></div></article>
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">▣</span><div><strong>{allUpcoming.length}</strong><span>Upcoming</span></div></article>
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">♧</span><div><strong>{sessions.length}</strong><span>Total sessions</span></div></article>
         </div>
+
+
+
+        {pageError && <div className="lecture-hall-alert" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}>Dismiss</button></div>}
+        {notice && <div className="lecture-hall-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
+        {!providerReady && <div className="lecture-hall-setup-alert"><strong>Lecture connection needs attention</strong><p>The server could not verify the webinar presets. Ask the ClerkME administrator to check the RealtimeKit credential and webinar preset configuration before starting a new session.</p></div>}
+
+        <div className="lecture-hall-section-heading">
+          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
+          <div className="lecture-hall-heading-actions">
+            <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
+          </div>
+        </div>
+
+        {sessions.length > 0 && <div className="lecture-hall-filters" role="search" aria-label="Search and filter lectures">
+          <label className="lecture-hall-search" htmlFor="lecture-hall-search">
+            <span aria-hidden="true">⌕</span>
+            <input id="lecture-hall-search" type="search" value={sessionSearch}
+              onChange={event => setSessionSearch(event.target.value)}
+              placeholder="Search by lecture, topic or lecturer" autoComplete="off"/>
+            {sessionSearch && <button type="button" onClick={() => setSessionSearch("")} aria-label="Clear lecture search">×</button>}
+          </label>
+          <div className="lecture-hall-filter-options" role="group" aria-label="Filter lectures by status">
+            <button type="button" className={sessionStatusFilter === "all" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "all"} onClick={() => setSessionStatusFilter("all")}>All <span>{sessions.length}</span></button>
+            <button type="button" className={sessionStatusFilter === "live" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "live"} onClick={() => setSessionStatusFilter("live")}>Live <span>{allLive.length}</span></button>
+            <button type="button" className={sessionStatusFilter === "upcoming" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "upcoming"} onClick={() => setSessionStatusFilter("upcoming")}>Upcoming <span>{allUpcoming.length}</span></button>
+            <button type="button" className={sessionStatusFilter === "past" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "past"} onClick={() => setSessionStatusFilter("past")}>Past <span>{allPast.length}</span></button>
+          </div>
+        </div>}
+        {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading your lecture hall…</strong></div>
+          : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
+          : filteredSessions.length === 0 ? <div className="lecture-hall-empty-state lecture-hall-filter-empty"><span className="lecture-hall-empty-icon">⌕</span><h3>No lectures match those filters</h3><p>Try another search term or show all lecture sessions.</p><button type="button" className="lecture-hall-outline" onClick={() => { setSessionSearch(""); setSessionStatusFilter("all"); }}>Clear filters</button></div>
+          : <div className="lecture-hall-session-groups">
+              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {past.length > 0 && <section><div className="lecture-hall-subheading"><h3>Recent sessions</h3><span>{past.length} past</span></div><div className="lecture-hall-session-grid">{past.slice(0, 6).map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+            </div>}
 
         <section className="lecture-hall-recordings" id="lecture-hall-recordings" aria-labelledby="lecture-hall-recordings-title">
           <div className="lecture-hall-section-heading">
@@ -1036,26 +1141,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           )}
         </section>
 
-        {pageError && <div className="lecture-hall-alert" role="alert">{pageError}<button type="button" onClick={() => setPageError("")}>Dismiss</button></div>}
-        {notice && <div className="lecture-hall-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")}>Dismiss</button></div>}
-        {!providerReady && <div className="lecture-hall-setup-alert"><strong>Lecture connection needs attention</strong><p>The server could not verify the webinar presets. Ask the ClerkME administrator to check the RealtimeKit credential and webinar preset configuration before starting a new session.</p></div>}
-
-        <div className="lecture-hall-section-heading">
-          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
-          <div className="lecture-hall-heading-actions">
-            <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
-          </div>
-        </div>
-
-        {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading your lecture hall…</strong></div>
-          : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
-          : <div className="lecture-hall-session-groups">
-              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {past.length > 0 && <section><div className="lecture-hall-subheading"><h3>Recent sessions</h3><span>{past.length} past</span></div><div className="lecture-hall-session-grid">{past.slice(0, 6).map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-            </div>}
-
-        <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
+                <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
       </> : <div className="lecture-hall-live-workspace">
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => void leaveLecture()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>

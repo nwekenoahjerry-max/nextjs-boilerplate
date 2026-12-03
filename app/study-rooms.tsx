@@ -1479,20 +1479,53 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       addMoreAction("rtk-settings-toggle", "Settings");
       addMoreAction("rtk-pip-toggle", "Picture in picture");
       if (joinSession.role === "host") {
+        const hostToolsHeading = document.createElement("div");
+        hostToolsHeading.className = "study-rooms-menu-section-label";
+        hostToolsHeading.textContent = "HOST TOOLS";
+        moreMenu.append(hostToolsHeading);
+
         const inviteAction = document.createElement("button");
         inviteAction.type = "button";
         inviteAction.className = "study-rooms-extra-button";
         inviteAction.textContent = "＋ Invite classmates";
         inviteAction.addEventListener("click", () => void createRoomInvite(activeRoomId, joinSession.title));
-        moreMenu?.append(inviteAction);
+        moreMenu.append(inviteAction);
+
+        const cohostAction = document.createElement("button");
+        cohostAction.type = "button";
+        cohostAction.className = "study-rooms-extra-button";
+        cohostAction.textContent = "♙ Manage co-hosts";
+        cohostAction.setAttribute("aria-expanded", String(cohostPanelOpen));
+        cohostAction.addEventListener("click", () => {
+          void toggleCohostPanel();
+          closeMoreMenu();
+        });
+        moreMenu.append(cohostAction);
       }
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
-      // Keep secondary controls in More on every screen size so the primary
-      // toolbar has a consistent Zoom-style layout on phones, tablets and desktop.
+
+      // Keep the full collaboration toolbar on desktop, then condense mobile
+      // to audio, video, chat, More and Leave. Polls stay in More at all sizes.
+      const responsiveControlMedia = window.matchMedia("(max-width: 850px)");
+      const controlOrigins = new Map<HTMLElement, { parent: Node; nextSibling: Node | null }>();
       ["rtk-screen-share-toggle", "rtk-polls-toggle", "rtk-participants-toggle"].forEach(selector => {
         const control = content.querySelector(selector) as HTMLElement | null;
-        if (control && moreMenu) moreMenu.append(control);
+        if (control?.parentNode) controlOrigins.set(control, { parent: control.parentNode, nextSibling: control.nextSibling });
       });
+      const syncResponsiveControls = () => {
+        const compact = responsiveControlMedia.matches;
+        for (const [control, origin] of controlOrigins) {
+          const moveToMore = compact || control.matches("rtk-polls-toggle");
+          if (moveToMore) {
+            if (control.parentNode !== moreMenu) moreMenu.append(control);
+          } else if (control.parentNode !== origin.parent) {
+            const anchor = origin.nextSibling?.parentNode === origin.parent ? origin.nextSibling : null;
+            origin.parent.insertBefore(control, anchor);
+          }
+        }
+      };
+      syncResponsiveControls();
+      responsiveControlMedia.addEventListener("change", syncResponsiveControls);
 
       meetingContent.replaceChildren(content);
 
@@ -1575,6 +1608,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         window.removeEventListener("resize", positionMoreMenu);
         window.removeEventListener("scroll", positionMoreMenu, true);
         moreButton?.removeEventListener("click", onMoreMenuButtonClick);
+        responsiveControlMedia.removeEventListener("change", syncResponsiveControls);
         moreMenu.remove();
       };
 
@@ -2145,8 +2179,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             </div>
             <div className="study-rooms-bottom-dock-actions">
               {joinSession.role === "host" && <>
-                <button type="button" className="study-rooms-dock-button" onClick={() => void createRoomInvite(activeRoomId, joinSession.title)} disabled={!activeRoomId || inviteRoomId === activeRoomId}>{inviteRoomId === activeRoomId ? "Preparing link…" : "＋ Invite classmates"}</button>
-                <button type="button" className={"study-rooms-dock-button" + (cohostPanelOpen ? " is-active" : "")} onClick={() => void toggleCohostPanel()} aria-expanded={cohostPanelOpen}>♙ Co-hosts</button>
                 <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}
@@ -2167,13 +2199,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <div className="study-rooms-hero-copy">
               <span className="study-rooms-eyebrow">LEARN TOGETHER · TEACH TOGETHER</span>
               <h1>Study Rooms</h1>
-              <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Meet classmates, lead revision sessions, present lectures and work through clinical topics together — all inside ClerkME.</p>
+              <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Focus with classmates, lead peer revision and work through clinical topics together in real time.</p>
               <div className="study-rooms-hero-actions">
                 <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
                 <a href="#study-rooms-recordings" className="study-rooms-quiet-link">My recordings <span>↓</span></a>
                 <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
               </div>
-              <p className="study-rooms-recording-access-note">Recordings are shared automatically with students who joined the room. No student Drive connection is needed. If Google asks you to sign in when watching, use the email registered on your ClerkME account.</p>
             </div>
             <div className="study-rooms-hero-visual" aria-hidden="true">
               <div className="study-rooms-orbit study-rooms-orbit-one"/>
@@ -2201,49 +2232,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <div><strong>{upcomingCount}</strong><span>Upcoming</span></div>
           </div>
 
-          <section className="study-rooms-feature-grid" aria-label="Study room features">
-            <article><span className="study-rooms-feature-icon">▣</span><strong>Video & audio</strong><p>Camera, microphone, speaker and device controls.</p></article>
-            <article><span className="study-rooms-feature-icon">▤</span><strong>Present together</strong><p>Share your screen, slides, lecture notes and resources.</p></article>
-            <article><span className="study-rooms-feature-icon">☷</span><strong>Collaborate</strong><p>In-call chat, participant list, polls and room controls.</p></article>
-            <article><span className="study-rooms-feature-icon">◷</span><strong>Structured sessions</strong><p>Schedule meetings, invite classmates and keep a room history.</p></article>
-          </section>
 
-          <section className="study-rooms-list-section study-rooms-recordings-section" id="study-rooms-recordings" aria-labelledby="study-rooms-recordings-title">
-            <div className="study-rooms-section-heading">
-              <div>
-                <span className="study-rooms-eyebrow">READY TO WATCH</span>
-                <h2 id="study-rooms-recordings-title">Your recordings</h2>
-                <p>Watch or download recordings from rooms you joined. ClerkMe keeps each video in private storage for seven days; save a copy to your Google Drive to keep it permanently.</p>
-              </div>
-              <span className="study-rooms-recordings-count">{recordings.length} available</span>
-            </div>
-            {recordings.length ? (
-              <div className="study-rooms-recordings-grid">
-                {recordings.map(room => <article className="study-rooms-recording-card" key={room.id}>
-                  <div className="study-rooms-recording-card-icon" aria-hidden="true">▶</div>
-                  <div className="study-rooms-recording-card-copy">
-                    <span className="study-rooms-recording-card-label">STUDY ROOM RECORDING</span>
-                    <strong>{room.title}</strong>
-                    <small>{dateLabel(room.ends_at, room.timezone)} · Host: {room.host_name}</small>
-                  </div>
-                  <div className="study-rooms-recording-card-actions">
-                    <a className="study-rooms-recording-card-watch" href={room.recording_url || "#"} target="_blank" rel="noreferrer">Watch <span aria-hidden="true">↗</span></a>
-                    {room.recording_url && <a className="study-rooms-recording-card-watch" href={room.recording_url + "?download=1"}>Download</a>}
-                    {room.recording_drive_copy_status === "completed" && room.recording_drive_copy_url
-                      ? <a className="study-rooms-recording-card-watch" href={room.recording_drive_copy_url} target="_blank" rel="noreferrer">My Drive copy</a>
-                      : <button type="button" className="study-rooms-recording-card-watch" onClick={() => void saveRoomRecordingToDrive(room.id)} disabled={driveCopyBusyId === room.id || ["queued", "processing", "retry"].includes(room.recording_drive_copy_status || "")}>{driveCopyBusyId === room.id || ["queued", "processing", "retry"].includes(room.recording_drive_copy_status || "") ? "Saving…" : "Save to Drive"}</button>}
-                    {room.recording_expires_at && <small className="study-rooms-recording-expires">Available until {new Date(room.recording_expires_at * 1000).toLocaleString("en-GB")}</small>}
-                  </div>
-                </article>)}
-              </div>
-            ) : (
-              <div className="study-rooms-recordings-empty">
-                <span aria-hidden="true">▣</span>
-                <strong>No recordings yet</strong>
-                <p>After you join a recorded Study Room, its video will appear here automatically once the host's upload and access sharing are complete. You will not need to connect Google Drive. If prompted by Google when watching, use the email registered on ClerkME.</p>
-              </div>
-            )}
-          </section>
 
           <section className="study-rooms-list-section" id="study-rooms-list">
             <div className="study-rooms-section-heading">
@@ -2328,7 +2317,44 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             </div>
           </section>}
 
-          <p className="study-rooms-footnote">ClerkME Study Rooms are for education and collaboration. Do not upload, discuss or record real patient-identifiable information.</p>
+          <section className="study-rooms-list-section study-rooms-recordings-section" id="study-rooms-recordings" aria-labelledby="study-rooms-recordings-title">
+            <div className="study-rooms-section-heading">
+              <div>
+                <span className="study-rooms-eyebrow">READY TO WATCH</span>
+                <h2 id="study-rooms-recordings-title">Your recordings</h2>
+                <p>Watch or download sessions you joined directly in ClerkMe for seven days; you do not need to connect Google Drive to watch. Save a personal Drive copy to keep a recording for longer.</p>
+              </div>
+              <span className="study-rooms-recordings-count">{recordings.length} available</span>
+            </div>
+            {recordings.length ? (
+              <div className="study-rooms-recordings-grid">
+                {recordings.map(room => <article className="study-rooms-recording-card" key={room.id}>
+                  <div className="study-rooms-recording-card-icon" aria-hidden="true">▶</div>
+                  <div className="study-rooms-recording-card-copy">
+                    <span className="study-rooms-recording-card-label">STUDY ROOM RECORDING</span>
+                    <strong>{room.title}</strong>
+                    <small>{dateLabel(room.ends_at, room.timezone)} · Host: {room.host_name}</small>
+                  </div>
+                  <div className="study-rooms-recording-card-actions">
+                    <a className="study-rooms-recording-card-watch" href={room.recording_url || "#"} target="_blank" rel="noreferrer">Watch <span aria-hidden="true">↗</span></a>
+                    {room.recording_url && <a className="study-rooms-recording-card-watch" href={room.recording_url + "?download=1"}>Download</a>}
+                    {room.recording_drive_copy_status === "completed" && room.recording_drive_copy_url
+                      ? <a className="study-rooms-recording-card-watch" href={room.recording_drive_copy_url} target="_blank" rel="noreferrer">My Drive copy</a>
+                      : <button type="button" className="study-rooms-recording-card-watch" onClick={() => void saveRoomRecordingToDrive(room.id)} disabled={driveCopyBusyId === room.id || ["queued", "processing", "retry"].includes(room.recording_drive_copy_status || "")}>{driveCopyBusyId === room.id || ["queued", "processing", "retry"].includes(room.recording_drive_copy_status || "") ? "Saving…" : "Save to Drive"}</button>}
+                    {room.recording_expires_at && <small className="study-rooms-recording-expires">Available until {new Date(room.recording_expires_at * 1000).toLocaleString("en-GB")}</small>}
+                  </div>
+                </article>)}
+              </div>
+            ) : (
+              <div className="study-rooms-recordings-empty">
+                <span aria-hidden="true">▣</span>
+                <strong>No recordings yet</strong>
+                <p>After you join a recorded Study Room, its video will appear here automatically once the host's upload and access sharing are complete. You will not need to connect Google Drive. If prompted by Google when watching, use the email registered on ClerkME.</p>
+              </div>
+            )}
+          </section>
+
+                  <p className="study-rooms-footnote">ClerkME Study Rooms are for education and collaboration. Do not upload, discuss or record real patient-identifiable information.</p>
         </>
       )}
 
