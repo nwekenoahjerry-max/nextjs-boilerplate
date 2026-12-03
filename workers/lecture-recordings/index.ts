@@ -350,10 +350,11 @@ async function processDriveCopy(env: any) {
 
 async function expireStudyRoomRecordingSegments(env: any) {
   const rows = await env.DB.prepare(
-    "SELECT seg.recording_id, seg.room_id, seg.recording_r2_key, " +
-    "EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = room.owner_id AND cp.status = 'completed') AS has_drive_copy " +
-    "FROM study_room_recording_segments seg JOIN study_rooms room ON room.id = seg.room_id " +
+    "SELECT seg.recording_id, seg.room_id, seg.recording_r2_key FROM study_room_recording_segments seg " +
+    "JOIN study_rooms room ON room.id = seg.room_id " +
     "WHERE seg.recording_r2_key IS NOT NULL AND seg.recording_expires_at <= unixepoch() " +
+    "AND (EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = room.owner_id AND cp.status = 'completed') " +
+    "OR NOT EXISTS (SELECT 1 FROM google_drive_connections gdc WHERE gdc.user_id = room.owner_id)) " +
     "ORDER BY seg.recording_expires_at ASC LIMIT 50"
   ).all();
   for (const row of rows.results || []) {
@@ -363,17 +364,11 @@ async function expireStudyRoomRecordingSegments(env: any) {
       console.error("[ClerkME recordings] Study Room segment expiry delete failed.", error instanceof Error ? error.message : "Unknown error");
       continue;
     }
-    const archived = Boolean(row.has_drive_copy);
-    const expiryMessage = archived ? null : "The seven-day temporary recording window expired before a permanent Google Drive copy was completed.";
+    // The host's completed Drive copy remains available as the permanent
+    // archive; the private R2 copy is removed after its seven-day window.
     await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET recording_r2_key = NULL, status = ?, recording_error = ?, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
-    ).bind(archived ? "archived" : "expired", expiryMessage, row.room_id, row.recording_id).run();
-    if (!archived) {
-      await env.DB.prepare(
-        "UPDATE recording_drive_copies SET status = 'failed', error = ?, locked_until = NULL, updated_at = unixepoch() " +
-        "WHERE recording_type = 'study_room' AND recording_id = ? AND status IN ('queued','processing','retry')"
-      ).bind(expiryMessage, row.recording_id).run();
-    }
+      "UPDATE study_room_recording_segments SET recording_r2_key = NULL, status = 'archived', recording_error = NULL, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
+    ).bind(row.room_id, row.recording_id).run();
   }
 }
 
