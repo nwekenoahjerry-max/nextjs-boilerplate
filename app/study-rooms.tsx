@@ -230,7 +230,7 @@ function loadClassicScript(id: string, src: string, timeoutMs = 16_000): Promise
   });
 }
 
-function loadUiModule(url: string, timeoutMs = 18_000): Promise<void> {
+function loadUiModule(url: string, timeoutMs = 32_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const id = "clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION;
     document.getElementById(id)?.remove();
@@ -239,7 +239,7 @@ function loadUiModule(url: string, timeoutMs = 18_000): Promise<void> {
     script.type = "module";
     script.textContent = [
       'import { defineCustomElements } from ' + JSON.stringify(url) + ';',
-      "defineCustomElements();"
+      "await Promise.resolve(defineCustomElements());"
     ].join("\n");
     let settled = false;
     const finish = (error?: Error) => {
@@ -256,9 +256,9 @@ function loadUiModule(url: string, timeoutMs = 18_000): Promise<void> {
       }
     };
     const onLoad = () => finish();
-    const onError = () => finish(new Error("RealtimeKit UI module could not be loaded."));
+    const onError = () => finish(new Error("The meeting interface could not be loaded."));
     const timeout = window.setTimeout(
-      () => finish(new Error("RealtimeKit UI module took too long to respond.")),
+      () => finish(new Error("The meeting interface did not finish loading.")),
       timeoutMs
     );
     script.addEventListener("load", onLoad, { once: true });
@@ -295,8 +295,7 @@ async function loadRealtimeKitComponents(): Promise<void> {
     "rtk-participants-audio", "rtk-dialog-manager",
     "rtk-mic-toggle", "rtk-camera-toggle", "rtk-screen-share-toggle",
     "rtk-chat-toggle", "rtk-polls-toggle", "rtk-participants-toggle",
-    "rtk-fullscreen-toggle", "rtk-settings-toggle",
-    "rtk-pip-toggle", "rtk-recording-toggle", "rtk-mute-all-button", "rtk-leave-button"
+    "rtk-settings-toggle", "rtk-pip-toggle", "rtk-mute-all-button"
   ];
   if (requiredComponents.every(tag => Boolean(customElements.get(tag)))) return;
 
@@ -311,12 +310,13 @@ async function loadRealtimeKitComponents(): Promise<void> {
       await Promise.all(requiredComponents.map(tag => withTimeout(
         customElements.whenDefined(tag),
         10_000,
-        "RealtimeKit component " + tag + " did not register."
+        "A required meeting control did not register."
       )));
       if (requiredComponents.every(tag => Boolean(customElements.get(tag)))) return;
     } catch (error) {
       lastError = error;
       document.getElementById("clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION)?.remove();
+      if (requiredComponents.every(tag => Boolean(customElements.get(tag)))) return;
     }
   }
   throw lastError instanceof Error ? lastError : new Error("RealtimeKit meeting components are temporarily unavailable.");
@@ -1856,9 +1856,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           const nested = info.error && typeof info.error === "object" ? info.error as Record<string, unknown> : {};
           const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a client connection error.");
           const code = String(info.code || nested.code || "");
-          const safe = (message + (code ? " (code " + code + ")" : ""))
-            .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
-            .slice(0, 220);
+          const safe = /RealtimeKit UI module|meeting interface did not finish loading|required meeting control did not register/i.test(message)
+            ? "The meeting controls are taking longer to load. Check your connection and reconnect to the room."
+            : (message + (code ? " (code " + code + ")" : ""))
+              .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
+              .slice(0, 220);
           console.error("[ClerkME Study Rooms] RealtimeKit ClientError.", { code, message: safe });
           showSetupJoinFeedback(safe);
         };
