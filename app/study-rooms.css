@@ -4035,3 +4035,16 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
 @media(prefers-reduced-motion:reduce) {
   .study-rooms-modal-backdrop,.study-rooms-create-modal {animation:none!important}
 }
+
+/* Ensure the Drive disclosure sits below, not beside, the phone action row. */
+@media(max-width:850px) {
+  .study-rooms-live-shell .study-rooms-bottom-dock:has(.study-rooms-host-drive-panel) {
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-areas:"info" "actions" "drive"!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock .study-rooms-host-drive-panel {
+    width:100%!important;
+    max-width:100%!important;
+    min-width:0!important;
+  }
+}
