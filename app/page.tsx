@@ -736,8 +736,11 @@ export default function Home() {
   const mobileAccountCloseRef = useRef<HTMLButtonElement>(null);
   const selectSection = (id: string, messagingSection?: "chats"|"connections") => {
     if (id !== active) {
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+      // Reset the actual workspace scroll surface instantly. Smooth scrolling
+      // here made the dashboard appear to drag down and then snap back.
+      const mainArea = document.querySelector<HTMLElement>(".main-area");
+      if (mainArea) mainArea.scrollTop = 0;
+      window.scrollTo(0, 0);
     }
     setActive(id);
     setVisitedSections(current => current.has(id) ? current : new Set(current).add(id));
@@ -1062,6 +1065,9 @@ export default function Home() {
       if (!data?.user || typeof data.user.id !== "string") {
         throw new Error("ClerkME received an incomplete session response. Please try again.");
       }
+      // Clear any browser-restored scroll position while the session gate is
+      // still covering the page, so the authenticated home never visibly jumps.
+      window.scrollTo(0, 0);
       rememberVerifiedSession();
       setAuthSessionExpired(false);
       setAuthUser(data.user);
@@ -1072,6 +1078,14 @@ export default function Home() {
     } finally {
       setAuthLoading(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const previousScrollRestoration = window.history.scrollRestoration;
+    window.history.scrollRestoration = "manual";
+    return () => {
+      window.history.scrollRestoration = previousScrollRestoration;
+    };
   }, []);
 
   useEffect(() => {

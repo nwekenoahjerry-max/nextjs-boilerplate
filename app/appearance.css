@@ -2864,3 +2864,23 @@ html[data-theme="dark"] .profile-page .profile-card .profile-search-picker-optio
 .session-check-logo-loader {
   animation: none !important;
 }
+
+/* Keep the authenticated dashboard anchored at the top instead of browser
+   scroll restoration or scroll anchoring moving it during hydration. */
+html,
+body,
+.app-shell,
+.app-shell .main-area,
+.app-shell .content {
+  scroll-behavior:auto!important;
+}
+.app-shell.home-overview-shell,
+.app-shell.home-overview-shell .main-area,
+.app-shell.home-overview-shell .content,
+.app-shell.home-overview-shell .home-dashboard-card {
+  overflow-anchor:none!important;
+}
+.app-shell.home-overview-shell .home-dashboard-refresh {
+  animation:none!important;
+  transform:none!important;
+}
