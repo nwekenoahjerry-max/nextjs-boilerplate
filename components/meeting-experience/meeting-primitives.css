@@ -317,3 +317,25 @@
   .meeting-data-saver,
   .meeting-sheet-backdrop { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
+
+/* The Green Room wrapper deliberately remains mounted after Join so that the
+   imperative RealtimeKit provider is never detached during a lobby transition. */
+.meeting-green-room.is-live {
+  display: contents;
+  min-height: 0;
+  padding: 0;
+  background: transparent;
+}
+.meeting-green-room.is-live .meeting-green-room__card {
+  display: contents;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.meeting-green-room.is-live .meeting-green-room__brand,
+.meeting-green-room.is-live .meeting-green-room__intro,
+.meeting-green-room.is-live .meeting-green-room__privacy { display: none; }
+.meeting-green-room.is-live .meeting-green-room__devices { display: contents; padding: 0; border: 0; background: transparent; }
