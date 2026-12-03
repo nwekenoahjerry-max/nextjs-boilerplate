@@ -7,9 +7,10 @@ import {
   useId,
   useRef,
   useState,
-  type KeyboardEvent as ReactKeyboardEvent,
+  type FormEvent,
   type PointerEvent as ReactPointerEvent,
-  type ReactNode
+  type ReactNode,
+  type RefObject
 } from "react";
 
 export type MeetingLayoutMode = "study-room" | "lecture-hall";
@@ -119,8 +120,6 @@ export function MobileBottomSheet({
   const [expanded, setExpanded] = useState(initialSnap === "expanded");
   const pointerStartY = useRef<number | null>(null);
   const pointerDeltaY = useRef(0);
-  const sheetRef = useRef<HTMLElement>(null);
-
   useEffect(() => {
     if (!open) return;
     setExpanded(initialSnap === "expanded");
@@ -168,7 +167,6 @@ export function MobileBottomSheet({
       }}
     >
       <section
-        ref={sheetRef}
         className={`meeting-mobile-sheet ${expanded ? "is-expanded" : "is-peek"} ${className}`.trim()}
         role="dialog"
         aria-modal="true"
@@ -271,7 +269,7 @@ export function LectureQAManager({
   isLecturer: boolean;
   draft?: string;
   onDraftChange?: (value: string) => void;
-  onSubmit?: (event: React.FormEvent<HTMLFormElement>) => void;
+  onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
   onVote?: (question: MeetingQuestion) => void;
   onModerate?: (question: MeetingQuestion, status: "answered" | "dismissed") => void;
   onPin?: (question: MeetingQuestion) => void;
@@ -385,7 +383,7 @@ export function useMeetingKeyboardShortcuts(
   }, [active]);
 }
 
-export function useMeetingControlAutoHide(active: boolean, targetRef: React.RefObject<HTMLElement | null>, delay = 4000) {
+export function useMeetingControlAutoHide(active: boolean, targetRef: RefObject<HTMLElement | null>, delay = 4000) {
   const resetRef = useRef<number | null>(null);
   const [hidden, setHidden] = useState(false);
   const scheduleHide = useCallback(() => {
