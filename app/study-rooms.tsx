@@ -137,12 +137,16 @@ type RealtimeKitMeeting = {
     subscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
     unsubscribe?: (participantIds: string[], tracks: string[]) => Promise<unknown> | unknown;
     toArray?: () => RealtimeKitParticipant[];
-    on?: (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void) => void;
-    off?: (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void) => void;
+    on?: {
+      (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void): void;
+      (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
+    };
+    off?: {
+      (event: "participantJoined", handler: (participant: RealtimeKitParticipant) => void): void;
+      (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void): void;
+    };
     joined?: { get: (id: string) => RealtimeKitParticipant | undefined };
     broadcastMessage?: (type: string, payload: unknown) => void;
-    on?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
-    off?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { emoji?: string; peerId?: string } }) => void) => void;
   };
 };
 type RealtimeKitSDK = {
