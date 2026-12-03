@@ -84,13 +84,16 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
   ]);
 
   const segments = (segmentRows.results || []).map(segment => {
-    const available = (segment.status === "ready" && Boolean(segment.recording_r2_key))
-      || segment.owner_drive_status === "completed";
+    const r2SegmentAvailable = segment.status === "ready"
+      && Boolean(segment.recording_r2_key)
+      && Number(segment.recording_expires_at || 0) > now;
+    const driveSegmentAvailable = segment.owner_drive_status === "completed";
+    const available = r2SegmentAvailable || driveSegmentAvailable;
     const segmentUrl = available ? baseUrl + "?segment=" + encodeURIComponent(segment.recording_id) : "";
     return {
       recordingId: segment.recording_id,
       segmentNumber: segment.segment_number,
-      status: available ? "ready" : segment.status,
+      status: available ? "ready" : segment.status === "ready" && Number(segment.recording_expires_at || 0) <= now ? "expired" : segment.status,
       fileName: segment.recording_file_name || ("Part " + segment.segment_number),
       durationSeconds: segment.duration_seconds,
       watchUrl: segmentUrl,
@@ -259,7 +262,8 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
       file_size_bytes: number | null; status: string;
     }>();
     if (!segment) return json({ error: "The recording part could not be found." }, 404);
-    const r2SegmentReady = segment.status === "ready" && Boolean(segment.recording_r2_key);
+    const r2SegmentReady = segment.status === "ready" && Boolean(segment.recording_r2_key)
+      && Number(segment.recording_expires_at || 0) > now;
     const segmentName = (segment.recording_file_name || "ClerkME Study Room recording part").replace(/[\\/\\r\\n"]/g, "_");
 
     if (r2SegmentReady) {
