@@ -1659,8 +1659,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           handButton.className = "study-rooms-extra-button";
           handButton.setAttribute("aria-label", "Raise your hand");
           handButton.title = "Raise your hand";
+          const isHandRaised = () => {
+            const value = handStore?.get(meeting?.self?.id || "");
+            return Boolean(value && typeof value === "object" && value.raised);
+          };
           const updateHandButton = () => {
-            const raised = Boolean(handStore?.get(meeting?.self?.id || "")?.raised);
+            const raised = isHandRaised();
             if (!handButton) return;
             handButton.textContent = raised ? "✋ Lower hand" : "✋ Raise hand";
             handButton.classList.toggle("is-active", raised);
@@ -1670,7 +1674,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           };
           handButton.addEventListener("click", () => {
             const selfId = meeting?.self?.id || "";
-            const raised = Boolean(handStore?.get(selfId)?.raised);
+            const value = handStore?.get(selfId);
+            const raised = Boolean(value && typeof value === "object" && value.raised);
             handStore?.set(selfId, raised ? null : { raised: true, raisedOn: Date.now() }, true, true);
             updateHandButton();
           });
