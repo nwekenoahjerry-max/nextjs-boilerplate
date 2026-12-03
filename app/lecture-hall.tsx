@@ -941,7 +941,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         for (const item of controlItems) {
           if (item.parentNode) controlOrigins.set(item, { parent: item.parentNode, nextSibling: item.nextSibling });
         }
-        const responsiveControlMedia = window.matchMedia("(max-width: 760px)");
+        const responsiveControlMedia = window.matchMedia("(max-width: 900px)");
         const syncResponsiveControls = () => {
           const compact = responsiveControlMedia.matches;
           const mobileMore = new Set(["share", "polls", "people", "pip"]);
