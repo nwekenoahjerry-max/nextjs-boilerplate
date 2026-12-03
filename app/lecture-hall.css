@@ -2187,3 +2187,15 @@ html[data-theme="dark"] .lecture-hall-ai-question .lecture-hall-ai-source-label 
     background: rgba(15, 23, 42, .98) !important;
   }
 }
+
+@media (min-width: 1024px) {
+  .lecture-hall-live-workspace .lecture-hall-controlbar {
+    opacity: 1;
+    transition: opacity .24s ease, transform .24s ease;
+  }
+  .lecture-hall-live-workspace.controls-hidden .lecture-hall-controlbar {
+    opacity: 0;
+    transform: translate(-50%, 9px);
+    pointer-events: none;
+  }
+}
