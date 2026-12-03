@@ -5,7 +5,7 @@ import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import { loadRealtimeKit } from "./study-rooms";
 import "./lecture-hall.css";
-import { GreenRoomLobby, StageCanvas, LectureQAManager, MeetingStatusPill, useMeetingKeyboardShortcuts, useMeetingControlAutoHide } from "../components/meeting-experience/meeting-primitives";
+import { GreenRoomLobby, StageCanvas, LectureQAManager, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
 import "../components/meeting-experience/meeting-primitives.css";
 
 type LectureSession = {
@@ -1859,11 +1859,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
-          <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
+          <div className="lecture-hall-live-top-actions">
+            <span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{meetingState === "joined" ? "CONNECTED" : meetingState.toUpperCase()}</span>
+            {recordingStatus === "recording" && <MeetingStatusPill tone="live" pulse>Recording • Auto-saving</MeetingStatusPill>}
+            {(meetingState === "disconnected" || meetingState === "error") && <MeetingStatusPill tone="warning" pulse>Reconnecting…</MeetingStatusPill>}
+            <button type="button" className="lecture-hall-mobile-tools-trigger" onClick={() => setMobileToolMenuOpen(true)} aria-haspopup="dialog" aria-expanded={mobileToolMenuOpen}>Tools</button>
+            {joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}
+          </div>
         </div>
         {meetingError && <div className="lecture-hall-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
         {meetingState === "error" && joinSession && <div className="lecture-hall-retry-panel"><strong>The room did not finish loading.</strong><p>Your lecture access is still available. Retry the connection without leaving the lecture.</p><button type="button" className="lecture-hall-primary" onClick={() => setJoinSession(current => current ? { ...current } : current)}>Retry connection</button></div>}
-        <div className="lecture-hall-live-grid">
+        <div className={"lecture-hall-live-grid" + (toolsDrawerOpen ? " is-tools-open" : "")} data-active-tab={activeTab} data-tools-open={toolsDrawerOpen ? "true" : "false"}>
           <div className="lecture-hall-main-column">
             <div className={"lecture-hall-meeting-card" + (presentationMode === "whiteboard" ? " is-whiteboard-active" : "")} hidden={meetingState === "ended"}>
               {meetingBusy && <div className="lecture-hall-meeting-loading"><span className="lecture-hall-spinner"/><strong>Preparing your lecture room…</strong></div>}
@@ -2009,6 +2015,24 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
         </div>
       </div>}
+
+      <MobileBottomSheet
+        open={mobileToolMenuOpen}
+        onClose={() => setMobileToolMenuOpen(false)}
+        title="Lecture tools"
+        eyebrow="LIVE CLASSROOM"
+        initialSnap="peek"
+      >
+        <div className="lecture-hall-mobile-tool-menu">
+          <p>Choose a class tool. Your presentation and audio remain connected.</p>
+          <button type="button" onClick={() => { setActiveTab("stage"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Overview <small>Presentation status</small></button>
+          <button type="button" onClick={() => { setActiveTab("quiz"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Quiz <small>Live knowledge checks</small></button>
+          <button type="button" onClick={() => { setActiveTab("questions"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); }}>Q&amp;A <small>Questions, votes and pinned topics</small></button>
+          <button type="button" onClick={() => { setActiveTab("people"); setToolsDrawerOpen(true); setMobileToolMenuOpen(false); if (joinSession?.role === "presenter") void loadAttendance(); }}>People <small>Attendance and stage moderation</small></button>
+          <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateLectureDataSaver}/>
+          <p className="lecture-hall-mobile-shortcuts">M mic · V camera · H raise hand · C chat · hold Space to talk while muted</p>
+        </div>
+      </MobileBottomSheet>
 
       {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
