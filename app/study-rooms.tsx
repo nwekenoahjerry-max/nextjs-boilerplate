@@ -2383,9 +2383,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <strong>Private study room</strong>
               <span className="study-rooms-dock-separator">·</span>
               <span>{meetingConnectionState === "joined" ? "Connected" : meetingConnectionState === "waiting" ? "Waiting for host" : meetingConnectionState === "disconnected" ? "Connection interrupted" : meetingConnectionState === "ended" ? "Meeting ended" : meetingConnectionState === "error" ? "Connection unavailable" : "Complete setup to join"}</span>
-              {(roomRecording.status === "recording" || roomRecording.status === "paused") && <span className="study-rooms-recording-live" role="status"><i/> {roomRecording.status === "paused" ? "Recording paused" : "Recording"}</span>}
-              {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
-              {roomRecording.status === "ready" && !roomRecording.watchUrl && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
+              {(roomRecording.status === "recording" || roomRecording.status === "paused") && <span className="study-rooms-recording-live" role="status"><i/> {roomRecording.status === "paused" ? "Recording paused" : "Recording · Auto-saving"}</span>}
+              {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving final recording part…" : "Preparing access…"}</span>}
+              {roomRecording.segments.some(segment => ["uploading", "retry"].includes(segment.status)) && <span className="study-rooms-recording-pending" role="status">Saving {roomRecording.segments.filter(segment => ["uploading", "retry"].includes(segment.status)).length} part(s)…</span>}
+              {roomRecording.segments.some(segment => segment.status === "ready") && <span className="study-rooms-recording-pending" role="status">{roomRecording.segments.filter(segment => segment.status === "ready").length} part(s) safely saved</span>}
+              {roomRecording.status === "ready" && !roomRecording.watchUrl && roomRecording.segments.length === 0 && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
               {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
               <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
             </div>
@@ -2404,7 +2406,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <div className="study-rooms-host-drive-actions">
                 <span className={"study-rooms-host-drive-status" + (roomRecording.hostDriveSaved ? " is-saved" : "")}>{roomRecording.hostDriveSaved ? "Permanent copy saved" : ["queued", "processing", "retry"].includes(roomRecording.hostDriveStatus) ? "Copy " + roomRecording.hostDriveStatus : "Temporary ClerkMe copy"}</span>
                 <button type="button" className="study-rooms-dock-button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking…" : driveConnected ? "Verify Drive" : "Connect Drive"}</button>
-                {roomRecording.status === "ready" && !roomRecording.hostDriveSaved && !["queued", "processing"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Saving…" : "Save copy now"}</button>}
+                {roomRecording.segments.some(segment => segment.status === "ready") && !roomRecording.hostDriveSaved && !["queued", "processing", "retry"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Queueing…" : "Save all parts now"}</button>}
                 {roomRecording.hostDriveSaved && roomRecording.hostDriveUrl && <a className="study-rooms-dock-button" href={roomRecording.hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
               </div>
             </details>}
@@ -2413,9 +2415,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                 <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} aria-label={roomRecording.status === "recording" || roomRecording.status === "paused" ? "Stop Study Room recording" : "Start Study Room recording"} aria-pressed={roomRecording.status === "recording"} title="Recording is captured during the meeting and automatically saved after it is finalized." disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}
-              {roomRecording.watchUrl && <>
-                <button type="button" className="study-rooms-dock-button study-rooms-watch-button" onClick={() => openRecordingPlayback({ title: joinSession.title, url: roomRecording.watchUrl, downloadUrl: roomRecording.downloadUrl })}>▶ Watch in ClerkMe</button>
-                {roomRecording.downloadUrl && <a className="study-rooms-dock-button" href={roomRecording.downloadUrl}>↓ Download</a>}
+              {(roomRecording.watchUrl || roomRecording.segments.some(segment => segment.status === "ready" && segment.watchUrl)) && <>
+                <button type="button" className="study-rooms-dock-button study-rooms-watch-button" onClick={() => openRecordingPlayback({
+                  title: joinSession.title,
+                  segments: roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => ({ url: segment.watchUrl, downloadUrl: segment.downloadUrl, label: "Part " + segment.segmentNumber })).length
+                    ? roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => ({ url: segment.watchUrl, downloadUrl: segment.downloadUrl, label: "Part " + segment.segmentNumber }))
+                    : [{ url: roomRecording.watchUrl, downloadUrl: roomRecording.downloadUrl, label: "Recording" }]
+                })}>▶ Watch {roomRecording.segments.filter(segment => segment.status === "ready").length > 1 ? "saved parts" : "in ClerkMe"}</button>
+                {roomRecording.segments.length === 0 && roomRecording.downloadUrl && <a className="study-rooms-dock-button" href={roomRecording.downloadUrl}>↓ Download</a>}
                 {joinSession.role !== "host" && (roomRecording.driveCopyStatus === "completed" && roomRecording.driveCopyUrl
                   ? <a className="study-rooms-dock-button" href={roomRecording.driveCopyUrl} target="_blank" rel="noreferrer">Open my Drive copy</a>
                   : <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId || ["queued", "processing", "retry"].includes(roomRecording.driveCopyStatus)}>{driveCopyBusyId === activeRoomId || ["queued", "processing", "retry"].includes(roomRecording.driveCopyStatus) ? "Preparing Drive copy…" : "Save personal copy"}</button>)}
@@ -2552,11 +2559,22 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               </div>
               <div className="study-rooms-history-player">
                 {selectedPastRoom.recording_url
-                  ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
+                  ? selectedPastRoom.recording_segments?.length
+                    ? <button type="button" className="study-rooms-history-action" onClick={() => openRecordingPlayback({
+                      title: selectedPastRoom.title,
+                      segments: selectedPastRoom.recording_segments!.map(segment => ({
+                        url: segment.watchUrl || selectedPastRoom.recording_url || "",
+                        downloadUrl: segment.downloadUrl || "",
+                        label: "Part " + segment.segmentNumber
+                      }))
+                    })}>▶ Watch full recording · {selectedPastRoom.recording_segments.length} parts</button>
+                    : <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
                   : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
               </div>
               {selectedPastRoom.recording_url && <div className="study-rooms-history-actions">
-                <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>
+                {selectedPastRoom.recording_segments?.length
+                  ? selectedPastRoom.recording_segments.map(segment => <a className="study-rooms-history-action" key={segment.recordingId} href={segment.downloadUrl}>↓ Download part {segment.segmentNumber}</a>)
+                  : <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>}
                 {selectedPastRoom.recording_drive_copy_status === "completed" && selectedPastRoom.recording_drive_copy_url
                   ? <a className="study-rooms-history-action" href={selectedPastRoom.recording_drive_copy_url} target="_blank" rel="noreferrer">Open my Drive copy</a>
                   : <button type="button" className="study-rooms-history-action" onClick={() => void saveRoomRecordingToDrive(selectedPastRoom.id)} disabled={driveCopyBusyId === selectedPastRoom.id || ["queued", "processing", "retry"].includes(selectedPastRoom.recording_drive_copy_status || "")}>{driveCopyBusyId === selectedPastRoom.id || ["queued", "processing", "retry"].includes(selectedPastRoom.recording_drive_copy_status || "") ? "Saving copy…" : "Save a Drive copy"}</button>}
@@ -2573,8 +2591,18 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       {recordingPlayback && <div className="study-rooms-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="study-rooms-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
           <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="study-rooms-playback-back" onClick={() => closeRecordingPlayback()} aria-label="Back to the live study room">← Back to room</button></header>
-          <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
-          <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
+          <video
+            key={recordingPlayback.segments[recordingPlayback.index]?.url || "recording-part"}
+            controls
+            playsInline
+            preload="metadata"
+            src={recordingPlayback.segments[recordingPlayback.index]?.url || ""}
+            onEnded={() => setRecordingPlayback(current => current && current.index < current.segments.length - 1 ? { ...current, index: current.index + 1 } : current)}
+          >Your browser does not support in-app video playback.</video>
+          <footer>
+            <span>Part {recordingPlayback.index + 1} of {recordingPlayback.segments.length} · plays in order</span>
+            <a href={recordingPlayback.segments[recordingPlayback.index]?.downloadUrl || "#"}>Download this part</a>
+          </footer>
         </section>
       </div>}
 
