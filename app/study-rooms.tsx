@@ -1892,6 +1892,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         provider.style.display = "flex";
         provider.style.flexDirection = "column";
         provider.style.overflow = "hidden";
+        // Keep provider internals covered until ClerkME has mounted its own setup or waiting screen.
+        provider.style.visibility = "hidden";
 
         meetingContent = document.createElement("div");
         meetingContent.className = "study-rooms-rtk-content";
@@ -2010,6 +2012,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         if (!meeting.self?.roomJoined && meeting.self?.roomState !== "waitlisted") {
           renderSetupScreen();
         }
+        provider.style.visibility = "visible";
 
       } catch (err) {
         const detail = err instanceof Error ? err.message : "Unknown meeting initialisation error.";
