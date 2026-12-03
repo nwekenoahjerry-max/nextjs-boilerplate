@@ -81,7 +81,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       fileName: row.recording_file_name,
       watchUrl,
       downloadUrl,
-      expiresAt: row.recording_expires_at,
+      expiresAt: hostDriveAvailable ? null : row.recording_expires_at,
       driveCopyStatus: copy?.status || "not_requested",
       driveCopyUrl: copy?.drive_web_view_link || null,
       driveCopyError: copy?.error || null,
