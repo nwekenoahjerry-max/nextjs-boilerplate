@@ -1560,7 +1560,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       <span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span>
                       {item.participant_role !== "presenter" && <div className="lecture-hall-participant-permissions">
                         <button type="button" onClick={() => void (stageAllowed ? removeStudentStage(item.user_id) : grantStudentStage(item.user_id))} disabled={!item.active_since || stageActionBusyId === item.user_id}>{stageActionBusyId === item.user_id ? "Updating…" : stageAllowed ? "Remove from stage" : "Invite to speak"}</button>
-                        <button type="button" className="is-secondary" onClick={() => void toggleBoardWriter(item.user_id, !boardAllowed)} disabled={boardWriterBusyId === item.user_id}>{boardWriterBusyId === item.user_id ? "Updating…" : boardAllowed ? "Revoke writing" : "Allow writing"}</button>
+                        <button type="button" className="is-secondary" onClick={() => void toggleBoardWriter(item.user_id, !boardAllowed)} disabled={!item.active_since || boardWriterBusyId === item.user_id}>{boardWriterBusyId === item.user_id ? "Updating…" : boardAllowed ? "Revoke writing" : "Allow writing"}</button>
                       </div>}
                     </div>;
                   })}</div>
