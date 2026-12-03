@@ -6,14 +6,15 @@ ClerkMe uses a private Cloudflare R2 bucket named `clerkme-recordings` as a temp
 
 1. The lecturer or Study Room host starts and stops the recording in the live session. Google Drive is not required to start recording.
 2. RealtimeKit records the meeting and stages the completed MP4.
-3. The signed `recording.statusUpdate` webhook queues a durable D1 delivery job.
-4. The scheduled `clerkme-lecture-recordings` Worker streams the MP4 into the private `RECORDINGS` R2 binding under `recordings/`.
-5. After R2 confirms the upload, ClerkMe marks the recording ready and retains this temporary copy for seven days.
-6. If the host has already connected Google Drive, the Worker automatically queues a second copy into the host's `ClerkME Lecture Recordings` Drive folder. ClerkMe marks the permanent copy saved only after Google Drive confirms the upload and the Drive file ID is stored.
-7. If the host connects Drive after the meeting has been recorded, the host can use the visible **Save recording to host Drive** action while the temporary R2 copy is still available.
-8. The host's Drive file is the permanent master copy. Hosts and authorised attendees continue to watch or download through ClerkMe.
-9. Once the R2 buffer expires, ClerkMe's authenticated recording endpoint streams the host's private Drive file to the authorised host or attendee. The Drive file ID and OAuth credentials remain server-side; participants do not need to connect their own Google Drive to watch.
-10. The Worker deletes expired R2 objects and clears their active R2 key. A bucket lifecycle rule also deletes objects under `recordings/` after 604800 seconds as a backstop.
+3. The signed `recording.statusUpdate` webhook queues a durable D1 delivery job when RealtimeKit reports `UPLOADED`.
+4. The webhook dispatches the verified event to the `clerkme-lecture-recordings` Worker, which re-verifies the provider signature and starts the matching R2 transfer immediately. The one-minute scheduled trigger remains the durable retry and recovery path.
+5. The Worker streams the MP4 into the private `RECORDINGS` R2 binding under `recordings/`.
+6. After R2 confirms the upload, ClerkMe marks the recording ready and retains this temporary copy for seven days.
+7. If the host has already connected Google Drive, the Worker automatically queues a second copy into the host's `ClerkME Lecture Recordings` Drive folder. ClerkMe marks the permanent copy saved only after Google Drive confirms the upload and the Drive file ID is stored.
+8. If the host connects Drive after the meeting has been recorded, the host can use the visible **Save recording to host Drive** action while the temporary R2 copy is still available.
+9. The host's Drive file is the permanent master copy. Hosts and authorised attendees continue to watch or download through ClerkMe.
+10. Once the R2 buffer expires, ClerkMe's authenticated recording endpoint streams the host's private Drive file to the authorised host or attendee. The Drive file ID and OAuth credentials remain server-side; participants do not need to connect their own Google Drive to watch.
+11. The Worker deletes expired R2 objects and clears their active R2 key. A bucket lifecycle rule also deletes objects under `recordings/` after 604800 seconds as a backstop.
 
 **The seven-day limit applies only to ClerkMe's temporary R2 buffer.** It does not delete a successfully saved master copy in the host's Google Drive. A participant may also request a separate personal Drive copy, but that is optional and is not needed for playback.
 
