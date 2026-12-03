@@ -84,7 +84,8 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
   ]);
 
   const segments = (segmentRows.results || []).map(segment => {
-    const available = segment.status === "ready" && Boolean(segment.recording_expires_at && segment.recording_expires_at > now);
+    const available = (segment.status === "ready" && Boolean(segment.recording_expires_at && segment.recording_expires_at > now))
+      || segment.owner_drive_status === "completed";
     const segmentUrl = available ? baseUrl + "?segment=" + encodeURIComponent(segment.recording_id) : "";
     return {
       recordingId: segment.recording_id,
@@ -257,38 +258,87 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
       recording_r2_key: string | null; recording_expires_at: number | null; recording_file_name: string | null;
       file_size_bytes: number | null; status: string;
     }>();
-    if (!segment || segment.status !== "ready" || !segment.recording_r2_key) {
-      return json({ error: "This recording part is still being saved. Please try again shortly." }, 409);
-    }
-    if (!segment.recording_expires_at || segment.recording_expires_at <= now) {
-      return json({ error: "This temporary recording part has expired." }, 410);
-    }
-    const bucket = context.env.RECORDINGS;
-    if (!bucket) return json({ error: "Temporary recording storage is not available right now." }, 503);
-    let object;
-    try {
-      object = await bucket.get(segment.recording_r2_key, rangeHeader ? { range: context.request.headers } : undefined);
-    } catch (error) {
-      console.error("[ClerkME recordings] R2 segment read failed.", error instanceof Error ? error.message : "Unknown error");
-      return json({ error: "The recording part could not be opened. Please try again." }, 502);
-    }
-    if (!object) return json({ error: "This recording part is no longer available." }, 410);
-    const range = rangeHeader ? object.range : undefined;
-    const partial = Boolean(range);
-    const offset = range?.offset || 0;
-    const length = range?.length || object.size;
+    if (!segment) return json({ error: "The recording part could not be found." }, 404);
+    const r2SegmentReady = segment.status === "ready" && Boolean(
+      segment.recording_r2_key && segment.recording_expires_at && segment.recording_expires_at > now
+    );
     const segmentName = (segment.recording_file_name || "ClerkME Study Room recording part").replace(/[\\/\\r\\n"]/g, "_");
-    const headers = new Headers({
-      "Content-Type": object.httpMetadata?.contentType || "video/mp4",
-      "Content-Disposition": (download ? "attachment" : "inline") + '; filename="' + segmentName + '"',
-      "Content-Length": String(length),
-      "Accept-Ranges": "bytes",
-      "Cache-Control": "private, no-store",
-      "X-Content-Type-Options": "nosniff"
-    });
-    if (object.httpEtag) headers.set("ETag", object.httpEtag);
-    if (partial) headers.set("Content-Range", "bytes " + offset + "-" + (offset + length - 1) + "/" + object.size);
-    return new Response(object.body, { status: partial ? 206 : 200, headers });
+
+    if (r2SegmentReady) {
+      const bucket = context.env.RECORDINGS;
+      if (!bucket) return json({ error: "Temporary recording storage is not available right now." }, 503);
+      let object;
+      try {
+        object = await bucket.get(segment.recording_r2_key as string, rangeHeader ? { range: context.request.headers } : undefined);
+      } catch (error) {
+        console.error("[ClerkME recordings] R2 segment read failed.", error instanceof Error ? error.message : "Unknown error");
+        return json({ error: "The recording part could not be opened. Please try again." }, 502);
+      }
+      if (object) {
+        const range = rangeHeader ? object.range : undefined;
+        const partial = Boolean(range);
+        const offset = range?.offset || 0;
+        const length = range?.length || object.size;
+        const headers = new Headers({
+          "Content-Type": object.httpMetadata?.contentType || "video/mp4",
+          "Content-Disposition": (download ? "attachment" : "inline") + '; filename="' + segmentName + '"',
+          "Content-Length": String(length),
+          "Accept-Ranges": "bytes",
+          "Cache-Control": "private, no-store",
+          "X-Content-Type-Options": "nosniff"
+        });
+        if (object.httpEtag) headers.set("ETag", object.httpEtag);
+        if (partial) headers.set("Content-Range", "bytes " + offset + "-" + (offset + length - 1) + "/" + object.size);
+        return new Response(object.body, { status: partial ? 206 : 200, headers });
+      }
+    }
+
+    // Once the seven-day private R2 window expires, use the owner's permanent
+    // Google Drive archive as the private playback source when it exists.
+    const archivedCopy = await context.env.DB.prepare(
+      "SELECT drive_file_id FROM recording_drive_copies WHERE recording_type = 'study_room' AND recording_id = ? AND user_id = ? AND status = 'completed' LIMIT 1"
+    ).bind(segmentId, row.owner_id).first<{ drive_file_id: string | null }>();
+    if (!archivedCopy?.drive_file_id) {
+      return segment.status === "uploading" || segment.status === "retry"
+        ? json({ error: "This recording part is still being saved. Please try again shortly." }, 409)
+        : json({ error: "This temporary recording part has expired and no permanent archive is available." }, 410);
+    }
+    try {
+      const connection = await getDriveConnection(context.env, row.owner_id);
+      if (!connection) return json({ error: "The host's permanent Drive recording is temporarily unavailable." }, 503);
+      const token = await googleDriveAccessToken(context.env, connection.refresh_token_encrypted);
+      const headers = new Headers({ Authorization: "Bearer " + token, Accept: "video/mp4" });
+      if (rangeHeader) headers.set("Range", rangeHeader);
+      const drive = await fetch(
+        "https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(archivedCopy.drive_file_id) + "?alt=media",
+        { headers }
+      );
+      if (drive.status === 416) {
+        return new Response(null, {
+          status: 416,
+          headers: { "Content-Range": drive.headers.get("Content-Range") || "bytes */" + (segment.file_size_bytes || 0), "Cache-Control": "no-store" }
+        });
+      }
+      if (!drive.ok || !drive.body) {
+        console.error("[ClerkME recordings] Archived Drive segment stream failed.", { status: drive.status, segmentId });
+        return json({ error: "The archived recording part could not be streamed from the host's Google Drive." }, 502);
+      }
+      const responseHeaders = new Headers({
+        "Content-Type": drive.headers.get("Content-Type") || "video/mp4",
+        "Content-Disposition": (download ? "attachment" : "inline") + '; filename="' + segmentName + '"',
+        "Accept-Ranges": "bytes",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff"
+      });
+      const contentLength = drive.headers.get("Content-Length");
+      const contentRange = drive.headers.get("Content-Range");
+      if (contentLength) responseHeaders.set("Content-Length", contentLength);
+      if (contentRange) responseHeaders.set("Content-Range", contentRange);
+      return new Response(drive.body, { status: drive.status === 206 ? 206 : 200, headers: responseHeaders });
+    } catch (error) {
+      console.error("[ClerkME recordings] Archived Drive segment stream error.", error instanceof Error ? error.message : "Unknown error");
+      return json({ error: "The host's permanent Drive archive could not be streamed. Please try again." }, 503);
+    }
   }
 
 
