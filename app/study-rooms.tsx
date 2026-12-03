@@ -585,7 +585,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     try {
       if (enabled) {
         await Promise.resolve(participants.setViewMode("MANUAL"));
-        const ids = (participants.toArray?.() || [])
+        const ids = (participants.joined?.toArray?.() || [])
           .map(item => item.id)
           .filter((id): id is string => Boolean(id) && id !== meetingInstanceRef.current?.self?.id);
         if (ids.length) {
@@ -604,8 +604,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   useEffect(() => {
     if (!dataSaverEnabled || meetingConnectionState !== "joined") return;
-    const participants = meetingInstanceRef.current?.participants;
-    if (!participants?.on) return;
+    const joined = meetingInstanceRef.current?.participants?.joined;
+    if (!joined?.on) return;
     const onParticipantJoined = (participant: RealtimeKitParticipant) => {
       const id = participant.id;
       if (!id || id === meetingInstanceRef.current?.self?.id) return;
@@ -613,8 +613,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         .then(() => participants.unsubscribe?.([id], ["video"]))
         .catch(error => console.warn("[ClerkME Study Rooms] New participant Data Saver subscription failed.", error));
     };
-    participants.on("participantJoined", onParticipantJoined);
-    return () => participants.off?.("participantJoined", onParticipantJoined);
+    joined.on("participantJoined", onParticipantJoined);
+    return () => joined.off?.("participantJoined", onParticipantJoined);
   }, [dataSaverEnabled, meetingConnectionState]);
 
   const { controlsHidden: studyRoomControlsHidden } = useMeetingControlAutoHide(
