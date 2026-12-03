@@ -1,4 +1,7 @@
 import type { AppContext } from "../../_lib/auth";
+import { startRealtimeKitRecording } from "../../_lib/realtimekit";
+
+const ROOM_RECORDING_SEGMENT_SECONDS = 600;
 
 function toArrayBuffer(value: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(value.byteLength);
@@ -18,6 +21,10 @@ type RecordingEvent = {
     outputFileName?: string;
     recordingDuration?: number;
     meetingId?: string;
+  };
+  meeting?: {
+    status?: string;
+    endedAt?: string;
   };
 };
 
@@ -42,6 +49,61 @@ async function verifyRealtimeKitSignature(body: ArrayBuffer, signature: string):
   }, false, ["verify"]);
   const signatureBytes = Uint8Array.from(atob(signature), character => character.charCodeAt(0));
   return crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, toArrayBuffer(signatureBytes), body);
+}
+
+async function startNextRoomSegment(context: AppContext, room: {
+  id: string;
+  owner_id: string;
+  realtimekit_meeting_id: string;
+  recording_id: string | null;
+}, finishedRecordingId: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const lease = await context.env.DB.prepare(
+    "UPDATE study_rooms SET recording_rotation_locked_until = ? WHERE id = ? AND status = 'live' AND recording_auto_continue = 1 AND recording_id = ? AND COALESCE(recording_rotation_locked_until, 0) < ?"
+  ).bind(now + 90, room.id, finishedRecordingId, now).run() as { meta?: { changes?: number } };
+  if (!lease?.meta?.changes) return { started: false, skipped: true };
+
+  let nextRecordingId = "";
+  try {
+    const latest = await context.env.DB.prepare(
+      "SELECT COALESCE(MAX(segment_number), 0) AS segment_number FROM study_room_recording_segments WHERE room_id = ?"
+    ).bind(room.id).first<{ segment_number: number }>();
+    const segmentNumber = Number(latest?.segment_number || 0) + 1;
+    const recording = await startRealtimeKitRecording(context.env, room.realtimekit_meeting_id, {
+      allowMultipleRecordings: true,
+      maxSeconds: ROOM_RECORDING_SEGMENT_SECONDS
+    });
+    if (!recording.id) throw new Error("RealtimeKit did not return a new recording ID.");
+    nextRecordingId = recording.id;
+    const startedAt = Math.floor(Date.now() / 1000);
+    await context.env.DB.prepare(
+      "INSERT INTO study_room_recording_segments (recording_id, room_id, segment_number, status, started_at, output_file_name, created_at, updated_at) VALUES (?, ?, ?, 'recording', ?, ?, unixepoch(), unixepoch())"
+    ).bind(
+      nextRecordingId, room.id, segmentNumber, startedAt,
+      typeof recording.output_file_name === "string" ? recording.output_file_name.slice(0, 180) : null
+    ).run();
+
+    const updated = await context.env.DB.prepare(
+      "UPDATE study_rooms SET recording_id = ?, recording_status = 'recording', recording_started_at = ?, recording_rotation_locked_until = 0, recording_error = NULL, updated_at = unixepoch() WHERE id = ? AND status = 'live' AND recording_auto_continue = 1 AND recording_id = ?"
+    ).bind(nextRecordingId, startedAt, room.id, finishedRecordingId).run() as { meta?: { changes?: number } };
+    if (!updated?.meta?.changes) {
+      await context.env.DB.prepare("DELETE FROM study_room_recording_segments WHERE recording_id = ?").bind(nextRecordingId).run();
+      try { await (await import("../../_lib/realtimekit")).stopRealtimeKitRecording(context.env, nextRecordingId); } catch {}
+      return { started: false, skipped: true };
+    }
+    console.info("[Study Rooms] Automatic recording segment started.", {
+      roomId: room.id, segmentNumber, recordingId: nextRecordingId
+    });
+    return { started: true, recordingId: nextRecordingId, segmentNumber };
+  } catch (error) {
+    await context.env.DB.prepare(
+      "UPDATE study_rooms SET recording_rotation_locked_until = 0, recording_error = ?, updated_at = unixepoch() WHERE id = ? AND recording_id = ?"
+    ).bind(
+      (error instanceof Error ? error.message : "The next recording segment could not be started.").slice(0, 300),
+      room.id, finishedRecordingId
+    ).run();
+    throw error;
+  }
 }
 
 export const onRequestPost = async (context: AppContext) => {
@@ -76,8 +138,11 @@ export const onRequestPost = async (context: AppContext) => {
     "SELECT id, recording_id FROM lecture_sessions WHERE realtimekit_meeting_id = ? LIMIT 1"
   ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
   const room = lecture ? null : await context.env.DB.prepare(
-    "SELECT id, recording_id FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
-  ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
+    "SELECT id, owner_id, realtimekit_meeting_id, recording_id, status, ends_at, recording_auto_continue, recording_rotation_locked_until FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
+  ).bind(meetingId).first<{
+    id: string; owner_id: string; realtimekit_meeting_id: string; recording_id: string | null;
+    status: string; ends_at: number; recording_auto_continue: number; recording_rotation_locked_until: number;
+  }>();
   const session = lecture || room;
   if (!session) return new Response(null, { status: 200 });
 
@@ -87,13 +152,10 @@ export const onRequestPost = async (context: AppContext) => {
   const sessionIdColumn = isStudyRoom ? "room_id" : "lecture_id";
   const segment = isStudyRoom
     ? await context.env.DB.prepare(
-      "SELECT recording_id FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
-    ).bind(session.id, recordingId).first<{ recording_id: string }>()
+      "SELECT recording_id, segment_number FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
+    ).bind(session.id, recordingId).first<{ recording_id: string; segment_number: number }>()
     : null;
 
-  // For rolling Study Room recordings, earlier segments are expected to finish
-  // after the room points at a newer active segment. Accept only known segment
-  // IDs; retain the existing one-recording guard for lectures and legacy rooms.
   if (session.recording_id !== recordingId && !segment) return new Response(null, { status: 200 });
 
   if (status === "ERRORED") {
@@ -120,6 +182,7 @@ export const onRequestPost = async (context: AppContext) => {
     const sourceExpiresAt = Number.isFinite(expiryMs)
       ? Math.floor(expiryMs / 1000)
       : Math.floor(Date.now() / 1000) + 6 * 24 * 60 * 60;
+
     const jobId = crypto.randomUUID();
     if (isStudyRoom) {
       await context.env.DB.prepare(
@@ -168,10 +231,28 @@ export const onRequestPost = async (context: AppContext) => {
     : status === "UPLOADING" ? "uploading"
     : status === "PAUSED" ? "paused"
     : "uploading";
+
   if (isStudyRoom && segment) {
     await context.env.DB.prepare(
-      "UPDATE study_room_recording_segments SET status = ?, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
-    ).bind(mappedStatus, session.id, recordingId).run();
+      "UPDATE study_room_recording_segments SET status = ?, stopped_at = CASE WHEN ? = 'uploading' THEN COALESCE(stopped_at, unixepoch()) ELSE stopped_at END, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
+    ).bind(mappedStatus, mappedStatus, session.id, recordingId).run();
+
+    // RealtimeKit automatically ends the segment at max_seconds. As soon as it
+    // enters UPLOADING, start the next capture if the meeting is still live.
+    // This happens on the server and does not depend on the host's browser.
+    if (status === "UPLOADING" && room && event.meeting?.status === "LIVE"
+      && room.status === "live" && Number(room.recording_auto_continue) === 1
+      && room.ends_at > Math.floor(Date.now() / 1000)) {
+      try {
+        await startNextRoomSegment(context, room, recordingId);
+      } catch (error) {
+        console.error("[Study Rooms] Automatic segment rollover failed.", {
+          roomId: room.id, recordingId,
+          detail: error instanceof Error ? error.message.slice(0, 180) : "Unknown error"
+        });
+        return new Response("The next Study Room recording segment could not be started.", { status: 503 });
+      }
+    }
   }
   if (session.recording_id === recordingId) {
     await context.env.DB.prepare(
