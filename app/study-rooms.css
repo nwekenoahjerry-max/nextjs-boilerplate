@@ -2667,12 +2667,11 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
 }
 
 
-/* Keep the compact mobile Back action visibly identifiable. */
-@media (max-width: 480px) {
-  .study-rooms-live-shell .study-rooms-back-button::before {
-    content: "←";
-    display: block;
-    font: 800 18px/1 Arial, sans-serif;
+/* The mobile Back control uses its text label only; avoid a redundant pseudo-arrow. */
+@media(max-width:480px){
+  .study-rooms-live-shell .study-rooms-back-button::before{
+    content:none!important;
+    display:none!important;
   }
 }
 
@@ -3233,9 +3232,13 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
     max-width:none!important;border-radius:11px!important;
   }
   .study-rooms-live-shell .study-rooms-bottom-dock{
-    display:grid!important;grid-template-columns:minmax(0,1fr) minmax(105px,auto)!important;
-    grid-template-areas:"info info" "actions drive"!important;align-items:start!important;justify-content:stretch!important;
+    display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+    grid-template-areas:"info" "actions" "drive"!important;align-items:start!important;justify-content:stretch!important;
     gap:4px!important;width:100%!important;padding:5px 5px calc(5px + env(safe-area-inset-bottom))!important;border-radius:9px!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock:has(.study-rooms-host-drive-panel){
+    grid-template-columns:minmax(0,1fr) 105px!important;
+    grid-template-areas:"info info" "actions drive"!important;
   }
   .study-rooms-live-shell .study-rooms-bottom-dock-info{
     grid-area:info!important;display:flex!important;flex-wrap:nowrap!important;align-items:center!important;
