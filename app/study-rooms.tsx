@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
-import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, StageCanvas, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, StageCanvas, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
 import "../components/meeting-experience/meeting-primitives.css";
 
 type RoomRecordingSegment = {
@@ -1740,6 +1740,16 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       };
       addMoreAction("rtk-settings-toggle", "Settings");
       addMoreAction("rtk-pip-toggle", "Picture in picture");
+      const mobileCollaborationAction = document.createElement("button");
+      mobileCollaborationAction.type = "button";
+      mobileCollaborationAction.className = "study-rooms-extra-button study-rooms-mobile-collaboration-trigger";
+      mobileCollaborationAction.textContent = "▦ Open collaboration panel";
+      mobileCollaborationAction.addEventListener("click", () => {
+        setMobileCollaborationOpen(true);
+        closeMoreMenu();
+      });
+      moreMenu.append(mobileCollaborationAction);
+
       if (joinSession.role === "host") {
         const hostToolsHeading = document.createElement("div");
         hostToolsHeading.className = "study-rooms-menu-section-label";
@@ -2414,6 +2424,17 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     ? rooms.filter(room => (room.status === "ended" || room.status === "cancelled") && matchesSearch(room))
     : [];
   const selectedPastRoom = past.find(room => room.id === selectedPastRoomId) || past[0] || null;
+
+  const openNativeStudyRoomTool = (tool: "chat" | "people" | "polls") => {
+    const selector = tool === "chat"
+      ? '[data-study-control="chat"] rtk-chat-toggle'
+      : tool === "people"
+        ? '[data-study-control="people"] rtk-participants-toggle'
+        : '[data-study-control="polls"] rtk-polls-toggle';
+    meetingMountRef.current?.querySelector<HTMLElement>(selector)?.click();
+    setMobileCollaborationOpen(false);
+  };
+
   const liveCount = rooms.filter(room => room.status === "live").length;
   const upcomingCount = rooms.filter(room => room.status === "scheduled" || room.status === "live").length;
   const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
@@ -2470,8 +2491,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <strong>Private study room</strong>
               <span className="study-rooms-dock-separator">·</span>
               <span>{meetingConnectionState === "joined" ? "Connected" : meetingConnectionState === "waiting" ? "Waiting for host" : meetingConnectionState === "disconnected" ? "Connection interrupted" : meetingConnectionState === "ended" ? "Meeting ended" : meetingConnectionState === "error" ? "Connection unavailable" : "Complete setup to join"}</span>
-              {(roomRecording.status === "recording" || roomRecording.status === "paused") && <span className="study-rooms-recording-live" role="status"><i/> {roomRecording.status === "paused" ? "Recording paused" : "Recording"}</span>}
-              {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
+              {roomRecording.status === "recording" && <MeetingStatusPill tone="live" pulse>Recording • Auto-saving</MeetingStatusPill>}
+              {roomRecording.status === "paused" && <MeetingStatusPill tone="warning">Recording paused</MeetingStatusPill>}
+              {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <MeetingStatusPill tone="info" pulse>{roomRecording.status === "uploading" ? "Saving recording parts…" : "Preparing access…"}</MeetingStatusPill>}
+              {(meetingConnectionState === "disconnected" || meetingConnectionState === "error") && <MeetingStatusPill tone="warning" pulse>Reconnecting… Your saved segments are safe in the cloud</MeetingStatusPill>}
                {roomRecording.segments.some(segment => ["uploading", "retry"].includes(segment.status)) && <span className="study-rooms-recording-pending" role="status">Saving {roomRecording.segments.filter(segment => ["uploading", "retry"].includes(segment.status)).length} part(s)…</span>}
                {roomRecording.segments.some(segment => segment.status === "ready") && <span className="study-rooms-recording-pending" role="status">{roomRecording.segments.filter(segment => segment.status === "ready").length} part(s) safely saved</span>}
                {roomRecording.status === "ready" && !roomRecording.watchUrl && roomRecording.segments.length === 0 && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
@@ -2497,7 +2520,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                 {roomRecording.hostDriveSaved && roomRecording.hostDriveUrl && <a className="study-rooms-dock-button" href={roomRecording.hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
               </div>
             </details>}
-            <div className="study-rooms-bottom-dock-actions">
+            <FloatingControlDock className="study-rooms-bottom-dock-actions" label="Study Room controls" compact>
               {joinSession.role === "host" && <>
                 <button type="button" className={"study-rooms-dock-button study-rooms-record-button" + (roomRecording.status === "recording" ? " is-recording" : "")} onClick={() => void setStudyRoomRecording(roomRecording.status === "recording" || roomRecording.status === "paused" ? "stop" : "start")} disabled={recordingBusy || (roomRecording.status !== "recording" && roomRecording.status !== "paused" && roomRecording.status !== "ready" && roomRecording.status !== "error" && ["uploading", "sharing"].includes(roomRecording.status)) || meetingConnectionState !== "joined"}>{recordingBusy ? "Updating…" : roomRecording.status === "recording" || roomRecording.status === "paused" ? "■ Stop recording" : roomRecording.status === "uploading" || roomRecording.status === "sharing" ? "Saving recording…" : roomRecording.status === "ready" ? "↻ Record again" : "● Start recording"}</button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
@@ -2510,8 +2533,24 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                   : <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId || ["queued", "processing", "retry"].includes(roomRecording.driveCopyStatus)}>{driveCopyBusyId === activeRoomId || ["queued", "processing", "retry"].includes(roomRecording.driveCopyStatus) ? "Preparing Drive copy…" : "Save personal copy"}</button>)}
                 {roomRecording.expiresAt && !roomRecording.hostDriveSaved && <span className="study-rooms-dock-safety">Temporary copy expires {new Date(roomRecording.expiresAt * 1000).toLocaleString("en-GB")}</span>}
               </>}
-            </div>
+            </FloatingControlDock>
           </footer>
+          <MobileBottomSheet
+            open={mobileCollaborationOpen}
+            onClose={() => setMobileCollaborationOpen(false)}
+            title="Collaboration"
+            eyebrow="LIVE STUDY ROOM"
+            initialSnap="peek"
+          >
+            <div className="study-rooms-mobile-collaboration">
+              <p>Open the live RealtimeKit panel for the tools below. Your room connection stays active while you switch tools.</p>
+              <button type="button" onClick={() => openNativeStudyRoomTool("chat")}><span aria-hidden="true">▤</span><strong>Chat</strong><small>Open live room messages</small></button>
+              <button type="button" onClick={() => openNativeStudyRoomTool("people")}><span aria-hidden="true">♙</span><strong>People</strong><small>View attendees and participants</small></button>
+              <button type="button" onClick={() => openNativeStudyRoomTool("polls")}><span aria-hidden="true">▥</span><strong>Polls</strong><small>Open room polls</small></button>
+              <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateStudyRoomDataSaver} />
+              <p className="study-rooms-mobile-collaboration-note">Keyboard shortcuts: M microphone · V camera · H raise hand · C chat · hold Space to talk while muted.</p>
+            </div>
+          </MobileBottomSheet>
         </div>
       ) : (
         <>
