@@ -442,6 +442,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [roomSearch, setRoomSearch] = useState("");
   const [roomStatusFilter, setRoomStatusFilter] = useState<"all" | "live" | "scheduled">("all");
+  const [selectedPastRoomId, setSelectedPastRoomId] = useState("");
   const [clockNow, setClockNow] = useState(() => Math.floor(Date.now() / 1000));
   const [meetingLoading, setMeetingLoading] = useState(false);
   const [meetingMinimized, setMeetingMinimized] = useState(false);
@@ -2238,9 +2239,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const past = roomStatusFilter === "all"
     ? rooms.filter(room => (room.status === "ended" || room.status === "cancelled") && matchesSearch(room))
     : [];
+  const selectedPastRoom = past.find(room => room.id === selectedPastRoomId) || past[0] || null;
   const liveCount = rooms.filter(room => room.status === "live").length;
   const upcomingCount = rooms.filter(room => room.status === "scheduled" || room.status === "live").length;
-  const recordings = rooms.filter(room => Boolean(room.recording_url));
   const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
 
   return (
@@ -2331,7 +2332,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Focus with classmates, lead peer revision and work through clinical topics together in real time.</p>
               <div className="study-rooms-hero-actions">
                 <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
-                <a href="#study-rooms-recordings" className="study-rooms-quiet-link">My recordings <span>↓</span></a>
+                <a href="#study-rooms-history" className="study-rooms-quiet-link">Room history <span>↓</span></a>
                 <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
               </div>
             </div>
@@ -2433,49 +2434,35 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             )}
           </section>
 
-          {past.length > 0 && <section className="study-rooms-list-section study-rooms-past-section">
-            <div className="study-rooms-section-heading"><div><span className="study-rooms-eyebrow">ROOM HISTORY</span><h2>Past rooms</h2></div></div>
-            <div className="study-rooms-past-list">
-              {past.slice(0, 8).map(room => <article key={room.id}><span className={"study-rooms-status status-" + room.status}>{roomStatus(room)}</span><strong>{room.title}</strong><small>{dateLabel(room.starts_at, room.timezone)}</small>{room.recording_url && <button type="button" className="study-rooms-history-watch" onClick={() => openRecordingPlayback({ title: room.title, url: room.recording_url || "", downloadUrl: (room.recording_url || "") + "?download=1" })}>▶ Watch in ClerkMe</button>}</article>)}
+          {past.length > 0 && <section className="study-rooms-list-section study-rooms-past-section" id="study-rooms-history" aria-labelledby="study-rooms-history-title">
+            <div className="study-rooms-section-heading study-rooms-history-heading">
+              <div><span className="study-rooms-eyebrow">ROOM HISTORY</span><h2 id="study-rooms-history-title">Past rooms</h2><p>Choose a room to view its recording here.</p></div>
+              <label className="study-rooms-history-picker">
+                <span>Select a past room</span>
+                <select value={selectedPastRoom?.id || ""} onChange={event => setSelectedPastRoomId(event.target.value)} aria-label="Select a past study room">
+                  {past.map(room => <option key={room.id} value={room.id}>{room.title} · {dateLabel(room.starts_at, room.timezone)}</option>)}
+                </select>
+              </label>
             </div>
+            {selectedPastRoom && <article className="study-rooms-history-detail">
+              <div className="study-rooms-history-meta">
+                <div><span className={"study-rooms-status status-" + selectedPastRoom.status}>{roomStatus(selectedPastRoom)}</span><strong>{selectedPastRoom.title}</strong><small>{dateLabel(selectedPastRoom.ends_at, selectedPastRoom.timezone)} · Host: {selectedPastRoom.host_name}</small></div>
+                {selectedPastRoom.recording_url && <span className="study-rooms-history-ready">Recording available</span>}
+              </div>
+              <div className="study-rooms-history-player">
+                {selectedPastRoom.recording_url
+                  ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
+                  : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
+              </div>
+              {selectedPastRoom.recording_url && <div className="study-rooms-history-actions">
+                <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>
+                {selectedPastRoom.recording_drive_copy_status === "completed" && selectedPastRoom.recording_drive_copy_url
+                  ? <a className="study-rooms-history-action" href={selectedPastRoom.recording_drive_copy_url} target="_blank" rel="noreferrer">Open my Drive copy</a>
+                  : <button type="button" className="study-rooms-history-action" onClick={() => void saveRoomRecordingToDrive(selectedPastRoom.id)} disabled={driveCopyBusyId === selectedPastRoom.id || ["queued", "processing", "retry"].includes(selectedPastRoom.recording_drive_copy_status || "")}>{driveCopyBusyId === selectedPastRoom.id || ["queued", "processing", "retry"].includes(selectedPastRoom.recording_drive_copy_status || "") ? "Saving copy…" : "Save a Drive copy"}</button>}
+                {selectedPastRoom.recording_expires_at && <small className="study-rooms-recording-expires">Temporary ClerkMe copy available until {new Date(selectedPastRoom.recording_expires_at * 1000).toLocaleString("en-GB")}</small>}
+              </div>}
+            </article>}
           </section>}
-
-          <section className="study-rooms-list-section study-rooms-recordings-section" id="study-rooms-recordings" aria-labelledby="study-rooms-recordings-title">
-            <div className="study-rooms-section-heading">
-              <div>
-                <span className="study-rooms-eyebrow">READY TO WATCH</span>
-                <h2 id="study-rooms-recordings-title">Your recordings</h2>
-                <p>Watch sessions inside ClerkMe. The host's Google Drive holds the permanent master copy, while joined classmates can continue playback here without connecting their own Drive.</p>
-              </div>
-              <span className="study-rooms-recordings-count">{recordings.length} available</span>
-            </div>
-            {recordings.length ? (
-              <div className="study-rooms-recordings-grid">
-                {recordings.map(room => <article className="study-rooms-recording-card" key={room.id}>
-                  <div className="study-rooms-recording-card-icon" aria-hidden="true">▶</div>
-                  <div className="study-rooms-recording-card-copy">
-                    <span className="study-rooms-recording-card-label">STUDY ROOM RECORDING</span>
-                    <strong>{room.title}</strong>
-                    <small>{dateLabel(room.ends_at, room.timezone)} · Host: {room.host_name}</small>
-                  </div>
-                  <div className="study-rooms-recording-card-actions">
-                    <button type="button" className="study-rooms-recording-card-watch" onClick={() => room.recording_url && openRecordingPlayback({ title: room.title, url: room.recording_url, downloadUrl: room.recording_url + "?download=1" })} disabled={!room.recording_url}>Watch in ClerkMe</button>
-                    {room.recording_url && <a className="study-rooms-recording-card-watch" href={room.recording_url + "?download=1"}>Download</a>}
-                    {room.recording_drive_copy_status === "completed" && room.recording_drive_copy_url
-                      ? <a className="study-rooms-recording-card-watch" href={room.recording_drive_copy_url} target="_blank" rel="noreferrer">My Drive copy</a>
-                      : <button type="button" className="study-rooms-recording-card-watch" onClick={() => void saveRoomRecordingToDrive(room.id)} disabled={driveCopyBusyId === room.id || ["queued", "processing", "retry"].includes(room.recording_drive_copy_status || "")}>{driveCopyBusyId === room.id || ["queued", "processing", "retry"].includes(room.recording_drive_copy_status || "") ? "Saving…" : "Save to Drive"}</button>}
-                    {room.recording_expires_at && <small className="study-rooms-recording-expires">Available until {new Date(room.recording_expires_at * 1000).toLocaleString("en-GB")}</small>}
-                  </div>
-                </article>)}
-              </div>
-            ) : (
-              <div className="study-rooms-recordings-empty">
-                <span aria-hidden="true">▣</span>
-                <strong>No recordings yet</strong>
-                <p>After you join a recorded Study Room, its video will appear here automatically once the host's upload and access sharing are complete. You will not need to connect Google Drive. If prompted by Google when watching, use the email registered on ClerkME.</p>
-              </div>
-            )}
-          </section>
 
                   <p className="study-rooms-footnote">ClerkME Study Rooms are for education and collaboration. Do not upload, discuss or record real patient-identifiable information.</p>
         </>
