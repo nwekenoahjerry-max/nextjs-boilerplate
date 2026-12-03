@@ -2033,3 +2033,9 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
 .study-rooms-primary{background:#102d5a!important;border-color:#102d5a!important;color:#fff!important;box-shadow:0 6px 16px rgba(16,45,90,.16)}
 .study-rooms-primary:hover:not(:disabled){background:#173d6d!important;border-color:#173d6d!important;color:#fff!important}
 .study-rooms-primary:disabled{opacity:.55}
+/* Always use the official ClerkMe mark; never render it as a gold avatar tile. */
+.study-rooms-rtk-room-logo{
+  display:block!important;object-fit:contain!important;
+  padding:0!important;border:0!important;border-radius:0!important;
+  background:transparent!important;box-shadow:none!important;
+}
