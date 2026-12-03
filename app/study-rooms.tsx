@@ -1856,7 +1856,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           const nested = info.error && typeof info.error === "object" ? info.error as Record<string, unknown> : {};
           const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a client connection error.");
           const code = String(info.code || nested.code || "");
-          const safe = /RealtimeKit UI module|meeting interface did not finish loading|required meeting control did not register/i.test(message)
+          const safe = /RealtimeKit UI module|meeting interface|meeting control.*register|RealtimeKit Core asset/i.test(message)
             ? "The meeting controls are taking longer to load. Check your connection and reconnect to the room."
             : (message + (code ? " (code " + code + ")" : ""))
               .replace(/eyJ[a-zA-Z0-9._-]{20,}/g, "[redacted access token]")
