@@ -944,7 +944,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const responsiveControlMedia = window.matchMedia("(max-width: 900px)");
         const syncResponsiveControls = () => {
           const compact = responsiveControlMedia.matches;
-          const mobileMore = new Set(["share", "polls", "people", "pip"]);
+          const mobileMore = new Set(["share", "pip"]);
           for (const item of controlItems) {
             const name = item.dataset.lectureControl || "";
             const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
@@ -1266,7 +1266,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         };
         meeting.meta?.on?.("socketConnectionUpdate", socketHandler);
         stateHandler = event => {
-          const state = (event as CustomEvent<{ meeting?: string }>).detail?.meeting;
+          const states = (event as CustomEvent<{ meeting?: string; activeSidebar?: boolean }>).detail;
+          const sidebar = content?.querySelector("rtk-sidebar") as HTMLElement | null;
+          if (sidebar && typeof states?.activeSidebar === "boolean") {
+            sidebar.style.display = states.activeSidebar ? "block" : "none";
+            sidebar.setAttribute("aria-hidden", String(!states.activeSidebar));
+          }
+          const state = states?.meeting;
           if (state === "setup") { renderSetup(); setMeetingState("setup"); }
           if (state === "waiting") { renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false); }
           if (state === "joined") { renderJoined(); setMeetingState("joined"); setMeetingBusy(false); setMeetingError(""); }

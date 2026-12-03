@@ -816,8 +816,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!participantGridElement || !participantStageWrap) return;
       const bounds = participantStageWrap.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
-      const portraitPhone = window.matchMedia("(max-width: 850px) and (orientation: portrait)").matches;
-      const autoPortrait = portraitPhone || (bounds.height > bounds.width * 0.96 && bounds.width <= 900);
+      const autoPortrait = bounds.height > bounds.width * 1.08;
       const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
       // Use a portrait tile on phones even when the fixed meeting chrome takes
       // a little height from the stage. This prevents a shallow landscape tile
@@ -1515,7 +1514,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
           '<div class="study-rooms-rtk-view-actions" aria-label="Meeting window controls">',
-            '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-back-button" title="Leave this room and return to the room list" aria-label="Back to rooms">← <span>Back to rooms</span></button>',
+            '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-back-button" title="Leave this room and return to the room list" aria-label="Back to rooms"><span>Back to rooms</span></button>',
             '<button type="button" id="clerkme-rtk-fullscreen" class="study-rooms-fullscreen-button" title="Expand meeting" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><span>Full screen</span></button>',
           '</div>',
         '</div>',
@@ -1628,8 +1627,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       }
       if (joinSession.role !== "participant") addMoreAction("rtk-mute-all-button", "Mute all participants");
 
-      // Keep the full collaboration toolbar on desktop, then condense mobile
-      // to audio, video, chat, More and Leave. Polls stay in More at all sizes.
+      // Keep Chat, Polls and People directly reachable at every viewport.
+      // On compact screens, move only the less-frequent screen-share action into More.
       const responsiveControlMedia = window.matchMedia("(max-width: 850px)");
       const controlOrigins = new Map<HTMLElement, { parent: Node; nextSibling: Node | null }>();
       ['[data-study-control="share"]', '[data-study-control="polls"]', '[data-study-control="people"]'].forEach(selector => {
@@ -1639,7 +1638,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const syncResponsiveControls = () => {
         const compact = responsiveControlMedia.matches;
         for (const [control, origin] of controlOrigins) {
-          const moveToMore = compact || control.matches('[data-study-control="polls"]');
+          const moveToMore = compact && control.matches('[data-study-control="share"]');
           if (moveToMore) {
             if (control.parentNode !== moreMenu) moreMenu.append(control);
           } else if (control.parentNode !== origin.parent) {
@@ -2301,7 +2300,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
           <div className="study-rooms-meeting-frame">
             <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
-            {meetingMinimized && <button type="button" className="study-rooms-mini-restore" onClick={() => { onReturnToWorkspace?.(); setMeetingMinimized(false); }} aria-label="Return to meeting">↗ Return to meeting</button>}
+            {meetingMinimized && <button type="button" className="study-rooms-mini-restore" onClick={() => { onReturnToWorkspace?.(); setMeetingMinimized(false); }} aria-label="Return to meeting">Return to meeting</button>}
             {meetingLoading && <div className="study-rooms-meeting-loading-overlay" role="status"><span className="study-rooms-spinner"/><strong>{meetingStage || "Preparing your classroom…"}</strong><span>Connecting your meeting controls and media.</span></div>}
             {meetingError && <div className="study-rooms-meeting-status" role="alert">
               <div className="study-rooms-meeting-status-card">
