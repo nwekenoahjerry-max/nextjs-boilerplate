@@ -186,6 +186,21 @@ export const onRequestPost = async (context: AppContext) => {
       await context.env.DB.prepare(
         "UPDATE study_room_recording_segments SET status = 'error', recording_error = 'RealtimeKit could not produce this recording segment.', updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
       ).bind(session.id, recordingId).run();
+      // A provider-side error must not silently end server-side recording
+      // while the meeting is still live. Try to start the next part; webhook
+      // delivery is retried if RealtimeKit cannot allocate it yet.
+      if (room && room.status === "live" && Number(room.recording_auto_continue) === 1
+        && room.ends_at > Math.floor(Date.now() / 1000) && event.meeting?.status === "LIVE") {
+        try {
+          await startNextRoomSegment(context, room, recordingId);
+        } catch (error) {
+          console.error("[Study Rooms] Recovery after a failed recording segment could not start.", {
+            roomId: room.id, recordingId,
+            detail: error instanceof Error ? error.message.slice(0, 180) : "Unknown error"
+          });
+          return new Response("ClerkME could not restart the Study Room recording after a segment error.", { status: 503 });
+        }
+      }
     }
     if (session.recording_id === recordingId) {
       await context.env.DB.prepare(
