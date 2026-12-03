@@ -350,8 +350,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     try {
       if (enabled) {
         await Promise.resolve(participants.setViewMode("MANUAL"));
-        const ids = (participants.toArray?.() || [])
-          .map(item => item.id || item.userId || item.customParticipantId || item.custom_participant_id)
+        const ids = (participants.joined?.toArray?.() || [])
+          .map(item => item.id)
           .filter((id): id is string => Boolean(id) && id !== meetingRef.current?.self?.id);
         if (ids.length) {
           await Promise.resolve(participants.subscribe?.(ids, ["audio", "screenshareAudio", "screenshareVideo"]));
@@ -401,17 +401,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
   useEffect(() => {
     if (!dataSaverEnabled || meetingState !== "joined") return;
-    const participants = meetingRef.current?.participants;
-    if (!participants?.on) return;
+    const joined = meetingRef.current?.participants?.joined;
+    if (!joined?.on) return;
     const onParticipantJoined = (participant: RealtimeKitParticipantLike) => {
-      const id = participant.id || participant.userId || participant.customParticipantId || participant.custom_participant_id;
+      const id = participant.id;
       if (!id || id === meetingRef.current?.self?.id) return;
       void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
         .catch(error => console.warn("[ClerkME Lecture Hall] New participant Data Saver subscription failed.", error));
     };
-    participants.on("participantJoined", onParticipantJoined);
-    return () => participants.off?.("participantJoined", onParticipantJoined);
+    joined.on("participantJoined", onParticipantJoined);
+    return () => joined.off?.("participantJoined", onParticipantJoined);
   }, [dataSaverEnabled, meetingState]);
 
   const readAiQuizMaterial = async (file: File) => {
