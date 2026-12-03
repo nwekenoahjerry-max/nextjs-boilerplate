@@ -23,6 +23,7 @@ type RecordingEvent = {
     meetingId?: string;
   };
   meeting?: {
+    id?: string;
     status?: string;
     endedAt?: string;
   };
@@ -125,6 +126,14 @@ export const onRequestPost = async (context: AppContext) => {
     event = JSON.parse(new TextDecoder().decode(body)) as RecordingEvent;
   } catch {
     return new Response("Invalid event body.", { status: 400 });
+  }
+  if (event.event === "meeting.ended") {
+    const meetingId = event.meeting?.id || "";
+    if (!meetingId) return new Response("Meeting ended event is missing its meeting ID.", { status: 400 });
+    await context.env.DB.prepare(
+      "UPDATE study_rooms SET status = 'ended', recording_auto_continue = 0, recording_rotation_locked_until = 0, ended_at = COALESCE(ended_at, unixepoch()), updated_at = unixepoch() WHERE realtimekit_meeting_id = ? AND status = 'live'"
+    ).bind(meetingId).run();
+    return new Response(null, { status: 200 });
   }
   if (event.event !== "recording.statusUpdate") return new Response(null, { status: 200 });
 
