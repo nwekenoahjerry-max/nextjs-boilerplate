@@ -299,7 +299,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     return () => { active = false; window.clearInterval(interval); };
   }, [joinSession]);
 
-  const setLectureRecording = async (action: "start" | "stop" | "save-to-drive") => {
   const connectHostGoogleDrive = async () => {
     if (joinSession?.role !== "presenter") return;
     setDriveLoading(true);
@@ -318,6 +317,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setDriveLoading(false);
     }
   };
+
+  const setLectureRecording = async (action: "start" | "stop" | "save-to-drive") => {
 
     if (!joinSession || (joinSession.role !== "presenter" && action !== "save-to-drive") || recordingBusy) return;
     if (action === "start" && !window.confirm(
