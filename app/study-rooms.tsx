@@ -2532,11 +2532,22 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               </div>
               <div className="study-rooms-history-player">
                 {selectedPastRoom.recording_url
-                  ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
+                  ? selectedPastRoom.recording_segments?.length
+                    ? <button type="button" className="study-rooms-history-action" onClick={() => openRecordingPlayback({
+                      title: selectedPastRoom.title,
+                      segments: selectedPastRoom.recording_segments!.map(segment => ({
+                        url: segment.watchUrl || selectedPastRoom.recording_url || "",
+                        downloadUrl: segment.downloadUrl || "",
+                        label: "Part " + segment.segmentNumber
+                      }))
+                    })}>▶ Watch full recording · {selectedPastRoom.recording_segments.length} parts</button>
+                    : <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video>
                   : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
               </div>
               {selectedPastRoom.recording_url && <div className="study-rooms-history-actions">
-                <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>
+                 {selectedPastRoom.recording_segments?.length
+                   ? selectedPastRoom.recording_segments.map(segment => <a className="study-rooms-history-action" key={segment.recordingId} href={segment.downloadUrl}>↓ Download part {segment.segmentNumber}</a>)
+                   : <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>}
                 {selectedPastRoom.recording_drive_copy_status === "completed" && selectedPastRoom.recording_drive_copy_url
                   ? <a className="study-rooms-history-action" href={selectedPastRoom.recording_drive_copy_url} target="_blank" rel="noreferrer">Open my Drive copy</a>
                   : <button type="button" className="study-rooms-history-action" onClick={() => void saveRoomRecordingToDrive(selectedPastRoom.id)} disabled={driveCopyBusyId === selectedPastRoom.id || ["queued", "processing", "retry"].includes(selectedPastRoom.recording_drive_copy_status || "")}>{driveCopyBusyId === selectedPastRoom.id || ["queued", "processing", "retry"].includes(selectedPastRoom.recording_drive_copy_status || "") ? "Saving copy…" : "Save a Drive copy"}</button>}
