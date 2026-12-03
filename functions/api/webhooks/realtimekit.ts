@@ -1,5 +1,5 @@
 import type { AppContext } from "../../_lib/auth";
-import { startRealtimeKitRecording } from "../../_lib/realtimekit";
+import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../_lib/realtimekit";
 
 const ROOM_RECORDING_SEGMENT_SECONDS = 600;
 
@@ -88,7 +88,7 @@ async function startNextRoomSegment(context: AppContext, room: {
     ).bind(nextRecordingId, startedAt, room.id, finishedRecordingId).run() as { meta?: { changes?: number } };
     if (!updated?.meta?.changes) {
       await context.env.DB.prepare("DELETE FROM study_room_recording_segments WHERE recording_id = ?").bind(nextRecordingId).run();
-      try { await (await import("../../_lib/realtimekit")).stopRealtimeKitRecording(context.env, nextRecordingId); } catch {}
+      try { await stopRealtimeKitRecording(context.env, nextRecordingId); } catch {}
       return { started: false, skipped: true };
     }
     console.info("[Study Rooms] Automatic recording segment started.", {
@@ -138,9 +138,9 @@ export const onRequestPost = async (context: AppContext) => {
     "SELECT id, recording_id FROM lecture_sessions WHERE realtimekit_meeting_id = ? LIMIT 1"
   ).bind(meetingId).first<{ id: string; recording_id: string | null }>();
   const room = lecture ? null : await context.env.DB.prepare(
-    "SELECT id, owner_id, realtimekit_meeting_id, recording_id, status, ends_at, recording_auto_continue, recording_rotation_locked_until FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
+    "SELECT id, owner_id, realtimekit_meeting_id, recording_id, recording_started_at, status, ends_at, recording_auto_continue, recording_rotation_locked_until FROM study_rooms WHERE realtimekit_meeting_id = ? LIMIT 1"
   ).bind(meetingId).first<{
-    id: string; owner_id: string; realtimekit_meeting_id: string; recording_id: string | null;
+    id: string; owner_id: string; realtimekit_meeting_id: string; recording_id: string | null; recording_started_at: number | null;
     status: string; ends_at: number; recording_auto_continue: number; recording_rotation_locked_until: number;
   }>();
   const session = lecture || room;
@@ -150,11 +150,25 @@ export const onRequestPost = async (context: AppContext) => {
   const sessionTable = isStudyRoom ? "study_rooms" : "lecture_sessions";
   const jobTable = isStudyRoom ? "study_room_recording_jobs" : "lecture_recording_jobs";
   const sessionIdColumn = isStudyRoom ? "room_id" : "lecture_id";
-  const segment = isStudyRoom
+  let segment = isStudyRoom
     ? await context.env.DB.prepare(
       "SELECT recording_id, segment_number FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
     ).bind(session.id, recordingId).first<{ recording_id: string; segment_number: number }>()
     : null;
+
+  // Adopt an in-flight recording created by the pre-checkpoint flow. This is
+  // important during rollout: its first UPLOADING/UPLOADED event must enter
+  // the same durable segment pipeline instead of being mistaken as obsolete.
+  if (isStudyRoom && room && !segment && room.recording_id === recordingId) {
+    const latest = await context.env.DB.prepare(
+      "SELECT COALESCE(MAX(segment_number), 0) AS segment_number FROM study_room_recording_segments WHERE room_id = ?"
+    ).bind(room.id).first<{ segment_number: number }>();
+    const segmentNumber = Number(latest?.segment_number || 0) + 1;
+    await context.env.DB.prepare(
+      "INSERT OR IGNORE INTO study_room_recording_segments (recording_id, room_id, segment_number, status, started_at, created_at, updated_at) VALUES (?, ?, ?, 'recording', ?, unixepoch(), unixepoch())"
+    ).bind(recordingId, room.id, segmentNumber, Number(room.recording_started_at || Math.floor(Date.now() / 1000))).run();
+    segment = { recording_id: recordingId, segment_number: segmentNumber };
+  }
 
   if (session.recording_id !== recordingId && !segment) return new Response(null, { status: 200 });
 
