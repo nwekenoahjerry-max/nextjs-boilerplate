@@ -378,35 +378,37 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     const refreshScreenShareState = () => {
       setScreenShareActive(Boolean(
         activeMeeting.self?.screenShareEnabled
-        || activeMeeting.participants?.toArray?.().some(participant => participant.screenShareEnabled)
+        || activeMeeting.participants?.joined?.toArray?.().some(participant => participant.screenShareEnabled)
       ));
     };
     const onLocalScreenShareUpdate = () => refreshScreenShareState();
     const onRemoteScreenShareUpdate = () => refreshScreenShareState();
     const onParticipantChange = () => refreshScreenShareState();
+    const joined = activeMeeting.participants?.joined;
 
     activeMeeting.self.on?.("screenShareUpdate", onLocalScreenShareUpdate);
-    activeMeeting.participants?.joined?.on?.("screenShareUpdate", onRemoteScreenShareUpdate);
-    activeMeeting.participants?.on?.("participantJoined", onParticipantChange);
-    activeMeeting.participants?.on?.("participantLeft", onParticipantChange);
+    joined?.on?.("screenShareUpdate", onRemoteScreenShareUpdate);
+    joined?.on?.("participantJoined", onParticipantChange);
+    joined?.on?.("participantLeft", onParticipantChange);
     refreshScreenShareState();
 
     return () => {
       activeMeeting.self?.off?.("screenShareUpdate", onLocalScreenShareUpdate);
-      activeMeeting.participants?.joined?.off?.("screenShareUpdate", onRemoteScreenShareUpdate);
-      activeMeeting.participants?.off?.("participantJoined", onParticipantChange);
-      activeMeeting.participants?.off?.("participantLeft", onParticipantChange);
+      joined?.off?.("screenShareUpdate", onRemoteScreenShareUpdate);
+      joined?.off?.("participantJoined", onParticipantChange);
+      joined?.off?.("participantLeft", onParticipantChange);
     };
   }, [joinSession, meetingState]);
 
   useEffect(() => {
     if (!dataSaverEnabled || meetingState !== "joined") return;
-    const joined = meetingRef.current?.participants?.joined;
-    if (!joined?.on) return;
+    const participants = meetingRef.current?.participants;
+    const joined = participants?.joined;
+    if (!joined?.on || !participants?.subscribe || !participants?.unsubscribe) return;
     const onParticipantJoined = (participant: RealtimeKitParticipantLike) => {
       const id = participant.id;
       if (!id || id === meetingRef.current?.self?.id) return;
-      void Promise.resolve(participants.subscribe?.([id], ["audio", "screenshareAudio", "screenshareVideo"]))
+      void Promise.resolve(participants.subscribe([id], ["audio", "screenshareAudio", "screenshareVideo"]))
         .then(() => participants.unsubscribe?.([id], ["video"]))
         .catch(error => console.warn("[ClerkME Lecture Hall] New participant Data Saver subscription failed.", error));
     };
