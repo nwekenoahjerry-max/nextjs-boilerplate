@@ -316,15 +316,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const joinStageDirectly = async () => {
     if (joinSession?.role !== "viewer" || stageJoining) return;
     const stage = meetingRef.current?.stage;
-    const action = stageJoined ? stage?.leave : stage?.join;
-    if (!action) {
+    if (stageJoined ? !stage?.leave : !stage?.join) {
       setMeetingError("The speaking stage is unavailable right now. Please try again.");
       return;
     }
     setStageJoining(true);
     setMeetingError("");
     try {
-      await Promise.resolve(action());
+      await Promise.resolve(stageJoined ? stage?.leave?.() : stage?.join?.());
       setStageJoined(!stageJoined);
       setNotice(stageJoined
         ? "You have left the speaking stage. You can still follow the lecture."
@@ -717,6 +716,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let fullscreenCleanup: (() => void) | null = null;
     let presentationStoreHandler: (() => void) | null = null;
     let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
+    let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
@@ -835,6 +835,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         };
         activeStage.on?.("stageStatusUpdate", stageStatusUpdateHandler);
         stageStatusUpdateHandler();
+        stageInviteAcceptedHandler = () => {
+          if (joinSession.role !== "viewer") return;
+          void Promise.resolve(meeting?.stage?.join?.()).then(() => {
+            setStageJoined(true);
+            setNotice("The lecturer invited you to the stage. Your microphone and camera are ready to use.");
+          }).catch(error => {
+            console.warn("[ClerkME Lecture Hall] Invited student could not join the stage.", error);
+            setMeetingError("The invitation was accepted, but you could not join the stage. Please retry.");
+          });
+        };
+        activeStage.on?.("acceptPresentRequests", stageInviteAcceptedHandler);
       }
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
@@ -1053,6 +1064,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (presentationStoreHandler && presentationStoreRef.current) presentationStoreRef.current.unsubscribe("mode", presentationStoreHandler);
         presentationStoreRef.current = null;
         if (stageStatusUpdateHandler) meeting?.stage?.off?.("stageStatusUpdate", stageStatusUpdateHandler);
+        if (stageInviteAcceptedHandler) meeting?.stage?.off?.("acceptPresentRequests", stageInviteAcceptedHandler);
         void meeting?.leave?.();
         if (meetingRef.current === meeting) meetingRef.current = null;
         if (providerRef.current === provider) providerRef.current = null;
