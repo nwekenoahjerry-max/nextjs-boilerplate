@@ -11,6 +11,16 @@ async function claimJob(env: any, table: string, idColumn: string) {
   return env.DB.prepare(sql).first();
 }
 
+async function settleStudyRoomRecording(env: any, roomId: string) {
+  await env.DB.prepare(
+    "UPDATE study_rooms SET " +
+    "recording_status = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
+    "recording_completed_at = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
+    "recording_error = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN COALESCE(recording_error, 'No recording parts could be saved.') WHEN EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+    "updated_at = unixepoch() WHERE id = ?"
+  ).bind(roomId).run();
+}
+
 async function markJobFailure(env: any, job: any, table: string, sessionTable: string, idColumn: string, message: string, isSegment = false) {
   const detail = String(message || "Recording transfer failed.").slice(0, 500);
   const now = Math.floor(Date.now() / 1000);
@@ -25,6 +35,7 @@ async function markJobFailure(env: any, job: any, table: string, sessionTable: s
       await env.DB.prepare(
         "UPDATE study_room_recording_segments SET status = 'error', recording_error = ?, updated_at = unixepoch() WHERE recording_id = ?"
       ).bind(detail, job.recording_id).run();
+      await settleStudyRoomRecording(env, job.session_id);
     } else {
       await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
         .bind(detail, job.session_id).run();
@@ -91,9 +102,7 @@ async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | '
     ).run();
     // Mark the overall room ready only after the host stopped auto-continuation
     // and every segment has either completed or reached a terminal error.
-    await env.DB.prepare(
-      "UPDATE study_rooms SET recording_status = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN 'ready' ELSE recording_status END, recording_completed_at = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM study_room_recording_segments seg WHERE seg.room_id = study_rooms.id AND seg.status NOT IN ('ready','error')) THEN unixepoch() ELSE recording_completed_at END, recording_error = NULL, updated_at = unixepoch() WHERE id = ?"
-    ).bind(job.session_id).run();
+    await settleStudyRoomRecording(env, job.session_id);
   } else {
     const sessionTable = recordingType === "lecture" ? "lecture_sessions" : "study_rooms";
     await env.DB.prepare(
@@ -292,10 +301,12 @@ async function processDriveCopy(env: any) {
     if (!segment && session.recording_id !== job.recording_id) {
       throw new Error("The recording was replaced by a newer session recording. Request a copy of the current recording instead.");
     }
+    // A Drive copy already queued before the R2 retention deadline may
+    // finish from the retained private object. The expiry worker leaves R2
+    // untouched while this copy is queued, processing or retrying.
     const r2Key = segment?.recording_r2_key || session.recording_r2_key;
-    const expiresAt = Number(segment?.recording_expires_at || session.recording_expires_at || 0);
-    if (!r2Key || expiresAt <= Math.floor(Date.now() / 1000)) {
-      throw new Error("This temporary recording segment expired before the Drive copy could be completed.");
+    if (!r2Key) {
+      throw new Error("This temporary recording segment is no longer available for a Drive copy.");
     }
     const connection = await env.DB.prepare("SELECT google_email, refresh_token_encrypted FROM google_drive_connections WHERE user_id = ? LIMIT 1")
       .bind(job.user_id).first();
@@ -353,8 +364,7 @@ async function expireStudyRoomRecordingSegments(env: any) {
     "SELECT seg.recording_id, seg.room_id, seg.recording_r2_key FROM study_room_recording_segments seg " +
     "JOIN study_rooms room ON room.id = seg.room_id " +
     "WHERE seg.recording_r2_key IS NOT NULL AND seg.recording_expires_at <= unixepoch() " +
-    "AND (EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = room.owner_id AND cp.status = 'completed') " +
-    "OR NOT EXISTS (SELECT 1 FROM google_drive_connections gdc WHERE gdc.user_id = room.owner_id)) " +
+    "AND NOT EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = seg.recording_id AND cp.user_id = room.owner_id AND cp.status IN ('queued','processing','retry')) " +
     "ORDER BY seg.recording_expires_at ASC LIMIT 50"
   ).all();
   for (const row of rows.results || []) {
@@ -367,7 +377,7 @@ async function expireStudyRoomRecordingSegments(env: any) {
     // The host's completed Drive copy remains available as the permanent
     // archive; the private R2 copy is removed after its seven-day window.
     await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET recording_r2_key = NULL, status = 'archived', recording_error = NULL, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
+      "UPDATE study_room_recording_segments SET recording_r2_key = NULL, status = CASE WHEN EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = study_room_recording_segments.recording_id AND cp.user_id = (SELECT owner_id FROM study_rooms WHERE id = study_room_recording_segments.room_id) AND cp.status = 'completed') THEN 'archived' ELSE 'expired' END, recording_error = CASE WHEN EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'study_room' AND cp.recording_id = study_room_recording_segments.recording_id AND cp.user_id = (SELECT owner_id FROM study_rooms WHERE id = study_room_recording_segments.room_id) AND cp.status = 'completed') THEN NULL ELSE 'Temporary recording expired before a permanent archive was saved.' END, updated_at = unixepoch() WHERE room_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
     ).bind(row.room_id, row.recording_id).run();
   }
 }
