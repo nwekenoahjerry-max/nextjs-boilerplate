@@ -81,8 +81,8 @@ type StudyRoomRecording = {
 };
 
 type RealtimeKitStore = {
-  get: (key: string) => { raised?: boolean; raisedOn?: number } | undefined;
-  getAll: () => Record<string, { raised?: boolean; raisedOn?: number } | undefined>;
+  get: (key: string) => unknown;
+  getAll: () => Record<string, unknown>;
   set: (key: string, value: unknown, broadcast?: boolean, notify?: boolean) => void;
   subscribe: (key: string, callback: () => void) => void;
   unsubscribe: (key: string, callback: () => void) => void;
@@ -493,6 +493,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
   const [mobileCollaborationOpen, setMobileCollaborationOpen] = useState(false);
   const [screenShareActive, setScreenShareActive] = useState(false);
+  const [sharedRoomNotes, setSharedRoomNotes] = useState("");
+  const [sharedNotesStatus, setSharedNotesStatus] = useState("Connecting to shared notes…");
+  const [sharedNotesSaving, setSharedNotesSaving] = useState(false);
+  const sharedNotesStoreRef = useRef<RealtimeKitStore | null>(null);
+  const sharedNotesDirtyRef = useRef(false);
   const pushToTalkWasMutedRef = useRef(false);
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
@@ -616,6 +621,74 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   useEffect(() => {
     if (meetingConnectionState !== "joined" && screenShareActive) setScreenShareActive(false);
   }, [meetingConnectionState, screenShareActive]);
+
+  useEffect(() => {
+    if (!activeRoomId || meetingConnectionState !== "joined") {
+      sharedNotesStoreRef.current = null;
+      setSharedNotesStatus("Join the room to share session notes.");
+      return;
+    }
+    let active = true;
+    let notesStore: RealtimeKitStore | null = null;
+    const syncSharedNotes = () => {
+      const stored = notesStore?.get("notes");
+      if (!stored || typeof stored !== "object") return;
+      const value = stored as { text?: unknown; updatedBy?: unknown };
+      if (typeof value.text !== "string") return;
+      if (!sharedNotesDirtyRef.current) {
+        setSharedRoomNotes(value.text);
+        setSharedNotesStatus(typeof value.updatedBy === "string" && value.updatedBy
+          ? "Last shared by " + value.updatedBy
+          : "Shared with the room");
+      } else {
+        setSharedNotesStatus("New shared notes arrived. Save your draft to replace them.");
+      }
+    };
+    const initialiseSharedNotes = async () => {
+      try {
+        const meeting = meetingInstanceRef.current;
+        if (!meeting?.stores?.create || !meeting.stores.stores) {
+          throw new Error("Shared notes are not available in this room session.");
+        }
+        await meeting.stores.create("clerkmeStudyRoomNotes");
+        if (!active) return;
+        notesStore = meeting.stores.stores.get("clerkmeStudyRoomNotes") || null;
+        if (!notesStore) throw new Error("The shared notes channel could not be opened.");
+        sharedNotesStoreRef.current = notesStore;
+        notesStore.subscribe("notes", syncSharedNotes);
+        syncSharedNotes();
+        setSharedNotesStatus("Shared notes are ready for everyone in the room.");
+      } catch (error) {
+        if (active) setSharedNotesStatus(error instanceof Error ? error.message : "Shared notes are unavailable right now.");
+      }
+    };
+    void initialiseSharedNotes();
+    return () => {
+      active = false;
+      if (notesStore) notesStore.unsubscribe("notes", syncSharedNotes);
+      if (sharedNotesStoreRef.current === notesStore) sharedNotesStoreRef.current = null;
+      sharedNotesDirtyRef.current = false;
+    };
+  }, [activeRoomId, meetingConnectionState]);
+
+  const saveSharedRoomNotes = async () => {
+    const notesStore = sharedNotesStoreRef.current;
+    if (!notesStore || sharedNotesSaving || !activeRoomId || meetingConnectionState !== "joined") return;
+    setSharedNotesSaving(true);
+    try {
+      await Promise.resolve(notesStore.set("notes", {
+        text: sharedRoomNotes.slice(0, 12000),
+        updatedAt: Date.now(),
+        updatedBy: userName.trim() || "ClerkME participant"
+      }, true, true));
+      sharedNotesDirtyRef.current = false;
+      setSharedNotesStatus("Shared with everyone in this room.");
+    } catch (error) {
+      setSharedNotesStatus(error instanceof Error ? error.message : "The notes could not be shared. Try again.");
+    } finally {
+      setSharedNotesSaving(false);
+    }
+  };
 
   const loadRooms = useCallback(async () => {
     setLoading(true);
@@ -2569,6 +2642,26 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <button type="button" onClick={() => openNativeStudyRoomTool("chat")}><span aria-hidden="true">▤</span><strong>Chat</strong><small>Open live room messages</small></button>
               <button type="button" onClick={() => openNativeStudyRoomTool("people")}><span aria-hidden="true">♙</span><strong>People</strong><small>View attendees and participants</small></button>
               <button type="button" onClick={() => openNativeStudyRoomTool("polls")}><span aria-hidden="true">▥</span><strong>Polls</strong><small>Open room polls</small></button>
+              <section className="study-rooms-shared-notes" aria-label="Shared session notes">
+                <header><strong>Shared session notes</strong><span>{sharedNotesStatus}</span></header>
+                <textarea
+                  rows={6}
+                  maxLength={12000}
+                  value={sharedRoomNotes}
+                  onChange={event => {
+                    sharedNotesDirtyRef.current = true;
+                    setSharedRoomNotes(event.target.value);
+                    setSharedNotesStatus("Draft not shared yet.");
+                  }}
+                  placeholder="Capture key points, decisions, tasks and links for everyone in this study session…"
+                  aria-label="Shared notes for this study session"
+                  disabled={meetingConnectionState !== "joined"}
+                />
+                <button type="button" className="study-rooms-shared-notes-save" onClick={() => void saveSharedRoomNotes()} disabled={meetingConnectionState !== "joined" || !sharedNotesStoreRef.current || sharedNotesSaving || !sharedNotesDirtyRef.current}>
+                  {sharedNotesSaving ? "Sharing…" : "Share notes with everyone"}
+                </button>
+                <small>Room-shared via RealtimeKit. Keep patient-identifiable information out of notes.</small>
+              </section>
               <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateStudyRoomDataSaver} />
               <p className="study-rooms-mobile-collaboration-note">Keyboard shortcuts: M microphone · V camera · H raise hand · C chat · hold Space to talk while muted.</p>
             </div>
