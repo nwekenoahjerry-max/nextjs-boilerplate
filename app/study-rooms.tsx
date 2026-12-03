@@ -87,7 +87,7 @@ type RealtimeKitStore = {
   subscribe: (key: string, callback: () => void) => void;
   unsubscribe: (key: string, callback: () => void) => void;
 };
-type RealtimeKitParticipant = { id: string; name?: string; userId?: string };
+type RealtimeKitParticipant = { id: string; name?: string; userId?: string; screenShareEnabled?: boolean };
 type RealtimeKitVideoBackgroundProcessor = {
   createStaticBackgroundVideoMiddleware: (imageUrl: string) => Promise<unknown>;
   createBackgroundBlurVideoMiddleware: (blurStrength?: number) => Promise<unknown>;
@@ -148,8 +148,9 @@ type RealtimeKitMeeting = {
     };
     joined?: {
       get: (id: string) => RealtimeKitParticipant | undefined;
-      on?: (event: "screenShareUpdate", handler: (participant?: RealtimeKitParticipant) => void) => void;
-      off?: (event: "screenShareUpdate", handler: (participant?: RealtimeKitParticipant) => void) => void;
+      toArray?: () => RealtimeKitParticipant[];
+      on?: (event: "participantJoined" | "participantLeft" | "screenShareUpdate", handler: (participant?: RealtimeKitParticipant) => void) => void;
+      off?: (event: "participantJoined" | "participantLeft" | "screenShareUpdate", handler: (participant?: RealtimeKitParticipant) => void) => void;
     };
     broadcastMessage?: (type: string, payload: unknown) => void;
   };
@@ -631,24 +632,25 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }
     const activeMeeting = meetingInstanceRef.current;
     if (!activeMeeting?.self) return;
+    const joined = activeMeeting.participants?.joined;
     const refreshScreenShareState = () => {
       setScreenShareActive(Boolean(
         activeMeeting.self?.screenShareEnabled
-        || activeMeeting.participants?.toArray?.().some(participant => Boolean((participant as RealtimeKitParticipant & { screenShareEnabled?: boolean }).screenShareEnabled))
+        || joined?.toArray?.().some(participant => Boolean(participant.screenShareEnabled))
       ));
     };
     const onShareUpdate = () => refreshScreenShareState();
     const onParticipantChange = () => refreshScreenShareState();
     activeMeeting.self.on?.("screenShareUpdate", onShareUpdate);
-    activeMeeting.participants?.joined?.on?.("screenShareUpdate", onShareUpdate);
-    activeMeeting.participants?.on?.("participantJoined", onParticipantChange);
-    activeMeeting.participants?.on?.("participantLeft", onParticipantChange);
+    joined?.on?.("screenShareUpdate", onShareUpdate);
+    joined?.on?.("participantJoined", onParticipantChange);
+    joined?.on?.("participantLeft", onParticipantChange);
     refreshScreenShareState();
     return () => {
       activeMeeting.self?.off?.("screenShareUpdate", onShareUpdate);
-      activeMeeting.participants?.joined?.off?.("screenShareUpdate", onShareUpdate);
-      activeMeeting.participants?.off?.("participantJoined", onParticipantChange);
-      activeMeeting.participants?.off?.("participantLeft", onParticipantChange);
+      joined?.off?.("screenShareUpdate", onShareUpdate);
+      joined?.off?.("participantJoined", onParticipantChange);
+      joined?.off?.("participantLeft", onParticipantChange);
     };
   }, [meetingConnectionState, activeRoomId]);
 
@@ -1921,9 +1923,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       responsiveControlMedia.addEventListener("change", syncResponsiveControls);
 
       meetingContent.replaceChildren(content);
-      const screenShareToggle = content.querySelector<HTMLElement>('[data-study-control="share"] rtk-screen-share-toggle');
-      const onScreenShareToggle = () => setScreenShareActive(current => !current);
-      screenShareToggle?.addEventListener("click", onScreenShareToggle);
 
       // Move the menu into the provider (not the clipped meeting-content box).
       // Its UI Kit children remain inside rtk-ui-provider, while the fixed panel
