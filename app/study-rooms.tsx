@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
-import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, StageCanvas, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, MobileBottomSheet, StageCanvas, useMeetingControlAutoHide, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
 import "../components/meeting-experience/meeting-primitives.css";
 
 type RoomRecordingSegment = {
@@ -492,6 +492,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [meetingConnectionState, setMeetingConnectionState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [dataSaverEnabled, setDataSaverEnabled] = useState(false);
   const [mobileCollaborationOpen, setMobileCollaborationOpen] = useState(false);
+  const [screenShareActive, setScreenShareActive] = useState(false);
   const pushToTalkWasMutedRef = useRef(false);
   const [meetingStage, setMeetingStage] = useState("");
   const [meetingError, setMeetingError] = useState("");
@@ -507,6 +508,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [createDuration, setCreateDuration] = useState("60");
   const [createCapacity, setCreateCapacity] = useState("25");
   const meetingMountRef = useRef<HTMLElement>(null);
+  const meetingFrameRef = useRef<HTMLDivElement>(null);
   const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
   const meetingElementRef = useRef<HTMLElement | null>(null);
@@ -604,6 +606,16 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     participants.on("participantJoined", onParticipantJoined);
     return () => participants.off?.("participantJoined", onParticipantJoined);
   }, [dataSaverEnabled, meetingConnectionState]);
+
+  const { controlsHidden: studyRoomControlsHidden } = useMeetingControlAutoHide(
+    screenShareActive,
+    meetingFrameRef,
+    4_000
+  );
+
+  useEffect(() => {
+    if (meetingConnectionState !== "joined" && screenShareActive) setScreenShareActive(false);
+  }, [meetingConnectionState, screenShareActive]);
 
   const loadRooms = useCallback(async () => {
     setLoading(true);
@@ -1804,6 +1816,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       responsiveControlMedia.addEventListener("change", syncResponsiveControls);
 
       meetingContent.replaceChildren(content);
+      const screenShareToggle = content.querySelector<HTMLElement>('[data-study-control="share"] rtk-screen-share-toggle');
+      const onScreenShareToggle = () => setScreenShareActive(current => !current);
+      screenShareToggle?.addEventListener("click", onScreenShareToggle);
 
       // Move the menu into the provider (not the clipped meeting-content box).
       // Its UI Kit children remain inside rtk-ui-provider, while the fixed panel
@@ -2446,7 +2461,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   return (
     <section className={"study-rooms-workspace" + (!isActive ? (meetingMinimized ? " is-detached" : " is-inactive") : "")}>
       {joinSession ? (
-        <div className={"study-rooms-live-shell" + (meetingMinimized ? " is-minimized" : "")}>
+        <div className={"study-rooms-live-shell" + (meetingMinimized ? " is-minimized" : "") + (studyRoomControlsHidden ? " controls-hidden" : "")}>
           {cohostPanelOpen && joinSession.role === "host" && <section className="study-rooms-cohost-panel" aria-label="Manage co-hosts">
             <div className="study-rooms-poll-panel-heading">
               <div><span className="study-rooms-eyebrow">HOST MANAGEMENT</span><h2>Manage co-hosts</h2><p>Promote students who have already joined this room. Their new permissions take effect when they rejoin.</p></div>
@@ -2462,7 +2477,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             </div> : <div className="study-rooms-poll-empty"><strong>No classmates have joined yet</strong><span>Share your invitation link first. Students will appear here after their first successful join.</span></div>}
           </section>}
 
-          <div className="study-rooms-meeting-frame">
+          <div className="study-rooms-meeting-frame" ref={meetingFrameRef}>
             <GreenRoomLobby
               mode="study-room"
               preJoin={meetingConnectionState !== "joined"}
