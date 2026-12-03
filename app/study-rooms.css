@@ -3344,3 +3344,50 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:8!important;grid-row:1!important;min-width:0!important;width:100%!important}
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item rtk-screen-share-toggle{width:32px!important;height:30px!important;min-width:32px!important;min-height:30px!important}
 }
+
+
+/* ClerkMe polished connection states and entry surfaces */
+.study-rooms-setup-alert{
+  display:grid!important;gap:4px!important;padding:14px 16px!important;
+  border:1px solid #dce6f1!important;border-radius:12px!important;
+  background:#f5f8fc!important;color:#405773!important;
+  box-shadow:0 5px 16px rgba(16,45,90,.035)!important;
+}
+.study-rooms-setup-alert strong{font-size:12px!important;color:#17375f!important}
+.study-rooms-setup-alert span{font-size:11px!important;line-height:1.6!important;color:#61748d!important}
+.study-rooms-meeting-loading-overlay{
+  background:rgba(7,22,42,.96)!important;
+  backdrop-filter:blur(14px)!important;
+  -webkit-backdrop-filter:blur(14px)!important;
+}
+.study-rooms-meeting-loading-overlay .study-rooms-spinner{
+  width:25px!important;height:25px!important;border-width:3px!important;
+  border-color:rgba(220,233,248,.24)!important;border-top-color:#e8cc83!important;
+}
+.study-rooms-rtk-provider{min-width:0!important;max-width:100%!important}
+.study-rooms-rtk-provider .study-rooms-setup-status{
+  border-color:rgba(176,198,224,.24)!important;
+  background:rgba(16,39,66,.78)!important;
+  color:#e0eaf5!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-status[data-state="connected"]{
+  border-color:rgba(101,196,145,.34)!important;color:#c5f0d7!important;
+}
+.study-rooms-rtk-provider .study-rooms-setup-join-feedback{
+  border-color:rgba(235,174,163,.28)!important;
+  background:rgba(123,48,48,.18)!important;color:#ffd9d3!important;
+}
+.study-rooms-room-card,.study-rooms-stat-row>div,.study-rooms-feature-grid article{
+  border-color:#e3eaf2!important;
+  box-shadow:0 7px 22px rgba(13,39,73,.035)!important;
+}
+.study-rooms-room-card:hover{
+  box-shadow:0 12px 26px rgba(13,39,73,.065)!important;
+}
+@media(max-width:760px){
+  .study-rooms-setup-alert{padding:12px 13px!important}
+  .study-rooms-setup-alert span{font-size:10px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .study-rooms-meeting-loading-overlay{backdrop-filter:none!important}
+}
