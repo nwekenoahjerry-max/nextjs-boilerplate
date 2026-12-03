@@ -33,7 +33,19 @@ type RealtimeKitStore = {
   subscribe: (key: string, callback: () => void) => void;
   unsubscribe: (key: string, callback: () => void) => void;
 };
-type LiveQuestion = { id: string; user_id: string; display_name: string; question: string; status: "open" | "answered" | "dismissed"; created_at: number };
+type LiveQuestion = {
+  id: string;
+  user_id: string;
+  display_name: string;
+  question: string;
+  status: "open" | "answered" | "dismissed";
+  created_at: number;
+  updated_at?: number;
+  upvote_count?: number;
+  has_voted?: boolean;
+  is_pinned?: boolean;
+  pinned_at?: number | null;
+};
 type Quiz = { id: string; title: string; durationMinutes: number; status: string; questions: { id: string; prompt: string; options: { id: string; text: string }[] }[]; startsAt: number; endsAt: number; submitted: boolean; result: { score: number; total: number; submittedAt: number } | null; isLecturer: boolean; expired: boolean };
 type Attendee = { user_id: string; full_name: string; participant_role: string; first_joined_at: number; last_joined_at: number; attended_seconds: number; join_count: number; active_since: number | null };
 type MeetingLike = {
