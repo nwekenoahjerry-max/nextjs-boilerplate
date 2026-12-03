@@ -230,7 +230,7 @@ function loadClassicScript(id: string, src: string, timeoutMs = 16_000): Promise
   });
 }
 
-function loadUiModule(url: string, timeoutMs = 28_000): Promise<void> {
+function loadUiModule(url: string, timeoutMs = 18_000): Promise<void> {
   return new Promise((resolve, reject) => {
     const id = "clerkme-realtimekit-ui-module-v" + REALTIMEKIT_WEB_VERSION;
     document.getElementById(id)?.remove();
@@ -1478,6 +1478,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       content.innerHTML = [
         '<div class="study-rooms-rtk-room-heading">',
           '<div class="study-rooms-rtk-room-heading-title">',
+            '<img class="study-rooms-rtk-room-logo" src="/clerkme-mark-navy.svg" alt="ClerkMe"/>',
             '<span>CLERKME STUDY ROOM</span>',
             '<strong data-room-title></strong>',
           '</div>',
