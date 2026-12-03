@@ -1236,7 +1236,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <small>Everyone in the room must be informed before recording. Use fictional or de-identified clinical material only.</small>
                 {recordingError && recordingStatus !== "error" && <small className="lecture-hall-recording-error">{recordingError}</small>}
               </div>
-              <div {joinSession.role === "presenter" && <div className="lecture-hall-host-drive-panel" aria-label="Lecturer's Google Drive storage">
+              {joinSession.role === "presenter" && <div className="lecture-hall-host-drive-panel" aria-label="Lecturer's Google Drive storage">
                  <div>
                    <span className="lecture-hall-eyebrow">HOST RECORDING STORAGE</span>
                    <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive connected" : "Connect your Google Drive"}</strong>
