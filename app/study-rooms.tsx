@@ -2596,6 +2596,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             controls
             playsInline
             preload="metadata"
+            autoPlay={recordingPlayback.index > 0}
             src={recordingPlayback.segments[recordingPlayback.index]?.url || ""}
             onEnded={() => setRecordingPlayback(current => current && current.index < current.segments.length - 1 ? { ...current, index: current.index + 1 } : current)}
           >Your browser does not support in-app video playback.</video>
