@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
+import { FloatingControlDock, GreenRoomLobby, MeetingDataSaverToggle, MeetingStatusPill, StageCanvas, MobileBottomSheet, useMeetingKeyboardShortcuts } from "../components/meeting-experience/meeting-primitives";
+import "../components/meeting-experience/meeting-primitives.css";
 
 type RoomRecordingSegment = {
   recordingId: string;
@@ -485,7 +487,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [createStart, setCreateStart] = useState(() => localDateTimeInput(new Date(Date.now() + 5 * 60_000)));
   const [createDuration, setCreateDuration] = useState("60");
   const [createCapacity, setCreateCapacity] = useState("25");
-  const meetingMountRef = useRef<HTMLDivElement>(null);
+  const meetingMountRef = useRef<HTMLElement>(null);
   const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
   const meetingElementRef = useRef<HTMLElement | null>(null);
@@ -2340,7 +2342,16 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           </section>}
 
           <div className="study-rooms-meeting-frame">
-            <div ref={meetingMountRef} className="study-rooms-meeting-mount"/>
+            <GreenRoomLobby
+              mode="study-room"
+              preJoin={meetingConnectionState !== "joined"}
+              title={joinSession.title}
+              subtitle="Check your camera and microphone before joining your classmates."
+              roleLabel={joinSession.role === "host" ? "Joining as Host" : "Joining as Participant"}
+              status={meetingLoading ? "Preparing your devices…" : meetingConnectionState === "setup" ? "Ready to join" : "Connecting securely"}
+            >
+              <StageCanvas ref={meetingMountRef} className="study-rooms-meeting-mount" label="Study Room video stage" mode="study-room"/>
+            </GreenRoomLobby>
             {meetingMinimized && <button type="button" className="study-rooms-mini-restore" onClick={() => { onReturnToWorkspace?.(); setMeetingMinimized(false); }} aria-label="Return to meeting">↗ Return to meeting</button>}
             {meetingLoading && <div className="study-rooms-meeting-loading-overlay" role="status"><span className="study-rooms-spinner"/><strong>{meetingStage || "Preparing your classroom…"}</strong><span>Connecting your meeting controls and media.</span></div>}
             {meetingError && <div className="study-rooms-meeting-status" role="alert">
