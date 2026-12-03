@@ -1895,6 +1895,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
                   {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
+                  <MeetingDataSaverToggle enabled={dataSaverEnabled} onChange={updateLectureDataSaver}/>
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
