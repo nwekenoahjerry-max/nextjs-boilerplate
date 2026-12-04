@@ -1082,21 +1082,23 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
           '<div class="lecture-hall-control-group lecture-hall-control-devices">',
-            '<div class="lecture-hall-control-item" data-lecture-control="mic"><rtk-mic-toggle variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="mic"><rtk-mic-toggle size="lg" variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="camera"><rtk-camera-toggle size="lg" variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-main">',
-            '<div class="lecture-hall-control-item" data-lecture-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="chat"><rtk-chat-toggle variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="share"><rtk-screen-share-toggle size="lg" variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="people"><rtk-participants-toggle size="lg" variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="chat"><rtk-chat-toggle size="lg" variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="polls"><rtk-polls-toggle size="lg" variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
             joinSession.role === "presenter" ? '<div class="lecture-hall-control-item lecture-hall-record-control-item" data-lecture-control="record"><button type="button" class="lecture-hall-record-control" data-lecture-record-toggle data-recording-active="false" aria-label="Start lecture recording" aria-pressed="false" title="Start recording after informing participants"><span aria-hidden="true"></span></button><span data-lecture-record-label>Record</span></div>' : '',
-            '<div class="lecture-hall-control-item" data-lecture-control="pip"><rtk-pip-toggle variant="button" title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="pip"><rtk-pip-toggle size="lg" variant="button" title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle></div>',
             '<button type="button" class="lecture-hall-more-trigger" data-more-toggle title="More lecture controls" aria-label="More lecture controls" aria-expanded="false" aria-controls="lecture-hall-more-menu" aria-haspopup="true"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>',
             '<div class="lecture-hall-more-menu" id="lecture-hall-more-menu" role="group" aria-label="More lecture controls" hidden></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-exit">',
-            '<button type="button" data-leave class="lecture-hall-leave-button" title="Leave lecture" aria-label="Leave lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg></button>',
+            joinSession.role === "presenter"
+              ? '<button type="button" data-end-lecture class="lecture-hall-leave-button is-end-meeting" title="End lecture for everyone" aria-label="End lecture for everyone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 14.2c4.1-3.1 10.3-3.1 14.4 0l-2.1 4.1a1.5 1.5 0 0 1-1.8.7l-2.1-.8a1.5 1.5 0 0 1-.9-1.2l-.2-1.4a13 13 0 0 0-4.2 0l-.2 1.4a1.5 1.5 0 0 1-.9 1.2l-2.1.8a1.5 1.5 0 0 1-1.8-.7z"/></svg></button>'
+              : '<button type="button" data-leave class="lecture-hall-leave-button" title="Leave lecture" aria-label="Leave lecture"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg></button>',
           '</div>',
         '</nav>'
       ].join("");
@@ -1152,6 +1154,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         document.removeEventListener("fullscreenchange", onFullscreenChange);
       };
       content.querySelector("[data-leave]")?.addEventListener("click", () => void leaveLecture());
+      content.querySelector("[data-end-lecture]")?.addEventListener("click", () => void endLecture());
 
       const moreMenu = content.querySelector("#lecture-hall-more-menu") as HTMLDivElement | null;
       const moreButton = content.querySelector("[data-more-toggle]") as HTMLButtonElement | null;
