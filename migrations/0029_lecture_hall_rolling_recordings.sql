@@ -1,4 +1,6 @@
--- Server-managed rolling recording segments for Lecture Hall.
+-- Server-managed rolling recording segments for Lecture Hall and Study Rooms.
+ALTER TABLE study_rooms ADD COLUMN recording_auto_continue INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE study_rooms ADD COLUMN recording_rotation_locked_until INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE lecture_sessions ADD COLUMN recording_auto_continue INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE lecture_sessions ADD COLUMN recording_rotation_locked_until INTEGER NOT NULL DEFAULT 0;
 
