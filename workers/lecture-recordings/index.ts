@@ -62,9 +62,11 @@ async function markJobFailure(env: any, job: any, table: string, sessionTable: s
   await env.DB.prepare("UPDATE " + table + " SET status = 'retry', next_attempt_at = unixepoch() + ?, locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
     .bind(delay, detail, job.id).run();
   if (isSegment) {
+    const segmentTable = job.recording_type === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+    const segmentIdColumn = job.recording_type === "lecture" ? "lecture_id" : "room_id";
     await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET status = 'retry', recording_error = ?, updated_at = unixepoch() WHERE recording_id = ?"
-    ).bind(detail, job.recording_id).run();
+      "UPDATE " + segmentTable + " SET status = 'retry', recording_error = ?, updated_at = unixepoch() WHERE " + segmentIdColumn + " = ? AND recording_id = ?"
+    ).bind(detail, job.session_id, job.recording_id).run();
   } else {
     await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'uploading', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
       .bind(detail, job.session_id).run();
