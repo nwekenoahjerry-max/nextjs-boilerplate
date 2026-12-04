@@ -943,7 +943,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setupButton = document.createElement("button");
       setupButton.type = "button";
       setupButton.className = "lecture-hall-join-button";
-      setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Enter lecture";
+      setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Join lecture";
+      setupButton.setAttribute("aria-label", joinSession.role === "presenter" ? "Start lecture" : "Join lecture");
       setupButton.addEventListener("click", async () => {
         if (!meeting || setupBusy || meeting.self?.roomJoined) return;
         setupBusy = true;
@@ -965,10 +966,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           }
         } catch (error) {
           updateSetupError(friendlyMeetingError(error, "join"));
-          if (setupButton) { setupButton.disabled = false; setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Enter lecture"; }
+          if (setupButton) { setupButton.disabled = false; setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Join lecture"; setupButton.setAttribute("aria-label", joinSession.role === "presenter" ? "Start lecture" : "Join lecture"); }
         } finally { setupBusy = false; }
       });
-      wrap.append(copy, setup, status, setupButton);
+      const setupActions = document.createElement("div");
+      setupActions.className = "lecture-hall-setup-actions";
+      setupActions.append(status, setupButton);
+      wrap.append(copy, setup, setupActions);
       content.append(wrap);
       const hideNative = () => {
         const shadow = setup.shadowRoot;
@@ -2161,7 +2165,7 @@ function LectureSessionCard({ session, onJoin, onInvite, onSaveRecording, onWatc
   const actionLabel = busy ? "Preparing…"
     : closed ? "Lecture closed"
     : full ? "Class is full"
-    : waitingForWindow ? "Opens " + dateLabel(opensAt, session.timezone)
+    : waitingForWindow ? (host ? "Open lecture" : "Join lecture")
     : session.status === "live" ? "Join live lecture →"
     : host ? "Open lecture →" : "Join lecture →";
   return <article className="lecture-hall-session-card">
@@ -2171,7 +2175,8 @@ function LectureSessionCard({ session, onJoin, onInvite, onSaveRecording, onWatc
     <p>{session.description || "Join the lecturer and classmates for a focused learning session."}</p>
     <div className="lecture-hall-session-meta"><span>◷ {dateLabel(session.starts_at, session.timezone)}</span><span>♧ {session.lecturer_name}</span></div>
     <div className="lecture-hall-session-actions">
-      <button type="button" className="lecture-hall-primary" onClick={onJoin} disabled={disabled} title={waitingForWindow ? "The room opens ten minutes before the scheduled start." : full ? "This lecture has reached its participant limit." : undefined}>{actionLabel}</button>
+      <button type="button" className="lecture-hall-primary lecture-hall-session-join" onClick={onJoin} disabled={disabled} title={waitingForWindow ? "The room opens ten minutes before the scheduled start." : full ? "This lecture has reached its participant limit." : undefined}>{actionLabel}</button>
+      {waitingForWindow && <small className="lecture-hall-session-join-note">Room opens {dateLabel(opensAt, session.timezone)} · 10 minutes before start</small>}
       {host && session.visibility === "invite" && !closed && <button type="button" className="lecture-hall-card-invite" onClick={onInvite}>Share invitation</button>}
       {session.recording_url && <>
         <button type="button" className="lecture-hall-card-invite" onClick={onWatchRecording}>▶ Watch in ClerkMe</button>
