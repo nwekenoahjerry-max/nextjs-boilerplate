@@ -2118,7 +2118,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
 
       {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title} data-lecture-hall-dialog="true" tabIndex={-1}>
-          <header><button type="button" className="lecture-hall-playback-back" onClick={() => closeRecordingPlayback()} aria-label={joinSession ? "Back to the live lecture" : "Back to Lecture Hall"}>{joinSession ? "← Back to lecture" : "← Back to Lecture Hall"}</button><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div></header>
+          <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="lecture-hall-playback-back" onClick={() => closeRecordingPlayback()} aria-label={joinSession ? "Back to the live lecture" : "Back to Lecture Hall"} title={joinSession ? "Back to lecture" : "Back to Lecture Hall"}>←</button></header>
           <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
           <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
         </section>
