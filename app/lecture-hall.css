@@ -4073,3 +4073,196 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar .lecture-hal
     min-height:0!important;
   }
 }
+
+
+/* Lecture Hall Zoom-style split layout.
+   The live video stage stays in its own fixed-height region; the class tools
+   and recording options scroll independently in the side panel. */
+body .lecture-hall-workspace.is-in-session .lecture-hall-live-workspace {
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:10px!important;
+  width:100%!important;
+  height:calc(100dvh - 148px)!important;
+  min-height:0!important;
+  max-height:calc(100dvh - 148px)!important;
+  overflow:hidden!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-live-grid {
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) minmax(300px,min(31vw,390px))!important;
+  grid-template-rows:minmax(0,1fr)!important;
+  align-items:stretch!important;
+  flex:1 1 0!important;
+  gap:14px!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-height:100%!important;
+  overflow:hidden!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+  display:flex!important;
+  flex:1 1 0!important;
+  flex-direction:column!important;
+  gap:0!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  overflow:hidden!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-meeting-card {
+  --lh-switcher-space:44px!important;
+  --lh-controlbar-space:78px!important;
+  position:relative!important;
+  display:flex!important;
+  flex:1 1 0!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-height:100%!important;
+  overflow:hidden!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-side-column {
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  gap:12px!important;
+  width:100%!important;
+  height:100%!important;
+  min-width:0!important;
+  min-height:0!important;
+  max-height:100%!important;
+  padding-right:3px!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  overscroll-behavior:contain!important;
+  scrollbar-width:thin!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-learning-tools {
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:column!important;
+  min-width:0!important;
+  min-height:0!important;
+  overflow:visible!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-tool-tabs {
+  position:sticky!important;
+  top:0!important;
+  z-index:6!important;
+  flex:0 0 auto!important;
+  flex-wrap:nowrap!important;
+  background:#fff!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-tool-content {
+  display:block!important;
+  flex:0 0 auto!important;
+  min-width:0!important;
+  min-height:0!important;
+  padding:14px!important;
+  overflow:visible!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-recording-panel {
+  flex:0 0 auto!important;
+  min-width:0!important;
+  width:100%!important;
+  margin:0!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-privacy-note {
+  flex:0 0 auto!important;
+  margin:0!important;
+  text-align:center!important;
+}
+html[data-theme="dark"] body .lecture-hall-workspace.is-in-session .lecture-hall-tool-tabs {
+  background:#132943!important;
+}
+
+/* Phones and compact tablets: keep the complete meeting stage together first,
+   then let the user scroll down to the Overview, Q&A, Quiz and class register. */
+@media(max-width:900px) {
+  body .lecture-hall-workspace.is-in-session {
+    height:auto!important;
+    min-height:0!important;
+    overflow:visible!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-live-workspace {
+    display:flex!important;
+    flex-direction:column!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:visible!important;
+    gap:12px!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-live-grid {
+    display:flex!important;
+    flex:0 0 auto!important;
+    flex-direction:column!important;
+    align-items:stretch!important;
+    gap:12px!important;
+    width:100%!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow:visible!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    display:flex!important;
+    flex:0 0 auto!important;
+    flex-direction:column!important;
+    width:100%!important;
+    height:clamp(420px,64svh,610px)!important;
+    min-height:420px!important;
+    max-height:none!important;
+    overflow:hidden!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-meeting-card {
+    flex:1 1 0!important;
+    width:100%!important;
+    height:100%!important;
+    min-height:0!important;
+    max-height:none!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-side-column {
+    display:flex!important;
+    flex:0 0 auto!important;
+    width:100%!important;
+    height:auto!important;
+    min-height:0!important;
+    max-height:none!important;
+    padding:0!important;
+    overflow:visible!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-learning-tools {
+    flex:0 0 auto!important;
+    width:100%!important;
+    overflow:visible!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-tool-tabs {
+    position:sticky!important;
+    top:0!important;
+    z-index:6!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-tool-content {
+    overflow:visible!important;
+    padding:13px!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-recording-panel {
+    margin-top:0!important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-privacy-note {
+    padding:0 4px 12px!important;
+  }
+}
+@media(max-width:900px) and (orientation:landscape) and (max-height:600px) {
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    height:clamp(300px,74svh,450px)!important;
+    min-height:300px!important;
+  }
+}
