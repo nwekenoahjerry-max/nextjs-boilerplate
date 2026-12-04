@@ -5543,3 +5543,70 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
   z-index:9999!important;
   isolation:isolate!important;
 }
+
+
+/* Final mobile meeting toolbar: five primary controls on the first row,
+   with recording, More and End/Leave aligned beneath them. */
+@media(max-width:850px){
+  .study-rooms-live-shell .study-rooms-rtk-controlbar{
+    display:grid!important;
+    grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    grid-template-rows:58px 46px!important;
+    align-items:center!important;justify-items:stretch!important;
+    gap:5px 4px!important;
+    padding:7px 8px calc(7px + env(safe-area-inset-bottom))!important;
+    min-height:116px!important;
+    overflow:visible!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-control-group{display:contents!important}
+  .study-rooms-live-shell .study-rooms-rtk-control-item{
+    position:relative!important;display:flex!important;
+    align-items:center!important;justify-content:center!important;
+    flex-direction:column!important;min-width:0!important;width:100%!important;
+    height:100%!important;overflow:visible!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="mic"]{grid-column:1!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="camera"]{grid-column:2!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"]{grid-column:3!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="people"]{grid-column:4!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="chat"]{grid-column:5!important;grid-row:1!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="record"]{grid-column:2!important;grid-row:2!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:3!important;grid-row:2!important;justify-self:center!important;width:44px!important;height:42px!important;min-height:42px!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control{grid-column:4!important;grid-row:2!important;justify-self:center!important;width:44px!important;height:42px!important;min-height:42px!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="polls"]{display:none!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-mic-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-camera-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-screen-share-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-participants-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-chat-toggle{
+    display:inline-flex!important;align-items:center!important;justify-content:center!important;
+    width:100%!important;max-width:100%!important;min-width:0!important;
+    min-height:46px!important;overflow:visible!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="mic"] rtk-mic-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="camera"] rtk-camera-toggle{
+    max-width:78px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="record"]{
+    display:flex!important;flex-direction:column!important;gap:2px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="record"] [data-study-record-label]{
+    display:block!important;font-size:9px!important;line-height:1.1!important;
+  }
+  .study-rooms-live-shell .study-rooms-share-icon-fallback{
+    top:12px!important;width:23px!important;height:23px!important;
+  }
+  .study-rooms-live-shell .study-rooms-share-icon-fallback svg{
+    width:22px!important;height:22px!important;
+  }
+}
+@media(max-width:420px){
+  .study-rooms-live-shell .study-rooms-rtk-controlbar{
+    grid-template-rows:54px 44px!important;gap:4px 2px!important;
+    padding-inline:4px!important;min-height:110px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control{
+    width:40px!important;height:40px!important;min-height:40px!important;
+  }
+}
