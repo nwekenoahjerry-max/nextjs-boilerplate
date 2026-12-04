@@ -4229,3 +4229,23 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
     gap:6px!important;
   }
 }
+
+
+/* Keep the RealtimeKit pre-join device panel spacious and fully visible. */
+.study-rooms-live-shell .study-rooms-setup-screen,
+.study-rooms-live-shell rtk-setup-screen {
+  display:block!important;
+  width:min(100%,760px)!important;
+  max-width:760px!important;
+  max-height:none!important;
+  min-width:0!important;
+  margin-inline:auto!important;
+  overflow:visible!important;
+}
+.study-rooms-live-shell .study-rooms-setup-status,
+.study-rooms-live-shell .study-rooms-setup-join-feedback {
+  width:min(100%,640px)!important;
+  max-width:640px!important;
+  margin-inline:auto!important;
+  overflow-wrap:anywhere!important;
+}
