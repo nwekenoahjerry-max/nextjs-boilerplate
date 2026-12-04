@@ -919,48 +919,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let setupJoinBusy = false;
     let nativeJoinHideTimer = 0;
     let nativeJoinHideAttempts = 0;
-    let gridResizeObserver: ResizeObserver | null = null;
-    let participantGridElement: (HTMLElement & {
-      aspectRatio?: string;
-      gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
-      size?: "sm" | "md" | "lg" | "xl";
-      gap?: number;
-      config?: {
-        config?: Record<string, unknown>;
-        [key: string]: unknown;
-      };
-    }) | null = null;
-    let participantStageWrap: HTMLElement | null = null;
-    let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
-    const updateParticipantGridLayout = () => {
-      if (!participantGridElement || !participantStageWrap) return;
-      const bounds = participantStageWrap.getBoundingClientRect();
-      if (!bounds.width || !bounds.height) return;
-      const viewportIsPortrait = window.matchMedia("(orientation: portrait)").matches;
-      const stageIsPortrait = bounds.height > bounds.width;
-      const autoPortrait = viewportIsPortrait || stageIsPortrait;
-      const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
-
-      // RealtimeKit's participant tiles default to object-fit: cover. That crops
-      // the top and bottom of camera frames and is why faces can lose their heads.
-      // Use the supported UI config so each tile renders the entire camera frame.
-      const currentGridConfig = participantGridElement.config ?? {};
-      const currentVideoConfig = currentGridConfig.config ?? {};
-      if (currentVideoConfig.videoFit !== "contain") {
-        participantGridElement.config = {
-          ...currentGridConfig,
-          config: { ...currentVideoConfig, videoFit: "contain" }
-        };
-      }
-
-      // Camera capture commonly arrives as 4:3 landscape or 3:4 portrait.
-      // These roomier ratios preserve head-and-shoulders framing instead of
-      // squeezing portrait cameras into an ultra-tall 9:16 tile.
-      participantGridElement.aspectRatio = portrait ? "3:4" : "4:3";
-      participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
-      participantGridElement.size = "xl";
-      participantGridElement.gap = portrait ? 6 : 10;
-    };
     let videoBackgroundTransformer: RealtimeKitVideoBackgroundProcessor | null = null;
     let videoBackgroundTransformerPromise: Promise<RealtimeKitVideoBackgroundProcessor> | null = null;
     let uploadedBackgroundObjectUrl: string | null = null;
@@ -1284,33 +1242,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         return button;
       };
 
-      // A Zoom-style view selector. Auto uses portrait speaker tiles on phones
-      // and widescreen tiles when the meeting stage is landscape.
-      const layoutControl = document.createElement("div");
-      layoutControl.className = "study-rooms-menu-panel";
-      const layoutHeading = document.createElement("strong");
-      layoutHeading.className = "study-rooms-menu-panel-title";
-      layoutHeading.textContent = "Video layout";
-      const layoutChoices = document.createElement("div");
-      layoutChoices.className = "study-rooms-layout-choices";
-      const layoutButtons: HTMLButtonElement[] = [];
-      [
-        { value: "auto" as const, label: "Auto" },
-        { value: "portrait" as const, label: "Portrait" },
-        { value: "widescreen" as const, label: "Widescreen" }
-      ].forEach(option => {
-        const button = makeMenuButton(option.label, "study-rooms-layout-choice");
-        button.setAttribute("aria-pressed", String(videoLayoutMode === option.value));
-        button.addEventListener("click", () => {
-          videoLayoutMode = option.value;
-          layoutButtons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
-          updateParticipantGridLayout();
-        });
-        layoutButtons.push(button);
-      });
-      layoutChoices.append(...layoutButtons);
-      layoutControl.append(layoutHeading, layoutChoices);
-      moreMenu.append(layoutControl);
 
       // Backgrounds are processed by Cloudflare's official RealtimeKit video
       // middleware. The support check is per browser/device; failures never
@@ -1614,7 +1545,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
       extrasCleanup = () => {
         cancelledExtras = true;
-        gridResizeObserver?.disconnect();
         backgroundButtons.forEach(button => { button.disabled = true; });
         if (uploadedBackgroundObjectUrl) {
           URL.revokeObjectURL(uploadedBackgroundObjectUrl);
@@ -1622,7 +1552,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         }
         try { void meeting?.self?.removeVideoMiddleware?.(); } catch {}
         backgroundControl.remove();
-        layoutControl.remove();
         meetingInfoControl.remove();
         document.removeEventListener("pointerdown", removeOutsideListener);
         meeting?.participants?.off?.("broadcastedMessage", reactionMessageHandler);
@@ -1887,22 +1816,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         moreMenu.remove();
       };
 
-      // RealtimeKit defaults participant tiles to 16:9. In a portrait meeting
-      // stage this leaves a large unused area above and below a single speaker.
-      // Use a portrait tile in portrait view and a widescreen tile in landscape.
-      participantGridElement = content.querySelector("rtk-grid") as (HTMLElement & {
-        aspectRatio?: string;
-        gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
-        size?: "sm" | "md" | "lg" | "xl";
-        gap?: number;
-      }) | null;
-      participantStageWrap = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
-      gridResizeObserver?.disconnect();
-      if (participantStageWrap && typeof ResizeObserver !== "undefined") {
-        gridResizeObserver = new ResizeObserver(updateParticipantGridLayout);
-        gridResizeObserver.observe(participantStageWrap);
-      }
-      updateParticipantGridLayout();
 
       // Fullscreen must target the complete ClerkME meeting surface.
       // Full-screen mode is handled by ClerkME's own button so it can also
@@ -2141,7 +2054,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       try { extrasCleanup?.(); } catch {}
       try { moreMenuCleanup?.(); } catch {}
       try { fullscreenCleanup?.(); } catch {}
-      try { gridResizeObserver?.disconnect(); } catch {}
       if (uploadedBackgroundObjectUrl) {
         try { URL.revokeObjectURL(uploadedBackgroundObjectUrl); } catch {}
         uploadedBackgroundObjectUrl = null;
