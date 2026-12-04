@@ -5253,3 +5253,50 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     padding-inline: 1px !important;
   }
 }
+
+
+/* Pre-join header: keep Back to rooms in normal document flow.
+   The previous absolute positioning placed it over RealtimeKit's setup
+   heading/status on narrow screens, making two cards look stacked. */
+.study-rooms-rtk-content > .study-rooms-setup-back-button {
+  position: relative !important;
+  inset: auto !important;
+  order: -2 !important;
+  align-self: flex-start !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: max-content !important;
+  max-width: calc(100% - 24px) !important;
+  min-height: 40px !important;
+  margin: 10px 12px 4px !important;
+  padding: 9px 14px !important;
+  box-sizing: border-box !important;
+  white-space: nowrap !important;
+}
+.study-rooms-rtk-content > .study-rooms-setup-status {
+  position: relative !important;
+  order: -1 !important;
+  align-self: stretch !important;
+  width: auto !important;
+  max-width: none !important;
+  margin: 4px 12px 10px !important;
+}
+.study-rooms-rtk-content > .study-rooms-setup-screen {
+  order: 0 !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+@media (max-width: 600px) {
+  .study-rooms-rtk-content > .study-rooms-setup-back-button {
+    min-height: 42px !important;
+    margin: 9px 12px 5px !important;
+    font-size: 12px !important;
+  }
+  .study-rooms-rtk-content > .study-rooms-setup-status {
+    margin: 3px 12px 9px !important;
+    padding: 8px 10px !important;
+    font-size: 11px !important;
+    line-height: 1.4 !important;
+  }
+}
