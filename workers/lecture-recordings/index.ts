@@ -2,13 +2,13 @@ const RETENTION_SECONDS = 7 * 24 * 60 * 60;
 const MAX_RECORDING_BYTES = 2_000_000_000;
 
 const safeFileName = (value: string, fallback: string) => (value || fallback).replace(/[^a-z0-9 _.-]/gi, "").replace(/\s+/g, " ").trim().slice(0, 140) || fallback;
-async function claimJob(env: any, table: string, idColumn: string) {
+async function claimJob(env: any, table: string, idColumn: string, recordingType: 'lecture' | 'study_room') {
   const sql =
     "UPDATE " + table + " SET status = 'processing', attempts = attempts + 1, locked_until = unixepoch() + 1800, updated_at = unixepoch() " +
     "WHERE id = (SELECT id FROM " + table + " WHERE ((status IN ('queued','retry','sharing') AND next_attempt_at <= unixepoch()) " +
     "OR (status = 'processing' AND COALESCE(locked_until, 0) < unixepoch())) ORDER BY created_at ASC LIMIT 1) " +
     "RETURNING id, recording_id, " + idColumn + " AS session_id, download_url, file_size_bytes, duration_seconds, output_file_name, source_expires_at, attempts";
-  return env.DB.prepare(sql).first();
+  return env.DB.prepare(sql).first().then((job: any) => job ? { ...job, recording_type: recordingType } : null);
 }
 
 async function settleLectureRecording(env: any, lectureId: string) {
@@ -124,7 +124,7 @@ async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | '
 }
 
 async function processRecordingJob(env: any, table: string, sessionTable: string, idColumn: string, recordingType: 'lecture' | 'study_room') {
-  const job = await claimJob(env, table, idColumn);
+  const job = await claimJob(env, table, idColumn, recordingType);
   if (!job) return;
   let isSegment = false;
   try {
