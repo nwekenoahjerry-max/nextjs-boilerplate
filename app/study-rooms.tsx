@@ -1655,8 +1655,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         screenShareButton.classList.toggle("is-sharing", sharing);
         screenShareButton.setAttribute("aria-pressed", String(sharing));
         screenShareButton.setAttribute("aria-label", sharing ? "Stop sharing screen" : "Share screen");
+        const isMobileBrowser = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
         screenShareButton.title = sharing ? "Stop sharing your screen" : canShareScreen
-          ? "Share your screen" : "Screen sharing requires a supported desktop browser";
+          ? "Share your screen" : isMobileBrowser
+            ? "Phone screen sharing is not exposed by this browser"
+            : "Screen sharing requires a supported browser";
         const label = screenShareButton.querySelector("span");
         if (label) label.textContent = sharing ? "Stop" : "Share";
       };
@@ -1671,7 +1674,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         const canShareScreen = typeof navigator !== "undefined"
           && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function");
         if (!wasSharing && !canShareScreen) {
-          showScreenShareNotice("Screen sharing is not supported by this mobile browser. Open ClerkMe on a desktop Chrome, Edge or Firefox browser to share your screen.");
+          const isMobileBrowser = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+          showScreenShareNotice(isMobileBrowser
+            ? "Your phone browser does not currently provide the system screen-capture API ClerkMe needs. This is a browser limitation, not a ClerkMe permission setting; changing site permissions will not enable it. You can still join, use your camera and microphone, and view other people's shared screens. Full phone-screen sharing needs a native Android client."
+            : "This browser does not expose the screen-capture API ClerkMe needs. Try an up-to-date desktop browser with screen-sharing support.");
           return;
         }
         const action = wasSharing ? self.disableScreenShare : self.enableScreenShare;
