@@ -5787,7 +5787,7 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
 
 /* Landscape meeting viewport: remove the app's global white workspace bar.
    The in-room heading retains the workspace drawer action, so navigation stays available. */
-@media (orientation: landscape) and (max-height: 680px) {
+@media (orientation: landscape) {
   body:has(.meeting-workspace-shell .study-rooms-live-shell) .meeting-workspace-shell .topbar {
     display: none !important;
   }
