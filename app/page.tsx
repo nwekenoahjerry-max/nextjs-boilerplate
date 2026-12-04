@@ -44,6 +44,7 @@ import { useAppearance } from "../components/theme-provider";
 import ClerkMeBrand from "../components/clerkme-brand";
 import type { UnitClerkingFramework } from "../lib/unit-clerking";
 import "./home-quick-actions.css";
+import "./workspace-navigation.css";
 
 
 const ClerkMeMessagingHub = dynamic(loadMessagingHub, {
@@ -726,6 +727,9 @@ export default function Home() {
   const [messagingInitialSection, setMessagingInitialSection] = useState<"chats"|"connections">("chats");
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
+  const workspaceDrawerTriggerRef = useRef<HTMLButtonElement>(null);
+  const workspaceDrawerCloseRef = useRef<HTMLButtonElement>(null);
   // The Ask launcher is deliberately fixed in its reserved lower-corner space.
   // Clear positions saved by the earlier draggable experiment so it cannot
   // cover the Home logo or another dashboard control.
@@ -742,6 +746,7 @@ export default function Home() {
     if (id === "messages") setMessagingInitialSection(messagingSection || "chats");
     setShowNew(id === "clerking");
     setMoreOpen(false);
+    setWorkspaceDrawerOpen(false);
   };
   useEffect(() => {
     if (!moreOpen) return;
@@ -757,6 +762,50 @@ export default function Home() {
       window.removeEventListener("keydown", closeOnEscape);
     };
   }, [moreOpen]);
+
+  const meetingWorkspaceActive = active === "rooms" || active === "lecture-hall";
+  const openWorkspaceNavigation = useCallback(() => {
+    setMoreOpen(false);
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      void document.exitFullscreen().catch(() => {
+        // The drawer remains available from the persistent ClerkMe header.
+      }).finally(() => setWorkspaceDrawerOpen(true));
+      return;
+    }
+    setWorkspaceDrawerOpen(true);
+  }, []);
+  useEffect(() => {
+    if (!workspaceDrawerOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setWorkspaceDrawerOpen(false);
+      if (event.key === "Tab") {
+        const drawer = document.getElementById("clerkme-workspace-drawer");
+        const controls = drawer ? Array.from(drawer.querySelectorAll<HTMLElement>('a[href],button:not([disabled])')).filter(item => item.getClientRects().length > 0) : [];
+        if (!controls.length) { event.preventDefault(); return; }
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && (document.activeElement === first || !drawer?.contains(document.activeElement))) {
+          event.preventDefault(); last.focus();
+        } else if (!event.shiftKey && (document.activeElement === last || !drawer?.contains(document.activeElement))) {
+          event.preventDefault(); first.focus();
+        }
+      }
+    };
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "contain";
+    window.addEventListener("keydown", closeOnEscape);
+    workspaceDrawerCloseRef.current?.focus();
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
+      window.removeEventListener("keydown", closeOnEscape);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [workspaceDrawerOpen]);
+
 
   const [osceUnit, setOsceUnit] = useState("general-medicine");
   const [osceIndex, setOsceIndex] = useState(0);
@@ -1330,9 +1379,10 @@ export default function Home() {
   if(authUser.profileComplete !== 1) return <main className="profile-required-screen"><ClerkMeBrand caption="CLINICAL LEARNING WORKSPACE" className="public-brand"/><section><span className="eyebrow">ONE QUICK SETUP</span><h1>Complete your student profile</h1><p>Add your university, level and location to unlock your private learning workspace.</p><a className="primary-button" href="/profile?setup=1">Complete my profile <span>→</span></a></section></main>;
 
   return (
-    <main className={active === "ask" ? "app-shell ask-workspace-shell" : active === "overview" ? "app-shell home-overview-shell" : "app-shell"}>
+    <main className={"app-shell" + (active === "ask" ? " ask-workspace-shell" : active === "overview" ? " home-overview-shell" : "") + (meetingWorkspaceActive ? " meeting-workspace-shell" : "")}>
       <InstallAppPrompt promptEvent={deferredInstallPrompt} onPromptConsumed={() => setDeferredInstallPrompt(null)}/>
-      <aside className="sidebar">
+      <>{meetingWorkspaceActive && workspaceDrawerOpen && <button type="button" className="workspace-drawer-scrim" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"/>}
+      <aside id="clerkme-workspace-drawer" className={"sidebar" + (meetingWorkspaceActive ? " workspace-navigation-drawer" + (workspaceDrawerOpen ? " is-open" : "") : "")} aria-label="ClerkMe workspace navigation" aria-hidden={meetingWorkspaceActive && !workspaceDrawerOpen ? true : undefined} role={meetingWorkspaceActive ? "dialog" : undefined} aria-modal={meetingWorkspaceActive && workspaceDrawerOpen ? true : undefined}>
         <ClerkMeBrand caption="CLINICAL COMPANION" href="#overview" className="workspace-brand" onClick={() => selectSection("overview")}/>
         <nav className="nav-list" aria-label="Workspace navigation">
           <div className="nav-section-label">CLINICAL WORK</div>
@@ -1371,7 +1421,8 @@ export default function Home() {
             <div><strong>{authUser?.name || "Medical student"}</strong><small>Account settings</small></div>
           </button>
         </div>
-      </aside>
+        {meetingWorkspaceActive && <button ref={workspaceDrawerCloseRef} type="button" className="workspace-drawer-close" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
+      </aside></>
 
       <nav className="mobile-dock" aria-label="Main navigation">
         <button type="button" className={active==="overview"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("overview")} aria-current={active==="overview"?"page":undefined}>
@@ -1421,6 +1472,7 @@ export default function Home() {
 
       <section className={active === "overview" ? "main-area home-dashboard-active" : "main-area"}>
         <header className="topbar">
+          {meetingWorkspaceActive && <button ref={workspaceDrawerTriggerRef} type="button" className="workspace-drawer-trigger" onClick={openWorkspaceNavigation} aria-label="Open ClerkMe workspace navigation" aria-expanded={workspaceDrawerOpen} aria-controls="clerkme-workspace-drawer" title="Open workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>}
           {active === "ask" ? (
             <button
               type="button"
@@ -1768,6 +1820,7 @@ export default function Home() {
               userName={authUser?.name || "Medical student"}
               isActive={active === "rooms"}
               onReturnToWorkspace={() => selectSection("rooms")}
+              onOpenWorkspaceNavigation={openWorkspaceNavigation}
             />
           </div>
         )}
@@ -1776,6 +1829,7 @@ export default function Home() {
             <LectureHallWorkspace
               userName={authUser?.name || "Medical student"}
               isActive={active === "lecture-hall"}
+              onOpenWorkspaceNavigation={openWorkspaceNavigation}
             />
           </div>
         )}
