@@ -1718,7 +1718,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       }) | null;
       const syncStudyGridOrientation = () => {
         if (!studyStageGrid) return;
-        studyStageGrid.aspectRatio = window.matchMedia("(orientation: portrait)").matches ? "9:16" : "16:9";
+        studyStageGrid.aspectRatio = "16:9";
       };
       if (studyStageGrid) {
         syncStudyGridOrientation();
