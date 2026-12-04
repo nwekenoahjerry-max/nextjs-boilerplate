@@ -5414,3 +5414,42 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
   .study-rooms-playback-modal>video{max-height:calc(100dvh - 120px)!important;min-height:0!important;aspect-ratio:16/9!important}
   .study-rooms-playback-modal>footer{padding:8px 10px!important;font-size:9px!important}
 }
+
+
+/* Keep screen sharing visible and recognisable in the Study Room toolbar.
+   The action remains a first-class control instead of being hidden in More. */
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"] {
+  display: flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  grid-column: 3 !important;
+  grid-row: 1 !important;
+  order: 3 !important;
+  min-width: 42px !important;
+  min-height: 44px !important;
+  flex: 0 0 auto !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"] > rtk-screen-share-toggle {
+  display: inline-flex !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"] > rtk-screen-share-toggle::part(button) {
+  display: inline-flex !important;
+  visibility: visible !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"] > span {
+  display: block !important;
+  visibility: visible !important;
+  white-space: nowrap !important;
+}
+@media (max-width: 760px) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"] {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+  }
+}
