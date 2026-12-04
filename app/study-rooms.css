@@ -6066,3 +6066,159 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     max-height: 40px !important;
   }
 }
+
+
+/* Landscape toolbar v3: use real flex distribution instead of compressed grid tracks.
+   Each control owns a fixed touch target; the centre group gets the remaining width. */
+@media (orientation: landscape) {
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar {
+    display: flex !important;
+    flex: 0 0 68px !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: clamp(14px, 2vw, 30px) !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 68px !important;
+    max-height: 68px !important;
+    padding: 6px clamp(18px, 3vw, 48px) max(6px, env(safe-area-inset-bottom)) !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-group {
+    display: flex !important;
+    flex: 0 0 auto !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: clamp(12px, 1.7vw, 24px) !important;
+    width: auto !important;
+    max-width: none !important;
+    min-width: 0 !important;
+    height: 52px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-main {
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+    gap: clamp(14px, 2vw, 28px) !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-left,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-right {
+    flex-shrink: 0 !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control-item {
+    display: flex !important;
+    flex: 0 0 48px !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 48px !important;
+    min-width: 48px !important;
+    max-width: 48px !important;
+    height: 50px !important;
+    min-height: 50px !important;
+    max-height: 50px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    overflow: visible !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-mic-toggle,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-camera-toggle,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-participants-toggle,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-chat-toggle,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-polls-toggle,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-screen-share-control,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {
+    display: inline-flex !important;
+    flex: 0 0 46px !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    max-width: 46px !important;
+    height: 46px !important;
+    min-height: 46px !important;
+    max-height: 46px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-sizing: border-box !important;
+    transform: none !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-screen-share-control {
+    flex-direction: column !important;
+    gap: 0 !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-screen-share-control span,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-record-label] {
+    display: none !important;
+  }
+}
+
+/* Compact landscape phones: keep all controls visible in a deliberate 3x2
+   centre cluster; never squeeze buttons into overlapping columns. */
+@media (orientation: landscape) and (max-width: 760px) {
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar {
+    display: grid !important;
+    grid-template-columns: 52px minmax(0, 1fr) 52px !important;
+    grid-template-rows: 100px !important;
+    flex: 0 0 108px !important;
+    min-height: 108px !important;
+    max-height: 108px !important;
+    gap: 4px !important;
+    padding: 4px 8px max(4px, env(safe-area-inset-bottom)) !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-left {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+    flex-direction: column !important;
+    gap: 5px !important;
+    height: 100% !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-main {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+    display: grid !important;
+    grid-template-columns: repeat(3, 46px) !important;
+    grid-template-rows: repeat(2, 46px) !important;
+    justify-content: center !important;
+    align-content: center !important;
+    gap: 4px 10px !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-control-right {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+    align-self: center !important;
+    height: auto !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control-item {
+    flex: 0 0 46px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    max-width: 46px !important;
+    height: 46px !important;
+    min-height: 46px !important;
+    max-height: 46px !important;
+  }
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+  .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {
+    flex: 0 0 46px !important;
+    width: 46px !important;
+    min-width: 46px !important;
+    max-width: 46px !important;
+    height: 46px !important;
+    min-height: 46px !important;
+    max-height: 46px !important;
+  }
+}
