@@ -4266,3 +4266,105 @@ html[data-theme="dark"] body .lecture-hall-workspace.is-in-session .lecture-hall
     min-height:300px!important;
   }
 }
+
+
+/* Final Lecture Hall flow: meeting first, learning tools directly underneath.
+   The document/page is the scroll container; the video stage is not. */
+body .lecture-hall-workspace.is-in-session {
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow:visible!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-live-workspace {
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  width:100%!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow:visible!important;
+  gap:16px!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-live-grid {
+  display:flex!important;
+  flex-direction:column!important;
+  align-items:stretch!important;
+  flex:0 0 auto!important;
+  width:100%!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow:visible!important;
+  gap:16px!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:column!important;
+  width:100%!important;
+  height:clamp(480px,72svh,780px)!important;
+  min-height:480px!important;
+  max-height:none!important;
+  overflow:hidden!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-meeting-card {
+  display:flex!important;
+  flex:1 1 auto!important;
+  width:100%!important;
+  height:100%!important;
+  min-height:0!important;
+  max-height:none!important;
+  overflow:hidden!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-side-column {
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:column!important;
+  width:100%!important;
+  height:auto!important;
+  min-height:0!important;
+  max-height:none!important;
+  padding:0!important;
+  overflow:visible!important;
+  gap:14px!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-learning-tools {
+  display:flex!important;
+  flex:0 0 auto!important;
+  flex-direction:column!important;
+  width:100%!important;
+  min-height:0!important;
+  overflow:visible!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-tool-tabs {
+  position:relative!important;
+  top:auto!important;
+  flex:0 0 auto!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-tool-content {
+  display:block!important;
+  flex:0 0 auto!important;
+  min-height:0!important;
+  overflow:visible!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-recording-panel {
+  flex:0 0 auto!important;
+  width:100%!important;
+  margin:0!important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-privacy-note {
+  margin:12px 0 20px!important;
+}
+@media(max-width:900px) {
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    height:clamp(390px,62svh,600px)!important;
+    min-height:390px!important;
+  }
+}
+@media(max-width:900px) and (orientation:landscape) and (max-height:600px) {
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    height:clamp(280px,72svh,420px)!important;
+    min-height:280px!important;
+  }
+}
