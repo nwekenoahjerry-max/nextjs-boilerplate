@@ -60,3 +60,34 @@
  .study-rooms-live-shell .study-rooms-rtk-view-actions{gap:6px!important}
  .lecture-hall-live-header-actions{gap:6px!important}
 }
+
+/* Higher-specificity meeting-stage rules keep provider panels out of the video grid
+   even when route-level component styles load after this shared stylesheet. */
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage rtk-sidebar.study-rooms-rtk-sidebar{
+  position:absolute!important;top:8px!important;right:8px!important;bottom:8px!important;left:auto!important;
+  z-index:50!important;flex:none!important;width:min(370px,calc(100% - 16px))!important;
+  min-width:0!important;max-width:calc(100% - 16px)!important;height:auto!important;max-height:none!important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap rtk-stage.lecture-hall-stage{
+  position:relative!important;display:flex!important;flex-direction:row!important;
+  width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;overflow:hidden!important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap rtk-stage.lecture-hall-stage rtk-grid{
+  display:flex!important;flex:1 1 auto!important;width:100%!important;height:100%!important;
+  min-width:0!important;min-height:0!important;overflow:hidden!important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar{
+  position:absolute!important;top:8px!important;right:8px!important;bottom:8px!important;left:auto!important;
+  z-index:50!important;flex:none!important;width:min(380px,calc(100% - 16px))!important;
+  min-width:0!important;max-width:calc(100% - 16px)!important;height:auto!important;max-height:none!important;
+}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item .nav-icon img{
+  display:block!important;width:21px!important;height:21px!important;object-fit:contain!important;
+}
+@media(max-width:760px){
+ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage rtk-sidebar.study-rooms-rtk-sidebar,
+ body .meeting-workspace-shell .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar{
+   top:7px!important;right:7px!important;bottom:7px!important;left:auto!important;
+   width:min(360px,calc(100% - 14px))!important;max-width:calc(100% - 14px)!important;
+ }
+}
