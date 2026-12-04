@@ -3,8 +3,8 @@ import { getRecordingStatus, requestRecordingDriveCopy } from "../../../_lib/rec
 import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../../_lib/realtimekit";
 
 const validId = (id: string) => /^[a-f0-9-]{36}$/i.test(id);
-const SEGMENT_SECONDS = 240;
-const RECORDING_MAX_SECONDS = 600;
+const SEGMENT_SECONDS = 120;
+const RECORDING_MAX_SECONDS = 120;
 
 type RecordingRoom = {
   id: string;
