@@ -125,6 +125,52 @@ async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: s
     promise.then(value => { window.clearTimeout(timeout); resolve(value); }).catch(error => { window.clearTimeout(timeout); reject(error); });
   });
 }
+function guardBrokenVideoElements(root: HTMLElement) {
+  const observers: MutationObserver[] = [];
+  const observed = new WeakSet<Node>();
+  const wired = new WeakSet<HTMLVideoElement>();
+  const wireVideo = (video: HTMLVideoElement) => {
+    if (wired.has(video)) return;
+    wired.add(video);
+    const hideFailedFrame = () => {
+      if (!video.error) return;
+      video.dataset.clerkmeVideoError = "true";
+      video.style.setProperty("visibility", "hidden", "important");
+      video.setAttribute("aria-hidden", "true");
+    };
+    const restoreRecoveredFrame = () => {
+      if (video.videoWidth <= 0 || video.videoHeight <= 0) return;
+      delete video.dataset.clerkmeVideoError;
+      video.style.removeProperty("visibility");
+      video.removeAttribute("aria-hidden");
+    };
+    video.addEventListener("error", hideFailedFrame);
+    video.addEventListener("loadeddata", restoreRecoveredFrame);
+    if (video.error) hideFailedFrame();
+  };
+  const inspect = (node: Node) => {
+    if (node instanceof HTMLVideoElement) wireVideo(node);
+    if (!(node instanceof Element || node instanceof DocumentFragment)) return;
+    if (node instanceof Element && node.shadowRoot) observe(node.shadowRoot);
+    node.querySelectorAll("*").forEach(element => {
+      if (element instanceof HTMLVideoElement) wireVideo(element);
+      if (element.shadowRoot) observe(element.shadowRoot);
+    });
+  };
+  const observe = (target: Node) => {
+    if (observed.has(target)) return;
+    observed.add(target);
+    const observer = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(inspect));
+    });
+    observer.observe(target, { childList: true, subtree: true });
+    observers.push(observer);
+    inspect(target);
+  };
+  observe(root);
+  return () => observers.forEach(observer => observer.disconnect());
+}
+
 function lectureMeetingStateLabel(state: string) {
   switch (state) {
     case "setup": return "READY TO JOIN";
@@ -205,6 +251,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [recordingFileName, setRecordingFileName] = useState("");
   const [recordingError, setRecordingError] = useState("");
   const [recordingBusy, setRecordingBusy] = useState(false);
+  const recordingToolbarButtonRef = useRef<HTMLButtonElement>(null);
   const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
   useEffect(() => {
     if (!recordingPlayback) return;
@@ -622,7 +669,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setDriveEmail(connected.email);
       }
       await loadDriveStatus();
-      setNotice("The lecturer's Google Drive is connected. New recordings will be saved there automatically; joined students watch through ClerkMe.");
+      setNotice("The lecturer's Google Drive is connected. Finished lectures will be copied there after the presenter explicitly starts and stops a recording.");
     } catch (error) {
       setRecordingError(error instanceof Error ? error.message : "The host's Google Drive could not be connected.");
     } finally {
@@ -634,7 +681,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
     if (!joinSession || (joinSession.role !== "presenter" && action !== "save-to-drive") || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the permanent master copy to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."
+      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. Recording starts only after the presenter presses Record and confirms; joining the lecture never starts it. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the finished recording to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."
     )) return;
     setRecordingBusy(true);
     setRecordingError("");
@@ -683,6 +730,25 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setRecordingBusy(false);
     }
   };
+
+  useEffect(() => {
+    const button = recordingToolbarButtonRef.current;
+    if (!joinSession || joinSession.role !== "presenter" || !button) return;
+    const active = recordingStatus === "recording";
+    const pending = recordingStatus === "uploading" || recordingStatus === "sharing";
+    button.disabled = recordingBusy || pending || (recordingStatus === "ready" && !active) || meetingState !== "joined";
+    button.dataset.recordingActive = String(active);
+    button.classList.toggle("is-recording", active);
+    button.setAttribute("aria-pressed", String(active));
+    button.setAttribute("aria-label",
+      recordingBusy ? "Updating lecture recording" :
+      pending ? "Saving lecture recording" :
+      active ? "Stop lecture recording" : "Start lecture recording"
+    );
+    button.title = active ? "Stop recording" : "Start recording after informing participants";
+    const label = button.parentElement?.querySelector<HTMLElement>("[data-lecture-record-label]");
+    if (label) label.textContent = recordingBusy ? "Updating…" : pending ? "Saving…" : active ? "Stop" : "Record";
+  }, [joinSession, meetingState, recordingStatus, recordingBusy]);
 
   const saveLectureRecordingToDrive = async (lectureId: string) => {
     if (!lectureId || driveCopyBusyId) return;
@@ -847,6 +913,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let socketHandler: ((payload: { state?: string }) => void) | null = null;
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
+    let videoGuardCleanup: (() => void) | null = null;
     let presentationStoreHandler: (() => void) | null = null;
     let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
     let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
@@ -987,19 +1054,20 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
           '<div class="lecture-hall-control-group lecture-hall-control-devices">',
-            '<div class="lecture-hall-control-item" data-lecture-control="mic"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="camera"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="mic"><rtk-mic-toggle variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-main">',
-            '<div class="lecture-hall-control-item" data-lecture-control="share"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="chat"><rtk-chat-toggle title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="polls"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
-            '<div class="lecture-hall-control-item" data-lecture-control="people"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="chat"><rtk-chat-toggle variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle><span>Chat</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            joinSession.role === "presenter" ? '<div class="lecture-hall-control-item lecture-hall-record-control-item" data-lecture-control="record"><button type="button" class="lecture-hall-record-control" data-lecture-record-toggle data-recording-active="false" aria-label="Start lecture recording" aria-pressed="false" title="Start recording after informing participants"><span aria-hidden="true"></span></button><span data-lecture-record-label>Record</span></div>' : '',
             '<button type="button" class="lecture-hall-more-trigger" data-more-toggle aria-expanded="false" aria-controls="lecture-hall-more-menu" aria-haspopup="true"><span aria-hidden="true">•••</span><span>More</span></button>',
             '<div class="lecture-hall-more-menu" id="lecture-hall-more-menu" role="group" aria-label="More lecture controls" hidden></div>',
           '</div>',
           '<div class="lecture-hall-control-group lecture-hall-control-exit">',
-            '<div class="lecture-hall-control-item" data-lecture-control="pip"><rtk-pip-toggle title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
+            '<div class="lecture-hall-control-item" data-lecture-control="pip"><rtk-pip-toggle variant="button" title="Picture in picture" aria-label="Picture in picture"></rtk-pip-toggle><span>Pop out</span></div>',
             '<button type="button" data-leave class="lecture-hall-leave-button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg><span>Leave</span></button>',
           '</div>',
         '</nav>'
@@ -1018,6 +1086,16 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       }
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
+      if (joinSession.role === "presenter") {
+        const recordButton = content.querySelector("[data-lecture-record-toggle]") as HTMLButtonElement | null;
+        recordingToolbarButtonRef.current = recordButton;
+        recordButton?.addEventListener("click", () => {
+          const isRecording = recordButton.dataset.recordingActive === "true";
+          void setLectureRecording(isRecording ? "stop" : "start");
+        });
+      } else {
+        recordingToolbarButtonRef.current = null;
+      }
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
@@ -1057,7 +1135,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const responsiveControlMedia = window.matchMedia("(max-width: 900px)");
         const syncResponsiveControls = () => {
           const compact = responsiveControlMedia.matches;
-          const mobileMore = new Set(["share", "polls", "pip"]);
+          const mobileMore = new Set(["share", "polls", "pip", ...(joinSession.role === "presenter" ? ["people"] : [])]);
           for (const item of controlItems) {
             const name = item.dataset.lectureControl || "";
             const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
@@ -1369,6 +1447,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         provider.style.visibility = "hidden";
         content = document.createElement("div");
         content.className = "lecture-hall-rtk-content";
+        videoGuardCleanup = guardBrokenVideoElements(content);
         content.style.flex = "1 1 auto"; content.style.minHeight = "0"; content.style.display = "flex"; content.style.flexDirection = "column";
         provider.append(content, document.createElement("rtk-participants-audio"), document.createElement("rtk-dialog-manager"), document.createElement("rtk-notifications"));
         provider.showSetupScreen = true;
@@ -1438,6 +1517,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     return () => {
       cancelled = true;
       try {
+        videoGuardCleanup?.();
+        recordingToolbarButtonRef.current = null;
         moreMenuCleanup?.();
          fullscreenCleanup?.();
         if (roomJoinedHandler) {
@@ -1879,14 +1960,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
                   {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
-                  {joinSession.role === "presenter" && <button
-                    type="button"
-                    className={"lecture-hall-recording-quick-button" + (recordingStatus === "recording" ? " is-recording" : "")}
-                    onClick={() => void setLectureRecording(recordingStatus === "recording" ? "stop" : "start")}
-                    disabled={recordingBusy || (recordingStatus !== "recording" && ["uploading", "sharing", "ready"].includes(recordingStatus))}
-                    aria-pressed={recordingStatus === "recording"}
-                    aria-label={recordingBusy ? "Updating lecture recording" : recordingStatus === "recording" ? "Stop lecture recording" : "Start lecture recording"}
-                  ><span aria-hidden="true"/>{recordingBusy ? "Updating…" : recordingStatus === "recording" ? "Stop recording" : "Record"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
@@ -1930,7 +2003,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                  <div>
                    <span className="lecture-hall-eyebrow">HOST RECORDING STORAGE</span>
                    <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive connected" : "Connect your Google Drive"}</strong>
-                   <p>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". New lecture videos will be copied to your Drive automatically. Students watch in ClerkMe." : "Connect once to keep the permanent master recording in your Drive. Students will not need their own Google Drive."}</p>
+                   <p>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe copies lecture videos here only after the presenter manually starts and stops a recording. Students watch in ClerkMe." : "Connect once to keep the permanent master recording in your Drive. Drive receives a copy only after the presenter presses Record and confirms. Students will not need their own Google Drive."}</p>
                    {hostDriveError && <small className="lecture-hall-recording-error">{hostDriveError}</small>}
                  </div>
                  <div className="lecture-hall-host-drive-actions">
