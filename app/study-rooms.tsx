@@ -1676,7 +1676,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         if (!wasSharing && !canShareScreen) {
           const isMobileBrowser = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
           showScreenShareNotice(isMobileBrowser
-            ? "Your phone browser does not currently provide the system screen-capture API ClerkMe needs. This is a browser limitation, not a ClerkMe permission setting; changing site permissions will not enable it. You can still join, use your camera and microphone, and view other people's shared screens. Full phone-screen sharing needs a native Android client."
+            ? "Screen sharing may not be available in this phone browser. Please use a laptop, or try another browser that supports screen sharing."
             : "This browser does not expose the screen-capture API ClerkMe needs. Try an up-to-date desktop browser with screen-sharing support.");
           return;
         }
