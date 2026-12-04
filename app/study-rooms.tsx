@@ -466,7 +466,7 @@ export function loadRealtimeKit(): Promise<RealtimeKitSDK> {
   return realtimeKitLoadPromise;
 }
 
-export default function StudyRooms({ userName, isActive = true, onReturnToWorkspace }: { userName: string; isActive?: boolean; onReturnToWorkspace?: () => void }) {
+export default function StudyRooms({ userName, isActive = true, onReturnToWorkspace, onOpenWorkspaceNavigation }: { userName: string; isActive?: boolean; onReturnToWorkspace?: () => void; onOpenWorkspaceNavigation?: () => void }) {
   const [rooms, setRooms] = useState<Room[]>([]);
   const [loading, setLoading] = useState(true);
   const [providerReady, setProviderReady] = useState(false);
@@ -928,8 +928,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }) | null = null;
     let participantStageWrap: HTMLElement | null = null;
     let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
-    let activeSidebarSection = "chat";
-    let sidebarCollapseButton: HTMLButtonElement | null = null;
     const updateParticipantGridLayout = () => {
       if (!participantGridElement || !participantStageWrap) return;
       const bounds = participantStageWrap.getBoundingClientRect();
@@ -1631,6 +1629,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
           '<div class="study-rooms-rtk-view-actions" aria-label="Meeting window controls">',
+            '<button type="button" id="clerkme-workspace-menu" class="study-rooms-workspace-menu" title="Open ClerkMe workspaces" aria-label="Open ClerkMe workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>',
             '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-back-button" title="Leave this room and return to the room list" aria-label="Back to rooms"><span>Back to rooms</span></button>',
             '<button type="button" id="clerkme-rtk-fullscreen" class="study-rooms-fullscreen-button" title="Expand meeting" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><span>Full screen</span></button>',
           '</div>',
@@ -1664,22 +1663,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
-      activeSidebarSection = "chat";
-      const stageWrapForSidebar = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
-      sidebarCollapseButton = document.createElement("button");
-      sidebarCollapseButton.type = "button";
-      sidebarCollapseButton.className = "study-rooms-sidebar-collapse";
-      sidebarCollapseButton.title = "Collapse side panel";
-      sidebarCollapseButton.setAttribute("aria-label", "Collapse side panel");
-      sidebarCollapseButton.hidden = true;
-      sidebarCollapseButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
-      sidebarCollapseButton.addEventListener("click", () => {
-        const key = /participant|people/i.test(activeSidebarSection) ? "people" : /poll/i.test(activeSidebarSection) ? "polls" : "chat";
-        const tag = key === "people" ? "rtk-participants-toggle" : key === "polls" ? "rtk-polls-toggle" : "rtk-chat-toggle";
-        const toggle = content.querySelector(`[data-study-control="${key}"] ${tag}`) as HTMLElement | null;
-        toggle?.click();
-      });
-      stageWrapForSidebar?.append(sidebarCollapseButton);
+      content.querySelector("#clerkme-workspace-menu")?.addEventListener("click", () => onOpenWorkspaceNavigation?.());
       content.querySelector("#clerkme-study-leave")?.addEventListener("click", () => void leaveRoom());
       if (joinSession.role === "host") {
         const recordButton = content.querySelector("#clerkme-study-record-toggle") as HTMLButtonElement | null;
@@ -1910,8 +1894,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         sidebar.style.display = "none";
         sidebar.setAttribute("aria-hidden", "true");
       }
-      content.querySelector("rtk-stage.study-rooms-rtk-stage")?.classList.remove("has-sidebar");
-      if (sidebarCollapseButton) sidebarCollapseButton.hidden = true;
       mountStudyRoomExtras(content, moreMenu);
     };
 
@@ -1949,17 +1931,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           break;
       }
       const sidebar = meetingContent?.querySelector("rtk-sidebar") as HTMLElement | null;
-      const stage = meetingContent?.querySelector("rtk-stage.study-rooms-rtk-stage");
       const sidebarOpen = Boolean(states.activeSidebar);
-      if (typeof states.sidebar === "string" && states.sidebar.trim()) activeSidebarSection = states.sidebar.toLowerCase();
       if (sidebar) {
         sidebar.style.display = sidebarOpen ? "block" : "none";
         sidebar.setAttribute("aria-hidden", String(!sidebarOpen));
-      }
-      stage?.classList.toggle("has-sidebar", sidebarOpen);
-      if (sidebarCollapseButton) {
-        sidebarCollapseButton.hidden = !sidebarOpen;
-        sidebarCollapseButton.setAttribute("aria-expanded", String(sidebarOpen));
       }
     };
 
