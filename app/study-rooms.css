@@ -4983,3 +4983,57 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     padding-inline: 1px !important;
   }
 }
+
+
+/* Match the Lecture Hall video-stage footprint exactly. The prior Study Room
+   high-specificity rule set height:auto/min-height:0, which let the camera area
+   collapse between the header and toolbar on compact screens. */
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+  position: relative !important;
+  display: flex !important;
+  flex: 1 1 auto !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  height: clamp(420px, 72svh, 900px) !important;
+  min-width: 0 !important;
+  min-height: 380px !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  overflow: hidden !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap > rtk-stage.study-rooms-rtk-stage {
+  position: relative !important;
+  display: flex !important;
+  flex: 1 1 100% !important;
+  flex-direction: row !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  display: flex !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+@media (max-width: 900px) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+    height: clamp(360px, 62svh, 700px) !important;
+    min-height: 320px !important;
+  }
+}
+@media (max-width: 520px) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+    height: clamp(320px, 58svh, 620px) !important;
+    min-height: 300px !important;
+  }
+}
