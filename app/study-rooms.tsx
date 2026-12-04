@@ -936,6 +936,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let screenShareUpdateHandler: (() => void) | null = null;
     let screenShareClickHandler: ((event: Event) => void) | null = null;
     let screenShareButton: HTMLButtonElement | null = null;
+    let screenShareNotice: HTMLDivElement | null = null;
     let extrasCleanup: (() => void) | null = null;
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
@@ -1622,6 +1623,28 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         '</nav>'
       ].join("");
       // Match Lecture Hall's large portrait-first participant tile on phones.
+      screenShareNotice = document.createElement("div");
+      screenShareNotice.className = "study-rooms-screen-share-notice";
+      screenShareNotice.setAttribute("role", "status");
+      screenShareNotice.setAttribute("aria-live", "polite");
+      screenShareNotice.hidden = true;
+      const screenShareNoticeText = document.createElement("span");
+      const dismissScreenShareNotice = document.createElement("button");
+      dismissScreenShareNotice.type = "button";
+      dismissScreenShareNotice.setAttribute("aria-label", "Dismiss screen sharing message");
+      dismissScreenShareNotice.textContent = "×";
+      dismissScreenShareNotice.addEventListener("click", () => {
+        if (screenShareNotice) screenShareNotice.hidden = true;
+      });
+      screenShareNotice.append(screenShareNoticeText, dismissScreenShareNotice);
+      document.body.append(screenShareNotice);
+      const showScreenShareNotice = (message: string) => {
+        if (screenShareNotice) {
+          screenShareNoticeText.textContent = message;
+          screenShareNotice.hidden = false;
+        }
+        setNotice(message);
+      };
       screenShareButton = content.querySelector("#clerkme-study-share-toggle") as HTMLButtonElement | null;
       const updateScreenShareButton = () => {
         if (!screenShareButton) return;
@@ -1648,12 +1671,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         const canShareScreen = typeof navigator !== "undefined"
           && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function");
         if (!wasSharing && !canShareScreen) {
-          setNotice("Screen sharing is not supported by this mobile browser. Open ClerkMe on a desktop Chrome, Edge or Firefox browser to share your screen.");
+          showScreenShareNotice("Screen sharing is not supported by this mobile browser. Open ClerkMe on a desktop Chrome, Edge or Firefox browser to share your screen.");
           return;
         }
         const action = wasSharing ? self.disableScreenShare : self.enableScreenShare;
         if (typeof action !== "function") {
-          setNotice("Screen sharing is unavailable in this meeting. Please reconnect and try again.");
+          showScreenShareNotice("Screen sharing is unavailable in this meeting. Please reconnect and try again.");
           return;
         }
         screenShareButton.disabled = true;
@@ -1661,11 +1684,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         try {
           await action.call(self);
           updateScreenShareButton();
-          setNotice(wasSharing ? "Screen sharing stopped." : "Screen sharing started.");
+          showScreenShareNotice(wasSharing ? "Screen sharing stopped." : "Screen sharing started.");
         } catch (shareError) {
           console.warn("[ClerkME Study Rooms] Screen sharing failed.", shareError);
           const detail = shareError instanceof Error ? shareError.message : String(shareError ?? "");
-          setNotice(/NotAllowedError|permission|denied|cancel/i.test(detail)
+          showScreenShareNotice(/NotAllowedError|permission|denied|cancel/i.test(detail)
             ? "Screen sharing permission was denied or cancelled. Allow screen capture and try again."
             : /not supported|unsupported/i.test(detail)
               ? "Screen sharing is not supported by this browser. Try an up-to-date desktop browser."
@@ -2165,6 +2188,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       try { if (screenShareButton && screenShareClickHandler) screenShareButton.removeEventListener("click", screenShareClickHandler); } catch {}
       try { if (screenShareUpdateHandler) meeting?.self?.off?.("screenShareUpdate", screenShareUpdateHandler); } catch {}
+      screenShareNotice?.remove();
+      screenShareNotice = null;
       screenShareButton = null;
       try { extrasCleanup?.(); } catch {}
       try { moreMenuCleanup?.(); } catch {}
