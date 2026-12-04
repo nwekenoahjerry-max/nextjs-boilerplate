@@ -1598,7 +1598,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle size="lg" variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle size="lg" variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="share"><span class="study-rooms-share-icon-fallback" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M10 8l4 3-4 3"/></svg></span><rtk-screen-share-toggle size="lg" variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle size="lg" variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle size="lg" variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle size="lg" variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
