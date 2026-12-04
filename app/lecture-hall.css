@@ -2651,3 +2651,19 @@ html[data-theme="dark"] .lecture-hall-session-join-note {
  .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar{position:relative!important;inset:auto!important;flex:0 0 clamp(250px,34vw,300px)!important;width:clamp(250px,34vw,300px)!important;min-width:240px!important;max-width:40%!important;height:100%!important;max-height:100%!important;border-radius:11px!important}
  .lecture-hall-sidebar-collapse{right:calc(clamp(250px,34vw,300px) + 16px)!important}
 }
+
+
+/* Immediate feedback while secure lecture access is being prepared. */
+.lecture-hall-join-pending{position:fixed;z-index:1000;inset:0;display:grid;place-items:center;min-height:100dvh;padding:24px;background:radial-gradient(ellipse at 50% 30%,#173d70 0%,#0b2348 54%,#071a35 100%);color:#fff}
+.lecture-hall-join-pending-card{width:min(100%,460px);display:flex;flex-direction:column;align-items:center;text-align:center;padding:clamp(26px,5vw,46px);border:1px solid rgba(255,255,255,.12);border-radius:22px;background:rgba(255,255,255,.055);box-shadow:0 24px 80px rgba(0,0,0,.22);backdrop-filter:blur(16px)}
+.lecture-hall-join-pending-mark{width:54px;height:54px;display:grid;place-items:center;margin-bottom:24px;border:1px solid rgba(227,201,128,.45);border-radius:18px;background:rgba(227,201,128,.1)}
+.lecture-hall-join-pending-mark span{width:22px;height:22px;border:2px solid rgba(255,255,255,.22);border-top-color:#e3c980;border-radius:50%;animation:lectureHallSpin .8s linear infinite}
+.lecture-hall-join-pending-card .lecture-hall-eyebrow{color:#b9cbe0}
+.lecture-hall-join-pending-card h1{margin:12px 0 6px;color:#fff;font:800 clamp(23px,4vw,30px)/1.2 Manrope,sans-serif;letter-spacing:-.7px}
+.lecture-hall-join-pending-title{max-width:100%;margin:0;color:#e3c980;font-size:13px;font-weight:750;overflow-wrap:anywhere}
+.lecture-hall-join-progress{width:min(100%,260px);height:4px;margin:27px 0 15px;overflow:hidden;border-radius:20px;background:rgba(255,255,255,.13)}
+.lecture-hall-join-progress span{display:block;width:42%;height:100%;border-radius:20px;background:#e3c980;animation:lectureHallJoinProgress 1.35s ease-in-out infinite}
+@keyframes lectureHallJoinProgress{0%{transform:translateX(-110%)}100%{transform:translateX(250%)}}
+.lecture-hall-join-pending-copy{max-width:340px;margin:0;color:#d0dbea;font-size:12px;line-height:1.7}
+.lecture-hall-join-pending-foot{margin-top:24px;color:#91a7c1;font-size:10px;font-weight:750;letter-spacing:.5px}
+@media(prefers-reduced-motion:reduce){.lecture-hall-join-pending-mark span,.lecture-hall-join-progress span{animation:none}.lecture-hall-join-progress span{width:100%}}

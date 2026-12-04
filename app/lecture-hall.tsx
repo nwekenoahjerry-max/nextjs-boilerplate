@@ -303,6 +303,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [inviteTitle, setInviteTitle] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const [joinBusyId, setJoinBusyId] = useState("");
+  const [pendingJoin, setPendingJoin] = useState<{ id: string; title: string; role: "presenter" | "viewer" } | null>(null);
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingError, setMeetingError] = useState("");
@@ -523,6 +524,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     finally { setLoading(false); }
   }, []);
   useEffect(() => { void loadSessions(); }, [loadSessions]);
+
+  // Warm the meeting engine while the user browses the lecture list. This moves
+  // CDN downloads and custom-element registration out of the critical Join path.
+  useEffect(() => {
+    if (!isActive || !providerReady || joinSession || pendingJoin) return;
+    const timer = window.setTimeout(() => {
+      void loadRealtimeKit().catch(error => {
+        console.warn("[ClerkME Lecture Hall] Background meeting preload did not complete.", error);
+      });
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isActive, providerReady, joinSession, pendingJoin]);
 
   const refreshSessionsSilently = useCallback(async () => {
     if (!isActive || joinSession || document.visibilityState !== "visible") return;
@@ -823,20 +836,31 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   };
 
   async function joinLecture(lectureId: string, inviteToken = "") {
-    if (!lectureId || joinBusyId) return;
-    setJoinBusyId(lectureId); setPageError(""); setMeetingError("");
+    if (!lectureId || joinBusyId || pendingJoin) return;
+    const selected = sessions.find(item => item.id === lectureId);
+    const role = selected?.member_role === "presenter" ? "presenter" : "viewer";
+    setJoinBusyId(lectureId);
+    setPendingJoin({ id: lectureId, title: selected?.title || "ClerkME Lecture", role });
+    setPageError(""); setMeetingError(""); setNotice("");
+    setMeetingBusy(true); setMeetingState("loading");
     try {
       const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(lectureId) + "/join", {
         method: "POST", headers: jsonHeaders(), body: JSON.stringify(inviteToken ? { inviteToken } : {})
       }, 25_000);
       setJoinSession({
-        authToken: data.authToken, meetingId: data.meetingId, title: data.title || "ClerkME Lecture",
+        authToken: data.authToken, meetingId: data.meetingId, title: data.title || selected?.title || "ClerkME Lecture",
         role: data.role === "presenter" ? "presenter" : "viewer", lectureId, expiresAt: Number(data.expiresAt) || Date.now() + 60 * 60_000
       });
-      setMeetingState("loading"); setActiveTab("stage"); setMeetingBusy(true);
-      await loadSessions();
-    } catch (error) { setPageError(error instanceof Error ? error.message : "ClerkME could not join this lecture."); }
-    finally { setJoinBusyId(""); }
+      setPendingJoin(null);
+      setActiveTab("stage");
+      // Do not wait for a second full session-list request before opening the room.
+      // The list refreshes when the user returns to the Lecture Hall.
+    } catch (error) {
+      setPendingJoin(null);
+      setMeetingBusy(false);
+      setMeetingState("loading");
+      setPageError(error instanceof Error ? error.message : "ClerkME could not join this lecture.");
+    } finally { setJoinBusyId(""); }
   }
 
   const renewInvite = async (session: LectureSession) => {
@@ -1875,7 +1899,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
   return (
     <section className={"lecture-hall-workspace" + (joinSession ? " is-in-session" : "")} aria-label="ClerkME Virtual Lecture Hall">
-      {!joinSession ? <>
+      {!joinSession && pendingJoin ? <div className="lecture-hall-join-pending" role="status" aria-live="polite">
+        <div className="lecture-hall-join-pending-card">
+          <span className="lecture-hall-join-pending-mark" aria-hidden="true"><span/></span>
+          <span className="lecture-hall-eyebrow">CLERKME VIRTUAL LECTURE HALL</span>
+          <h1>{pendingJoin.role === "presenter" ? "Opening your lecture" : "Joining your lecture"}</h1>
+          <p className="lecture-hall-join-pending-title">{pendingJoin.title}</p>
+          <div className="lecture-hall-join-progress"><span/></div>
+          <p className="lecture-hall-join-pending-copy">Securing your access and preparing the meeting room. This may take a moment on a slower connection.</p>
+          <span className="lecture-hall-join-pending-foot">Please keep this page open</span>
+        </div>
+      </div> : !joinSession ? <>
         <header className="lecture-hall-hero">
           <div className="lecture-hall-hero-copy">
             <span className="lecture-hall-eyebrow">CLERKME · LIVE LEARNING</span>
