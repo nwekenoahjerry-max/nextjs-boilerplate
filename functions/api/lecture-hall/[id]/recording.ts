@@ -2,8 +2,8 @@ import { json, requireUser, isResponse, validSameOrigin, type AppContext } from 
 import { getRecordingStatus, requestRecordingDriveCopy } from "../../../_lib/recordings";
 import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../../_lib/realtimekit";
 
-const SEGMENT_SECONDS = 240;
-const RECORDING_MAX_SECONDS = 240;
+const SEGMENT_SECONDS = 120;
+const RECORDING_MAX_SECONDS = 120;
 
 type LectureSession = {
   id: string;
