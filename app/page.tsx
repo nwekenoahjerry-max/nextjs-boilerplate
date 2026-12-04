@@ -735,10 +735,8 @@ export default function Home() {
 
   const mobileAccountCloseRef = useRef<HTMLButtonElement>(null);
   const selectSection = (id: string, messagingSection?: "chats"|"connections") => {
-    if (id !== active) {
-      const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-      window.scrollTo({ top: 0, behavior: "auto" });
-    }
+    // Preserve the user's scroll position when switching workspace sections.
+    // A forced scrollTo(0) here caused an abrupt vertical jump on touch screens.
     setActive(id);
     setVisitedSections(current => current.has(id) ? current : new Set(current).add(id));
     if (id === "messages") setMessagingInitialSection(messagingSection || "chats");
