@@ -5610,3 +5610,41 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     width:40px!important;height:40px!important;min-height:40px!important;
   }
 }
+
+
+/* Native ClerkME screen-share button. It invokes meeting.self directly,
+   rather than relying on a UI-kit custom element to receive a nested tap. */
+.study-rooms-screen-share-control{
+  display:inline-flex!important;flex-direction:column!important;
+  align-items:center!important;justify-content:center!important;gap:3px!important;
+  width:48px!important;min-width:48px!important;height:48px!important;min-height:48px!important;
+  margin:0!important;padding:4px!important;border:1px solid rgba(112,210,166,.38)!important;
+  border-radius:13px!important;background:#174d49!important;color:#e0fff2!important;
+  box-shadow:0 3px 10px rgba(0,0,0,.16)!important;
+  font:700 9px/1.1 'DM Sans',Arial,sans-serif!important;
+  cursor:pointer!important;touch-action:manipulation!important;
+  -webkit-tap-highlight-color:transparent!important;
+}
+.study-rooms-screen-share-control svg{
+  display:block!important;width:21px!important;height:21px!important;
+  fill:none!important;stroke:currentColor!important;stroke-width:1.8!important;
+  stroke-linecap:round!important;stroke-linejoin:round!important;
+}
+.study-rooms-screen-share-control span{display:block!important;white-space:nowrap!important}
+.study-rooms-screen-share-control.is-sharing{
+  border-color:#7de4b5!important;background:#176b50!important;color:#fff!important;
+  box-shadow:0 0 0 2px rgba(89,218,157,.18)!important;
+}
+.study-rooms-screen-share-control:disabled{opacity:.6!important;cursor:wait!important}
+.study-rooms-screen-share-control:focus-visible{
+  outline:3px solid rgba(141,199,255,.72)!important;outline-offset:3px!important;
+}
+@media(max-width:850px){
+  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="share"]{
+    display:flex!important;align-items:center!important;justify-content:center!important;
+    width:100%!important;min-width:0!important;height:100%!important;
+  }
+  .study-rooms-live-shell .study-rooms-screen-share-control{
+    width:46px!important;min-width:46px!important;height:46px!important;min-height:46px!important;
+  }
+}
