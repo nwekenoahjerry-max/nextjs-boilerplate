@@ -1684,7 +1684,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         const driveAction = document.createElement("button");
         driveAction.type = "button";
         driveAction.className = "study-rooms-extra-button";
-        driveAction.textContent = driveConnected ? "Google Drive · Verify connection" : "Google Drive · Connect for recordings";
+        driveAction.textContent = "Google Drive storage settings";
         driveAction.disabled = driveLoading;
         driveAction.addEventListener("click", () => {
           driveAction.disabled = true;
@@ -1692,7 +1692,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           closeMoreMenu();
           void connectHostGoogleDrive().finally(() => {
             driveAction.disabled = false;
-            driveAction.textContent = driveConnected ? "Google Drive · Verify connection" : "Google Drive · Connect for recordings";
+            driveAction.textContent = "Google Drive storage settings";
           });
         });
         moreMenu.append(driveAction);
