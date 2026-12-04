@@ -1,6 +1,6 @@
 "use client";
 
-import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { clinicalUnits } from "../lib/learning-content";
@@ -1127,6 +1127,19 @@ export default function Home() {
   useEffect(() => {
     void checkAuthSession();
   }, [checkAuthSession]);
+
+  // The auth gate is replaced by the full workspace after the session request.
+  // Position the first authenticated Home frame before paint so mobile browsers
+  // cannot briefly restore/anchor the page at an old vertical offset.
+  const initialHomePositionedRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!authUser || authUser.profileComplete !== 1 || active !== "overview" || initialHomePositionedRef.current) return;
+    initialHomePositionedRef.current = true;
+    try { window.history.scrollRestoration = "manual"; } catch { /* Browser may not expose scroll restoration. */ }
+    window.scrollTo(0, 0);
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [authUser?.id, authUser?.profileComplete, active]);
 
   // Online status is a short-lived heartbeat, not a permanent profile flag.
   // Hidden tabs stop pinging so peers naturally see the student as offline.
