@@ -2602,7 +2602,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         <section className="study-rooms-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title} data-study-rooms-dialog="true" tabIndex={-1}>
           <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="study-rooms-playback-back" onClick={() => closeRecordingPlayback()} aria-label="Back to Study Rooms" title="Back to Study Rooms">←</button></header>
           <video ref={playbackVideoRef} key={recordingPlayback.activeIndex || 0} controls playsInline preload="metadata" src={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.url || recordingPlayback.url} onEnded={() => setRecordingPlayback(current => current && current.segments && (current.activeIndex || 0) < current.segments.length - 1 ? { ...current, activeIndex: (current.activeIndex || 0) + 1 } : current)}>Your browser does not support in-app video playback.</video>
-          <footer><span>{recordingPlayback.segments?.length ? "Part " + ((recordingPlayback.activeIndex || 0) + 1) + " of " + recordingPlayback.segments.length + " · Next part plays automatically" : "Secure playback in ClerkMe"}</span><a href={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.downloadUrl || recordingPlayback.downloadUrl}>Download part</a></footer>
+          <footer><span>{recordingPlayback.segments?.length ? "Continuous playback" : "Secure playback in ClerkMe"}</span><a href={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.downloadUrl || recordingPlayback.downloadUrl}>Download this section</a></footer>
         </section>
       </div>}
 
