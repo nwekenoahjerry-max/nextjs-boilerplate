@@ -4546,3 +4546,9 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item,.study-rooms-live-shell .study-rooms-record-control-item{flex-basis:40px!important;width:40px!important;min-width:40px!important}
  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-mic-toggle,.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-camera-toggle,.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-chat-toggle,.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-participants-toggle,.study-rooms-live-shell .study-rooms-record-control,.study-rooms-live-shell .study-rooms-more-trigger,.study-rooms-live-shell .study-rooms-leave-control{width:39px!important;min-width:39px!important;height:39px!important;min-height:39px!important}
 }
+
+/* Tablet widths retain the docked sidebar; only phone widths switch to an overlay drawer. */
+@media(min-width:761px) and (max-width:850px){
+ .study-rooms-live-shell .study-rooms-rtk-stage rtk-sidebar.study-rooms-rtk-sidebar{position:relative!important;inset:auto!important;flex:0 0 clamp(250px,34vw,300px)!important;width:clamp(250px,34vw,300px)!important;min-width:240px!important;max-width:40%!important;height:100%!important;max-height:100%!important;border-radius:11px!important}
+ .study-rooms-sidebar-collapse{right:calc(clamp(250px,34vw,300px) + 16px)!important}
+}
