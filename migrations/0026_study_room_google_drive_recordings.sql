@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS study_room_recording_jobs (
   file_size_bytes INTEGER NOT NULL,
   duration_seconds INTEGER,
   output_file_name TEXT,
+  source_expires_at INTEGER,
   status TEXT NOT NULL DEFAULT 'queued' CHECK(status IN ('queued','processing','retry','sharing','completed','failed')),
   attempts INTEGER NOT NULL DEFAULT 0,
   next_attempt_at INTEGER NOT NULL DEFAULT (unixepoch()),
