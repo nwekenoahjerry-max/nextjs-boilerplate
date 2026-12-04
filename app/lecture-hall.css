@@ -1891,7 +1891,7 @@ html[data-theme="dark"] .lecture-hall-question-actions button{color:#9bc9f5!impo
 }
 .lecture-hall-recording-quick-button.is-recording>span {
   background:#ffb8c0!important;
-  animation:clerkme-record-pulse 1.2s ease-in-out infinite;
+  animation:lecture-hall-record-pulse 1.2s ease-in-out infinite;
 }
 .lecture-hall-recording-quick-button:disabled {
   opacity:.6!important;
@@ -2088,4 +2088,38 @@ html[data-theme="dark"] .lecture-hall-question-actions button{color:#9bc9f5!impo
   .lecture-hall-recording-quick-button.is-recording>span {
     animation:none!important;
   }
+}
+
+
+/* Pre-join should be as legible as the live room, without a clipped device panel. */
+.lecture-hall-device-setup {
+  min-height:400px!important;
+  height:auto!important;
+  padding:clamp(18px,3vw,30px)!important;
+}
+.lecture-hall-rtk-setup {
+  width:min(100%,760px)!important;
+  max-width:760px!important;
+  max-height:none!important;
+  min-width:0!important;
+  overflow:visible!important;
+  margin-inline:auto!important;
+}
+.lecture-hall-rtk-setup rtk-setup-screen {
+  width:100%!important;
+  max-width:760px!important;
+  min-width:0!important;
+}
+.lecture-hall-setup-copy {
+  width:min(100%,640px)!important;
+}
+.lecture-hall-join-button {
+  min-height:48px!important;
+  width:min(100%,320px)!important;
+  white-space:normal!important;
+  line-height:1.25!important;
+}
+@keyframes lecture-hall-record-pulse {
+  0%,100% { transform:scale(1); opacity:1; }
+  50% { transform:scale(.82); opacity:.72; }
 }
