@@ -254,7 +254,7 @@ export const onRequestPost = async (context: AppContext) => {
         "UPDATE " + segmentTable + " SET status = 'error', recording_error = 'RealtimeKit could not produce this recording segment.', updated_at = unixepoch() WHERE " + segmentIdColumn + " = ? AND recording_id = ?"
       ).bind(session.id, recordingId).run();
       const canContinue = session.status === "live" && Number(session.recording_auto_continue) === 1
-        && Number(session.ends_at || 0) > Math.floor(Date.now() / 1000) && event.meeting?.status === "LIVE";
+        && event.meeting?.status === "LIVE";
       if (canContinue) {
         try {
           if (isStudyRoom && room) await startNextRoomSegment(context, room, recordingId);
@@ -363,7 +363,7 @@ export const onRequestPost = async (context: AppContext) => {
     // replacement on the server before the previous upload finishes.
     if (status === "UPLOADING" && event.meeting?.status === "LIVE"
       && session.status === "live" && Number(session.recording_auto_continue) === 1
-      && Number(session.ends_at || 0) > Math.floor(Date.now() / 1000)) {
+      ) {
       try {
         if (isStudyRoom && room) await startNextRoomSegment(context, room, recordingId);
         else if (lecture) await startNextLectureSegment(context, lecture, recordingId);
