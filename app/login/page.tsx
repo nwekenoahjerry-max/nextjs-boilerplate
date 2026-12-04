@@ -58,7 +58,7 @@ export default function returnToWorkspace() {
   try { window.sessionStorage.setItem("clerkme:reset-scroll-after-login", "1"); } catch {}
   // Clear the login form's scroll offset before replacing the document.
   window.scrollTo(0, 0);
-  returnToWorkspace();
+  window.location.replace("/?welcome=1");
 }
 
 function LoginPage() {
