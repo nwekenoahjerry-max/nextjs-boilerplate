@@ -498,16 +498,16 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     hostDriveSaved: false, hostDriveStatus: "not_connected", hostDriveUrl: "", hostDriveError: "",
     error: "", completedAt: null, segments: []
   });
-  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
+  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string; segments?: Array<{ url: string; downloadUrl: string; durationSeconds?: number | null }>; activeIndex?: number } | null>(null);
   const playbackHistoryRef = useRef(false);
   const roomNavigationRef = useRef(false);
-  const openRecordingPlayback = useCallback((details: { title: string; url: string; downloadUrl: string }) => {
+  const openRecordingPlayback = useCallback((details: { title: string; url: string; downloadUrl: string; segments?: Array<{ url: string; downloadUrl: string; durationSeconds?: number | null }> }) => {
     if (!playbackHistoryRef.current) {
       const currentState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
       window.history.pushState({ ...currentState, clerkmeStudyRoomPlayer: true }, "", window.location.href);
       playbackHistoryRef.current = true;
     }
-    setRecordingPlayback(details);
+    setRecordingPlayback({ ...details, activeIndex: 0 });
   }, []);
   const closeRecordingPlayback = useCallback(() => {
     if (playbackHistoryRef.current && window.history.state?.clerkmeStudyRoomPlayer) {
@@ -2575,7 +2575,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                 {(selectedPastRoom.recording_url || selectedPastRoom.recording_segments?.length) && <span className="study-rooms-history-ready">Recording available</span>}
               </div>
               <div className="study-rooms-history-player">
-                {selectedPastRoom.recording_segments?.length ? <div className="study-rooms-history-actions">{selectedPastRoom.recording_segments.map(segment => <button type="button" className="study-rooms-history-action" key={segment.recordingId} onClick={() => openRecordingPlayback({ title: selectedPastRoom.title + " · Part " + segment.segmentNumber, url: segment.watchUrl, downloadUrl: segment.downloadUrl })}>▶ Watch part {segment.segmentNumber}{segment.durationSeconds ? " · " + Math.ceil(segment.durationSeconds / 60) + " min" : ""}</button>)}</div> : selectedPastRoom.recording_url ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video> : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
+                {selectedPastRoom.recording_segments?.some(segment => segment.watchUrl) ? <div className="study-rooms-history-actions"><button type="button" className="study-rooms-history-action" onClick={() => { const playable = (selectedPastRoom.recording_segments || []).filter(segment => segment.watchUrl); if (!playable.length) return; openRecordingPlayback({ title: selectedPastRoom.title, url: playable[0].watchUrl, downloadUrl: playable[0].downloadUrl, segments: playable.map(segment => ({ url: segment.watchUrl, downloadUrl: segment.downloadUrl, durationSeconds: segment.durationSeconds })) }); }}>▶ Watch full recording · {selectedPastRoom.recording_segments.filter(segment => segment.watchUrl).length} saved parts</button></div> : selectedPastRoom.recording_url ? <video controls playsInline preload="metadata" src={selectedPastRoom.recording_url}>Your browser does not support in-app video playback.</video> : <div className="study-rooms-history-no-video"><span aria-hidden="true">▣</span><strong>No recording for this room</strong><small>This meeting ended without a recording being saved.</small></div>}
               </div>
               {selectedPastRoom.recording_url && <div className="study-rooms-history-actions">
                 <a className="study-rooms-history-action" href={selectedPastRoom.recording_url + "?download=1"}>↓ Download video</a>
@@ -2595,8 +2595,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       {recordingPlayback && <div className="study-rooms-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="study-rooms-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title} data-study-rooms-dialog="true" tabIndex={-1}>
           <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="study-rooms-playback-back" onClick={() => closeRecordingPlayback()} aria-label="Back to Study Rooms" title="Back to Study Rooms">←</button></header>
-          <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
-          <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
+          <video key={recordingPlayback.activeIndex || 0} controls playsInline preload="metadata" src={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.url || recordingPlayback.url} onEnded={() => setRecordingPlayback(current => current && current.segments && (current.activeIndex || 0) < current.segments.length - 1 ? { ...current, activeIndex: (current.activeIndex || 0) + 1 } : current)}>Your browser does not support in-app video playback.</video>
+          <footer><span>{recordingPlayback.segments?.length ? "Part " + ((recordingPlayback.activeIndex || 0) + 1) + " of " + recordingPlayback.segments.length + " · Next part plays automatically" : "Secure playback in ClerkMe"}</span><a href={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.downloadUrl || recordingPlayback.downloadUrl}>Download part</a></footer>
         </section>
       </div>}
 
