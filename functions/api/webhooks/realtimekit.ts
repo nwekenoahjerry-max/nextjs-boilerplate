@@ -2,6 +2,7 @@ import type { AppContext } from "../../_lib/auth";
 import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../_lib/realtimekit";
 
 const ROOM_RECORDING_SEGMENT_SECONDS = 600;
+const LECTURE_RECORDING_SEGMENT_SECONDS = 240;
 
 function toArrayBuffer(value: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(value.byteLength);
@@ -71,7 +72,7 @@ async function startNextLectureSegment(context: AppContext, lecture: {
     const segmentNumber = Number(latest?.segment_number || 0) + 1;
     const recording = await startRealtimeKitRecording(context.env, lecture.realtimekit_meeting_id, {
       allowMultipleRecordings: true,
-      maxSeconds: ROOM_RECORDING_SEGMENT_SECONDS
+      maxSeconds: LECTURE_RECORDING_SEGMENT_SECONDS
     });
     if (!recording.id) throw new Error("RealtimeKit did not return the next Lecture Hall recording segment.");
     nextRecordingId = recording.id;
