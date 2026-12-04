@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
 import { clinicalUnits } from "../lib/learning-content";
 import type { QuestionBankItem } from "../lib/question-bank";
@@ -1381,8 +1382,9 @@ export default function Home() {
   return (
     <main className={"app-shell" + (active === "ask" ? " ask-workspace-shell" : active === "overview" ? " home-overview-shell" : "") + (meetingWorkspaceActive ? " meeting-workspace-shell" : "")}>
       <InstallAppPrompt promptEvent={deferredInstallPrompt} onPromptConsumed={() => setDeferredInstallPrompt(null)}/>
-      <>{meetingWorkspaceActive && workspaceDrawerOpen && <button type="button" className="workspace-drawer-scrim" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"/>}
-      <aside id="clerkme-workspace-drawer" className={"sidebar" + (meetingWorkspaceActive ? " workspace-navigation-drawer" + (workspaceDrawerOpen ? " is-open" : "") : "")} aria-label="ClerkMe workspace navigation" aria-hidden={meetingWorkspaceActive && !workspaceDrawerOpen ? true : undefined} role={meetingWorkspaceActive ? "dialog" : undefined} aria-modal={meetingWorkspaceActive && workspaceDrawerOpen ? true : undefined}>
+      {meetingWorkspaceActive && typeof document !== "undefined" ? createPortal(<>
+        {workspaceDrawerOpen && <button type="button" className="workspace-drawer-scrim" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"/>}
+        <aside id="clerkme-workspace-drawer" className={"sidebar" + (meetingWorkspaceActive ? " workspace-navigation-drawer" + (workspaceDrawerOpen ? " is-open" : "") : "")} aria-label="ClerkMe workspace navigation" aria-hidden={meetingWorkspaceActive && !workspaceDrawerOpen ? true : undefined} role={meetingWorkspaceActive ? "dialog" : undefined} aria-modal={meetingWorkspaceActive && workspaceDrawerOpen ? true : undefined}>
         <ClerkMeBrand caption="CLINICAL COMPANION" href="#overview" className="workspace-brand" onClick={() => selectSection("overview")}/>
         <nav className="nav-list" aria-label="Workspace navigation">
           <div className="nav-section-label">CLINICAL WORK</div>
@@ -1422,7 +1424,48 @@ export default function Home() {
           </button>
         </div>
         {meetingWorkspaceActive && <button ref={workspaceDrawerCloseRef} type="button" className="workspace-drawer-close" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
-      </aside></>
+      </aside>
+      </>, document.body) : <aside id="clerkme-workspace-drawer" className={"sidebar" + (meetingWorkspaceActive ? " workspace-navigation-drawer" + (workspaceDrawerOpen ? " is-open" : "") : "")} aria-label="ClerkMe workspace navigation" aria-hidden={meetingWorkspaceActive && !workspaceDrawerOpen ? true : undefined} role={meetingWorkspaceActive ? "dialog" : undefined} aria-modal={meetingWorkspaceActive && workspaceDrawerOpen ? true : undefined}>
+        <ClerkMeBrand caption="CLINICAL COMPANION" href="#overview" className="workspace-brand" onClick={() => selectSection("overview")}/>
+        <nav className="nav-list" aria-label="Workspace navigation">
+          <div className="nav-section-label">CLINICAL WORK</div>
+          {navItems.slice(0,5).map(([label, id, icon]) => (
+            <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={id === "messages" && unreadMessageCount > 0 ? "Messages, " + unreadMessageCount + " unread" : label} title={id === "messages" && unreadMessageCount > 0 ? "Messages · " + unreadMessageCount + " unread" : label} aria-current={active === id ? "page" : undefined}>
+              <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
+              {id === "clerking" && <span className="nav-plus">+</span>}
+            </button>
+          ))}
+          <div className="nav-section-label nav-section-spaced">STUDY & PRACTISE</div>
+          {navItems.slice(5, 14).map(([label, id, icon]) => (
+            <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
+              <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
+            </button>
+          ))}
+          <button type="button" className={active === "ask" ? "nav-item active ask-nav-item" : "nav-item ask-nav-item"} onClick={() => selectSection("ask")} aria-label="Ask ClerkME" title="Ask ClerkME" aria-current={active === "ask" ? "page" : undefined}>
+            <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
+          </button>
+          <div className="nav-section-label nav-section-spaced">MESSAGES</div>
+          {navItems.slice(14, 15).map(([label, id, icon]) => (
+            <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
+              <span className="nav-icon"><WorkspaceIcon name={icon}/>{id === "messages" && unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><span className="nav-label">{label}</span>
+            </button>
+          ))}
+          <div className="nav-section-label nav-section-spaced">ACCOUNT</div>
+          {navItems.slice(15).map(([label, id, icon]) => (
+            <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
+              <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="upgrade-card"><div className="upgrade-icon">◉</div><strong>Learn with confidence</strong><p>Build your clinical skills, one patient at a time.</p><button onClick={() => selectSection("guides")}>Explore guides <span>↗</span></button></div>
+          <button type="button" className="profile profile-link sidebar-account-button" onClick={() => selectSection("you")}>
+            <div className="avatar">{authUser?.name?.[0] || "C"}</div>
+            <div><strong>{authUser?.name || "Medical student"}</strong><small>Account settings</small></div>
+          </button>
+        </div>
+        {meetingWorkspaceActive && <button ref={workspaceDrawerCloseRef} type="button" className="workspace-drawer-close" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
+      </aside>}
 
       <nav className="mobile-dock" aria-label="Main navigation">
         <button type="button" className={active==="overview"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("overview")} aria-current={active==="overview"?"page":undefined}>
