@@ -1104,7 +1104,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       sidebarCollapseButton.addEventListener("click", () => {
         const key = /participant|people/i.test(activeSidebarSection) ? "people" : /poll/i.test(activeSidebarSection) ? "polls" : "chat";
         const tag = key === "people" ? "rtk-participants-toggle" : key === "polls" ? "rtk-polls-toggle" : "rtk-chat-toggle";
-        const toggle = content.querySelector(`[data-lecture-control="${key}"] ${tag}`) as HTMLElement | null;
+        const toggle = content?.querySelector(`[data-lecture-control="${key}"] ${tag}`) as HTMLElement | null;
         toggle?.click();
       });
       stageWrapForSidebar?.append(sidebarCollapseButton);
