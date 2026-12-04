@@ -1592,9 +1592,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
+            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
             joinSession.role === "host" ? '<div class="study-rooms-rtk-control-item study-rooms-record-control-item" data-study-control="record"><button type="button" id="clerkme-study-record-toggle" class="study-rooms-record-control" data-recording-active="false" aria-label="Start recording" aria-pressed="false" title="Start recording after informing participants"><span class="study-rooms-record-dot" aria-hidden="true"></span></button><span data-study-record-label>Record</span></div>' : '',
             '<button type="button" id="clerkme-more-toggle" class="study-rooms-more-trigger" aria-label="More meeting options" title="More meeting options" aria-haspopup="dialog" aria-expanded="false">',
@@ -1752,8 +1752,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         const compact = responsiveControlMedia.matches;
         for (const [control, origin] of controlOrigins) {
           const moveToMore = compact && (
-            control.matches('[data-study-control="share"]')
-            || control.matches('[data-study-control="polls"]')
+            control.matches('[data-study-control="polls"]')
             || (joinSession.role === "host" && control.matches('[data-study-control="people"]'))
           );
           if (moveToMore) {
