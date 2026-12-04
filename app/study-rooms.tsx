@@ -1576,9 +1576,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<strong data-room-title></strong>',
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
-          '<div class="study-rooms-rtk-view-actions" aria-label="Meeting window controls">',
-            '<button type="button" id="clerkme-workspace-menu" class="study-rooms-workspace-menu" title="Open ClerkMe workspaces" aria-label="Open ClerkMe workspace navigation" aria-controls="clerkme-workspace-drawer" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>',
-            '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-back-button" title="Leave this room and return to the room list" aria-label="Back to rooms"><span>Back to rooms</span></button>',
+          '<div class="study-rooms-rtk-view-actions" aria-label="Meeting display controls">',
             '<button type="button" id="clerkme-rtk-fullscreen" class="study-rooms-fullscreen-button" title="Expand meeting" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><span>Full screen</span></button>',
           '</div>',
         '</div>',
@@ -1611,7 +1609,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
-      content.querySelector("#clerkme-workspace-menu")?.addEventListener("click", () => onOpenWorkspaceNavigation?.());
       content.querySelector("#clerkme-study-leave")?.addEventListener("click", () => void leaveRoom());
       if (joinSession.role === "host") {
         const recordButton = content.querySelector("#clerkme-study-record-toggle") as HTMLButtonElement | null;
@@ -1623,13 +1620,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       } else {
         recordingToolbarButtonRef.current = null;
       }
-      content.querySelector("#clerkme-back-to-rooms")?.addEventListener("click", () => {
-        if (roomNavigationRef.current && window.history.state?.clerkmeStudyRoomId) {
-          window.history.back();
-        } else {
-          void Promise.resolve(meeting?.leave?.()).catch(() => undefined).finally(() => leaveToWorkspace());
-        }
-      });
       const fullscreenButton = content.querySelector("#clerkme-rtk-fullscreen") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current?.closest(".study-rooms-live-shell") as HTMLElement | null;
       const syncFullscreenButton = () => {
@@ -1678,11 +1668,44 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       };
       addMoreAction("rtk-settings-toggle", "Settings");
       addMoreAction("rtk-pip-toggle", "Picture in picture");
+
+      // Application navigation now lives in More, leaving the top edge clear for video.
+      const workspaceNavigationAction = document.createElement("button");
+      workspaceNavigationAction.type = "button";
+      workspaceNavigationAction.className = "study-rooms-extra-button";
+      workspaceNavigationAction.textContent = "☷  Open ClerkMe workspaces";
+      moreMenu.append(workspaceNavigationAction);
       if (joinSession.role === "host") {
         const hostToolsHeading = document.createElement("div");
         hostToolsHeading.className = "study-rooms-menu-section-label";
         hostToolsHeading.textContent = "HOST TOOLS";
         moreMenu.append(hostToolsHeading);
+
+        const driveAction = document.createElement("button");
+        driveAction.type = "button";
+        driveAction.className = "study-rooms-extra-button";
+        driveAction.textContent = driveConnected ? "Google Drive · Verify connection" : "Google Drive · Connect for recordings";
+        driveAction.disabled = driveLoading;
+        driveAction.addEventListener("click", () => {
+          driveAction.disabled = true;
+          driveAction.textContent = "Opening Google Drive…";
+          closeMoreMenu();
+          void connectHostGoogleDrive().finally(() => {
+            driveAction.disabled = false;
+            driveAction.textContent = driveConnected ? "Google Drive · Verify connection" : "Google Drive · Connect for recordings";
+          });
+        });
+        moreMenu.append(driveAction);
+
+        const endRoomAction = document.createElement("button");
+        endRoomAction.type = "button";
+        endRoomAction.className = "study-rooms-extra-button is-danger";
+        endRoomAction.textContent = "End room for everyone";
+        endRoomAction.addEventListener("click", () => {
+          closeMoreMenu();
+          void endCurrentRoom();
+        });
+        moreMenu.append(endRoomAction);
 
         const inviteAction = document.createElement("button");
         inviteAction.type = "button";
@@ -1746,6 +1769,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         window.removeEventListener("scroll", positionMoreMenu, true);
         if (restoreFocus) moreButton?.focus();
       };
+      workspaceNavigationAction.addEventListener("click", () => {
+        closeMoreMenu();
+        onOpenWorkspaceNavigation?.();
+      });
       const positionMoreMenu = () => {
         if (moreMenu.hidden || !moreButton) return;
         const anchor = moreButton.getBoundingClientRect();
@@ -2406,53 +2433,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               </div>
             </div>}
           </div>
-          <footer className="study-rooms-bottom-dock" aria-label="ClerkME room actions">
-            <div className="study-rooms-bottom-dock-info">
-              <span className="study-rooms-room-indicator" aria-hidden="true"/>
-              <strong>Private study room</strong>
-              <span className="study-rooms-dock-separator">·</span>
-              <span>{meetingConnectionState === "joined" ? "Connected" : meetingConnectionState === "waiting" ? "Waiting for host" : meetingConnectionState === "disconnected" ? "Connection interrupted" : meetingConnectionState === "ended" ? "Meeting ended" : meetingConnectionState === "error" ? "Connection unavailable" : "Complete setup to join"}</span>
-              {(roomRecording.status === "recording" || roomRecording.status === "paused") && <span className="study-rooms-recording-live" role="status"><i/> {roomRecording.status === "paused" ? "Recording paused" : "Recording"}</span>}
-              {(roomRecording.status === "uploading" || roomRecording.status === "sharing") && <span className="study-rooms-recording-pending" role="status">{roomRecording.status === "uploading" ? "Saving recording…" : "Preparing access…"}</span>}
-              {roomRecording.status === "ready" && !roomRecording.watchUrl && <span className="study-rooms-recording-pending" role="status">Recording saved · access pending</span>}
-              {roomRecording.status === "error" && joinSession.role === "host" && <span className="study-rooms-recording-pending" role="status">Recording needs attention</span>}
-              {roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).length > 0 && <div className="study-rooms-ready-segments" aria-label="Saved recording parts">{roomRecording.segments.filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => <button type="button" key={segment.recordingId} onClick={() => openRecordingPlayback({ title: joinSession.title + " · Part " + segment.segmentNumber, url: segment.watchUrl, downloadUrl: segment.downloadUrl })}>▶ Part {segment.segmentNumber}</button>)}</div>}
-              <span className="study-rooms-dock-safety">Use fictional cases only — never share identifiable patient information.</span>
-            </div>
-            {joinSession.role === "host" && <details className="study-rooms-host-drive-panel" aria-label="Host recording storage">
-              <summary className="study-rooms-host-drive-summary">
-                <span>Google Drive</span>
-                <strong>{driveLoading ? "Checking…" : driveConnected ? "Connected" : "Not connected · connect once"}</strong>
-                <span className="study-rooms-host-drive-chevron" aria-hidden="true">⌄</span>
-              </summary>
-              <div className="study-rooms-host-drive-copy">
-                <span>HOST RECORDING STORAGE</span>
-                <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Host Google Drive connected" : "Connect the host's Google Drive"}</strong>
-                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". Finished recordings are copied here only after the host presses Record and confirms. Joining a room never starts a recording." : "Connect once to keep a permanent master copy in your Drive. Recording still starts only when the host presses Record and confirms."}</small>
-                {roomRecording.hostDriveError && <small className="study-rooms-host-drive-error">{roomRecording.hostDriveError}</small>}
-              </div>
-              <div className="study-rooms-host-drive-actions">
-                <span className={"study-rooms-host-drive-status" + (roomRecording.hostDriveSaved ? " is-saved" : "")}>{roomRecording.hostDriveSaved ? "Permanent copy saved" : ["queued", "processing", "retry"].includes(roomRecording.hostDriveStatus) ? "Copy " + roomRecording.hostDriveStatus : "Temporary ClerkMe copy"}</span>
-                <button type="button" className="study-rooms-dock-button" onClick={() => void connectHostGoogleDrive()} disabled={driveLoading}>{driveLoading ? "Checking…" : driveConnected ? "Verify Drive" : "Connect Drive"}</button>
-                {roomRecording.status === "ready" && !roomRecording.hostDriveSaved && !["queued", "processing"].includes(roomRecording.hostDriveStatus) && <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId}>{driveCopyBusyId === activeRoomId ? "Saving…" : "Save copy now"}</button>}
-                {roomRecording.hostDriveSaved && roomRecording.hostDriveUrl && <a className="study-rooms-dock-button" href={roomRecording.hostDriveUrl} target="_blank" rel="noreferrer">Open host Drive copy</a>}
-              </div>
-            </details>}
-            <div className="study-rooms-bottom-dock-actions">
-              {joinSession.role === "host" && <>
-
-                <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
-              </>}
-              {roomRecording.watchUrl && <>
-                <button type="button" className="study-rooms-dock-button study-rooms-watch-button" onClick={() => openRecordingPlayback({ title: joinSession.title, url: roomRecording.watchUrl, downloadUrl: roomRecording.downloadUrl })}>▶ Watch in ClerkMe</button>
-                {roomRecording.downloadUrl && <a className="study-rooms-dock-button" href={roomRecording.downloadUrl}>↓ Download</a>}
-                {joinSession.role !== "host" && (roomRecording.driveCopyStatus === "completed" && roomRecording.driveCopyUrl
-                  ? <a className="study-rooms-dock-button" href={roomRecording.driveCopyUrl} target="_blank" rel="noreferrer">Open my Drive copy</a>
-                  : <button type="button" className="study-rooms-dock-button" onClick={() => void saveRoomRecordingToDrive(activeRoomId)} disabled={driveCopyBusyId === activeRoomId || ["queued", "processing", "retry"].includes(roomRecording.driveCopyStatus)}>{driveCopyBusyId === activeRoomId || ["queued", "processing", "retry"].includes(roomRecording.driveCopyStatus) ? "Preparing Drive copy…" : "Save personal copy"}</button>)}
-                {roomRecording.expiresAt && !roomRecording.hostDriveSaved && <span className="study-rooms-dock-safety">Temporary copy expires {new Date(roomRecording.expiresAt * 1000).toLocaleString("en-GB")}</span>}
-              </>}
-            </div>
-          </footer>
         </div>
       ) : (
         <>
