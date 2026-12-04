@@ -1577,7 +1577,7 @@ export default function Home() {
 
       <section className={active === "overview" ? "main-area home-dashboard-active" : "main-area"}>
         <header className="topbar">
-          {meetingWorkspaceActive && <button ref={workspaceDrawerTriggerRef} type="button" className="workspace-drawer-trigger" onClick={openWorkspaceNavigation} aria-label="Open ClerkMe workspace navigation" aria-expanded={workspaceDrawerOpen} aria-controls="clerkme-workspace-drawer" title="Open workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>}
+          {active === "rooms" && <button ref={workspaceDrawerTriggerRef} type="button" className="workspace-drawer-trigger" onClick={openWorkspaceNavigation} aria-label="Open ClerkMe workspace navigation" aria-expanded={workspaceDrawerOpen} aria-controls="clerkme-workspace-drawer" title="Open workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>}
           {active === "ask" ? (
             <button
               type="button"
