@@ -1145,7 +1145,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         gap?: number;
       }) | null;
       if (stageGrid) {
-        stageGrid.aspectRatio = window.matchMedia("(orientation: portrait)").matches ? "9:16" : "16:9";
+        stageGrid.aspectRatio = "16:9";
         stageGrid.gridSize = { spotlight: "lg", mixed: "lg" };
         stageGrid.size = "xl";
         stageGrid.gap = 8;
