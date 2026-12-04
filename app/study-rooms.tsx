@@ -1626,10 +1626,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const updateScreenShareButton = () => {
         if (!screenShareButton) return;
         const sharing = Boolean(meeting?.self?.screenShareEnabled);
+        const canShareScreen = typeof navigator !== "undefined"
+          && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function");
+        screenShareButton.dataset.unsupported = String(!canShareScreen && !sharing);
         screenShareButton.classList.toggle("is-sharing", sharing);
         screenShareButton.setAttribute("aria-pressed", String(sharing));
         screenShareButton.setAttribute("aria-label", sharing ? "Stop sharing screen" : "Share screen");
-        screenShareButton.title = sharing ? "Stop sharing your screen" : "Share your screen";
+        screenShareButton.title = sharing ? "Stop sharing your screen" : canShareScreen
+          ? "Share your screen" : "Screen sharing requires a supported desktop browser";
         const label = screenShareButton.querySelector("span");
         if (label) label.textContent = sharing ? "Stop" : "Share";
       };
@@ -1641,6 +1645,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         const self = meeting?.self;
         if (!self || !screenShareButton || screenShareButton.disabled) return;
         const wasSharing = Boolean(self.screenShareEnabled);
+        const canShareScreen = typeof navigator !== "undefined"
+          && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function");
+        if (!wasSharing && !canShareScreen) {
+          setNotice("Screen sharing is not supported by this mobile browser. Open ClerkMe on a desktop Chrome, Edge or Firefox browser to share your screen.");
+          return;
+        }
         const action = wasSharing ? self.disableScreenShare : self.enableScreenShare;
         if (typeof action !== "function") {
           setNotice("Screen sharing is unavailable in this meeting. Please reconnect and try again.");
