@@ -788,7 +788,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         setDriveEmail(connected.email);
       }
       await refreshDriveStatus();
-      setNotice("The host's Google Drive is connected. New recordings will be copied there automatically; participants can watch in ClerkMe.");
+      setNotice("The host's Google Drive is connected. Finished recordings will be copied there after the host explicitly starts and stops a recording.");
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The host's Google Drive could not be connected.");
     } finally {
@@ -831,7 +831,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const setStudyRoomRecording = async (action: "start" | "stop") => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the permanent master copy to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
+      "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. Recording starts only after you press Record and confirm; joining the room never starts it. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the finished recording to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
     )) return;
     setRecordingBusy(true);
     setMeetingError("");
@@ -2487,7 +2487,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
               <div className="study-rooms-host-drive-copy">
                 <span>HOST RECORDING STORAGE</span>
                 <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Host Google Drive connected" : "Connect the host's Google Drive"}</strong>
-                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe uses this saved connection for automatic copies without another sign-in. Students watch securely in ClerkMe." : "Connect once to keep a permanent master copy in your Drive. You will only be asked to approve Google Drive access when the connection is first created or revoked."}</small>
+                <small>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". Finished recordings are copied here only after the host presses Record and confirms. Joining a room never starts a recording." : "Connect once to keep a permanent master copy in your Drive. Recording still starts only when the host presses Record and confirms."}</small>
                 {roomRecording.hostDriveError && <small className="study-rooms-host-drive-error">{roomRecording.hostDriveError}</small>}
               </div>
               <div className="study-rooms-host-drive-actions">
