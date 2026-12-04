@@ -1,8 +1,8 @@
 import type { AppContext } from "../../_lib/auth";
 import { startRealtimeKitRecording, stopRealtimeKitRecording } from "../../_lib/realtimekit";
 
-const ROOM_RECORDING_SEGMENT_SECONDS = 600;
-const LECTURE_RECORDING_SEGMENT_SECONDS = 240;
+const ROOM_RECORDING_SEGMENT_SECONDS = 120;
+const LECTURE_RECORDING_SEGMENT_SECONDS = 120;
 
 function toArrayBuffer(value: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(value.byteLength);
