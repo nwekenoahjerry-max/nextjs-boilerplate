@@ -669,7 +669,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setDriveEmail(connected.email);
       }
       await loadDriveStatus();
-      setNotice("The lecturer's Google Drive is connected. New recordings will be saved there automatically; joined students watch through ClerkMe.");
+      setNotice("The lecturer's Google Drive is connected. Finished lectures will be copied there after the presenter explicitly starts and stops a recording.");
     } catch (error) {
       setRecordingError(error instanceof Error ? error.message : "The host's Google Drive could not be connected.");
     } finally {
@@ -681,7 +681,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
     if (!joinSession || (joinSession.role !== "presenter" && action !== "save-to-drive") || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the permanent master copy to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."
+      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. Recording starts only after the presenter presses Record and confirms; joining the lecture never starts it. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the finished recording to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."
     )) return;
     setRecordingBusy(true);
     setRecordingError("");
