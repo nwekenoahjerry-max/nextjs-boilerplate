@@ -1004,6 +1004,18 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           '</div>',
         '</nav>'
       ].join("");
+      const stageGrid = content.querySelector("rtk-grid") as (HTMLElement & {
+        aspectRatio?: string;
+        gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
+        size?: "sm" | "md" | "lg" | "xl";
+        gap?: number;
+      }) | null;
+      if (stageGrid) {
+        stageGrid.aspectRatio = window.matchMedia("(orientation: portrait)").matches ? "9:16" : "16:9";
+        stageGrid.gridSize = { spotlight: "lg", mixed: "lg" };
+        stageGrid.size = "xl";
+        stageGrid.gap = 8;
+      }
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
@@ -1045,7 +1057,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const responsiveControlMedia = window.matchMedia("(max-width: 900px)");
         const syncResponsiveControls = () => {
           const compact = responsiveControlMedia.matches;
-          const mobileMore = new Set(["share", "pip"]);
+          const mobileMore = new Set(["share", "polls", "pip"]);
           for (const item of controlItems) {
             const name = item.dataset.lectureControl || "";
             const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
@@ -1867,6 +1879,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
                   {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
+                  {joinSession.role === "presenter" && <button
+                    type="button"
+                    className={"lecture-hall-recording-quick-button" + (recordingStatus === "recording" ? " is-recording" : "")}
+                    onClick={() => void setLectureRecording(recordingStatus === "recording" ? "stop" : "start")}
+                    disabled={recordingBusy || (recordingStatus !== "recording" && ["uploading", "sharing", "ready"].includes(recordingStatus))}
+                    aria-pressed={recordingStatus === "recording"}
+                    aria-label={recordingBusy ? "Updating lecture recording" : recordingStatus === "recording" ? "Stop lecture recording" : "Start lecture recording"}
+                  ><span aria-hidden="true"/>{recordingBusy ? "Updating…" : recordingStatus === "recording" ? "Stop recording" : "Record"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
@@ -1921,8 +1941,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                  </div>
                </div>}
                <div className="lecture-hall-recording-actions">
-                {joinSession.role === "presenter" && recordingStatus !== "recording" && !["uploading", "sharing", "ready"].includes(recordingStatus) && <button type="button" className="lecture-hall-primary" onClick={() => void setLectureRecording("start")} disabled={recordingBusy}>{recordingBusy ? "Starting…" : "Start recording"}</button>}
-                {joinSession.role === "presenter" && recordingStatus === "recording" && <button type="button" className="lecture-hall-end-button" onClick={() => void setLectureRecording("stop")} disabled={recordingBusy}>{recordingBusy ? "Stopping…" : "Stop recording"}</button>}
                 {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => openRecordingPlayback({ title: joinSession.title, url: recordingUrl, downloadUrl: recordingDownloadUrl })}>▶ Watch in ClerkMe</button>}
                 {recordingStatus === "ready" && recordingDownloadUrl && <a className="lecture-hall-outline" href={recordingDownloadUrl}>Download video</a>}
                 {recordingStatus === "ready" && joinSession.role === "viewer" && recordingDriveCopyStatus === "completed" && recordingDriveCopyUrl

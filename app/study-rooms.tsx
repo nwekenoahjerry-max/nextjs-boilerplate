@@ -172,7 +172,7 @@ export function friendlyMeetingError(error: unknown, context: "join" | "connecti
     : "The live classroom couldn't connect. Please try again shortly.";
 }
 
-const REALTIMEKIT_WEB_VERSION = "2.1.0";
+const REALTIMEKIT_WEB_VERSION = "2.2.0";
 
 function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 15_000): Promise<Response> {
   const controller = new AbortController();
@@ -444,7 +444,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [driveLoading, setDriveLoading] = useState(false);
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [driveCopyBusyId, setDriveCopyBusyId] = useState("");
-  const automaticRecordingPromptedRoomRef = useRef("");
   const [roomRecording, setRoomRecording] = useState<StudyRoomRecording>({
     status: "not_recorded", fileName: "", watchUrl: "", downloadUrl: "", expiresAt: null,
     driveCopyStatus: "not_requested", driveCopyUrl: "", driveCopyError: "",
@@ -780,16 +779,11 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }
   };
 
-  const setStudyRoomRecording = async (action: "start" | "stop", automatic = false) => {
+  const setStudyRoomRecording = async (action: "start" | "stop") => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
     if (action === "start" && !window.confirm(
-      automatic
-        ? "ClerkMe can automatically record this Study Room from now while the session is running. Everyone in the room will be able to see the recording indicator. Please confirm that all attendees have been informed and agree. The recording is saved privately in ClerkMe after the session; if your Google Drive is connected, a permanent copy is queued there automatically. Start automatic recording now?"
-        : "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the permanent master copy to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
-    )) {
-      if (automatic) setNotice("Automatic recording was not started. The host can start it at any time using the recording control.");
-      return;
-    }
+      "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the permanent master copy to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
+    )) return;
     setRecordingBusy(true);
     setMeetingError("");
     try {
@@ -802,38 +796,13 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!response.ok) throw new Error(data.error || "The Study Room recording action could not be completed.");
       await refreshStudyRoomRecording(activeRoomId);
       setNotice(action === "start"
-        ? automatic
-          ? "Automatic Study Room recording has started. All participants can see the recording indicator."
-          : "Study Room recording has started. Participants can see that recording is active."
+        ? "Study Room recording has started. Participants can see that recording is active."
         : "Recording stopped. ClerkMe is saving it to private temporary storage. It will be available to joined students for seven days.");
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The Study Room recording action could not be completed.");
     } finally {
       setRecordingBusy(false);
     }
-  };
-
-  const ensureAutomaticStudyRoomRecording = async () => {
-    const roomId = activeRoomId;
-    if (!roomId || joinSession?.role !== "host" || automaticRecordingPromptedRoomRef.current === roomId) return;
-    automaticRecordingPromptedRoomRef.current = roomId;
-    // Avoid asking again when the host reconnects to a room that is already
-    // recording or whose recording is being uploaded.
-    try {
-      const statusResponse = await fetchWithTimeout("/api/study-rooms/" + encodeURIComponent(roomId) + "/recording", {
-        credentials: "same-origin", cache: "no-store", headers: { "Accept": "application/json" }
-      }, 10_000);
-      const statusData = await statusResponse.json().catch(() => ({}));
-      const status = String(statusData?.recording?.status || "");
-      if (statusResponse.ok && ["recording", "paused", "uploading", "sharing"].includes(status)) {
-        await refreshStudyRoomRecording(roomId);
-        return;
-      }
-    } catch {
-      // Starting is idempotent on the server; a status read failure must not
-      // prevent the host from beginning the automatic recording workflow.
-    }
-    await setStudyRoomRecording("start", true);
   };
 
   const joinRoom = useCallback(async (roomId: string, inviteToken = "") => {
@@ -943,7 +912,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       setMeetingError("");
       setMeetingLoading(false);
       setMeetingMinimized(false);
-      automaticRecordingPromptedRoomRef.current = "";
       setJoinSession(null);
       setActiveRoomId("");
       void loadRooms();
@@ -2004,7 +1972,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           setMeetingError("");
           setMeetingLoading(false);
           setMeetingStage("");
-          if (joinSession.role === "host") void ensureAutomaticStudyRoomRecording();
         };
         roomLeftHandler = payload => {
           if (cancelled) return;
@@ -2040,7 +2007,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           renderJoinedScreen();
           setMeetingConnectionState("joined");
           setMeetingLoading(false);
-          if (joinSession.role === "host") void ensureAutomaticStudyRoomRecording();
         } else if (meeting.self?.roomState === "waitlisted") {
           renderWaitingScreen();
           setMeetingConnectionState("waiting");

@@ -4048,3 +4048,204 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
     min-width:0!important;
   }
 }
+
+ 
+/* Final Study Room meeting layout: five readable mobile controls and a larger video stage. */
+.study-rooms-live-shell .study-rooms-meeting-frame,
+.study-rooms-live-shell .study-rooms-meeting-mount,
+.study-rooms-live-shell .study-rooms-rtk-provider,
+.study-rooms-live-shell .study-rooms-rtk-content,
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap,
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-stage,
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  min-width:0!important;
+  max-width:100%!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-content {
+  min-height:0!important;
+  height:100%!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+  flex:1 1 auto!important;
+  min-height:0!important;
+  background:#07172b!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-stage,
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  flex:1 1 auto!important;
+  width:100%!important;
+  height:100%!important;
+  min-height:0!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-participant-tile,
+.study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-video-peer {
+  min-width:0!important;
+  min-height:0!important;
+  max-width:100%!important;
+  max-height:100%!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item {
+  flex-direction:column!important;
+  align-items:center!important;
+  justify-content:center!important;
+  gap:6px!important;
+  min-width:62px!important;
+  min-height:64px!important;
+  padding:5px 6px!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>span {
+  display:block!important;
+  max-width:100%!important;
+  margin:0!important;
+  font-size:10px!important;
+  font-weight:700!important;
+  line-height:1.1!important;
+  text-align:center!important;
+  white-space:nowrap!important;
+  overflow:visible!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-mic-toggle,
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-camera-toggle,
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-screen-share-toggle,
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-chat-toggle,
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-polls-toggle,
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-participants-toggle {
+  flex:0 0 auto!important;
+  width:44px!important;
+  height:42px!important;
+  min-width:44px!important;
+  min-height:42px!important;
+}
+.study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger {
+  flex-direction:column!important;
+  gap:4px!important;
+  min-width:62px!important;
+  min-height:62px!important;
+  padding:5px!important;
+  font-size:10px!important;
+}
+.study-rooms-live-shell .study-rooms-bottom-dock-actions .study-rooms-record-button {
+  min-width:136px!important;
+  min-height:46px!important;
+  font-size:12px!important;
+}
+@media(max-width:850px) {
+  .study-rooms-live-shell .study-rooms-rtk-controlbar {
+    display:grid!important;
+    grid-template-columns:repeat(5,minmax(0,1fr))!important;
+    grid-template-rows:minmax(68px,auto)!important;
+    align-items:center!important;
+    justify-items:stretch!important;
+    gap:3px!important;
+    min-height:74px!important;
+    padding:4px 5px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-control-group {
+    display:contents!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-control-left {
+    display:none!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger {
+    display:flex!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:none!important;
+    min-height:66px!important;
+    margin:0!important;
+    padding:4px 1px!important;
+    flex-direction:column!important;
+    align-items:center!important;
+    justify-content:center!important;
+    gap:5px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>span,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger>span {
+    display:block!important;
+    font-size:9px!important;
+    line-height:1.05!important;
+    font-weight:750!important;
+    text-align:center!important;
+    white-space:nowrap!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-mic-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-camera-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-screen-share-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-chat-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-polls-toggle,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>rtk-participants-toggle {
+    width:40px!important;
+    height:38px!important;
+    min-width:40px!important;
+    min-height:38px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger {
+    min-height:66px!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock {
+    grid-template-columns:minmax(0,1fr)!important;
+    grid-template-areas:"info" "actions" "drive"!important;
+    gap:7px!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock-actions {
+    display:grid!important;
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+    width:100%!important;
+    justify-content:stretch!important;
+    gap:8px!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock-actions .study-rooms-record-button,
+  .study-rooms-live-shell .study-rooms-bottom-dock-actions .study-rooms-dock-button {
+    width:100%!important;
+    min-width:0!important;
+    min-height:46px!important;
+    margin:0!important;
+    padding:8px 7px!important;
+    white-space:normal!important;
+    overflow-wrap:anywhere!important;
+    font-size:10px!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock-info {
+    justify-content:flex-start!important;
+  }
+}
+@media(max-width:420px) {
+  .study-rooms-live-shell .study-rooms-rtk-controlbar {
+    min-height:70px!important;
+    grid-template-rows:minmax(64px,auto)!important;
+    padding-inline:2px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger {
+    min-height:62px!important;
+    gap:4px!important;
+  }
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>span,
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger>span {
+    font-size:8px!important;
+  }
+  .study-rooms-live-shell .study-rooms-bottom-dock-actions {
+    gap:6px!important;
+  }
+}
+
+
+/* Keep the RealtimeKit pre-join device panel spacious and fully visible. */
+.study-rooms-live-shell .study-rooms-setup-screen,
+.study-rooms-live-shell rtk-setup-screen {
+  display:block!important;
+  width:min(100%,760px)!important;
+  max-width:760px!important;
+  max-height:none!important;
+  min-width:0!important;
+  margin-inline:auto!important;
+  overflow:visible!important;
+}
+.study-rooms-live-shell .study-rooms-setup-status,
+.study-rooms-live-shell .study-rooms-setup-join-feedback {
+  width:min(100%,640px)!important;
+  max-width:640px!important;
+  margin-inline:auto!important;
+  overflow-wrap:anywhere!important;
+}
