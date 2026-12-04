@@ -204,7 +204,7 @@ function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, width: nu
   context.restore();
 }
 
-export default function LectureHall({ userName, isActive = true }: { userName: string; isActive?: boolean }) {
+export default function LectureHall({ userName, isActive = true, onOpenWorkspaceNavigation }: { userName: string; isActive?: boolean; onOpenWorkspaceNavigation?: () => void }) {
   const [sessions, setSessions] = useState<LectureSession[]>([]);
   const [sessionSearch, setSessionSearch] = useState("");
   const [sessionStatusFilter, setSessionStatusFilter] = useState<"all" | "live" | "upcoming" | "past">("all");
@@ -941,8 +941,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let presentationStoreHandler: (() => void) | null = null;
     let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
     let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
-    let activeSidebarSection = "chat";
-    let sidebarCollapseButton: HTMLButtonElement | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
@@ -1079,7 +1077,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
           '<div class="lecture-hall-live-brand"><img class="lecture-hall-live-brand-mark" src="/clerkme-mark-navy.svg" alt="ClerkMe"/><div><span>CLERKME VIRTUAL LECTURE HALL</span><strong data-live-title></strong></div></div>',
-          '<div class="lecture-hall-live-header-actions"><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button></div>',
+          '<div class="lecture-hall-live-header-actions"><button type="button" class="lecture-hall-workspace-menu" data-workspace-navigation title="Open ClerkMe workspaces" aria-label="Open ClerkMe workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button></div>',
         '</header>',
         '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
@@ -1116,22 +1114,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       }
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
-      activeSidebarSection = "chat";
-      const stageWrapForSidebar = content.querySelector(".lecture-hall-stage-wrap") as HTMLElement | null;
-      sidebarCollapseButton = document.createElement("button");
-      sidebarCollapseButton.type = "button";
-      sidebarCollapseButton.className = "lecture-hall-sidebar-collapse";
-      sidebarCollapseButton.title = "Collapse side panel";
-      sidebarCollapseButton.setAttribute("aria-label", "Collapse side panel");
-      sidebarCollapseButton.hidden = true;
-      sidebarCollapseButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
-      sidebarCollapseButton.addEventListener("click", () => {
-        const key = /participant|people/i.test(activeSidebarSection) ? "people" : /poll/i.test(activeSidebarSection) ? "polls" : "chat";
-        const tag = key === "people" ? "rtk-participants-toggle" : key === "polls" ? "rtk-polls-toggle" : "rtk-chat-toggle";
-        const toggle = content?.querySelector(`[data-lecture-control="${key}"] ${tag}`) as HTMLElement | null;
-        toggle?.click();
-      });
-      stageWrapForSidebar?.append(sidebarCollapseButton);
+      content.querySelector("[data-workspace-navigation]")?.addEventListener("click", () => onOpenWorkspaceNavigation?.());
       if (joinSession.role === "presenter") {
         const recordButton = content.querySelector("[data-lecture-record-toggle]") as HTMLButtonElement | null;
         recordingToolbarButtonRef.current = recordButton;
@@ -1508,17 +1491,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         stateHandler = event => {
           const states = (event as CustomEvent<{ meeting?: string; activeSidebar?: boolean; sidebar?: string }>).detail;
           const sidebar = content?.querySelector("rtk-sidebar") as HTMLElement | null;
-          const stage = content?.querySelector("rtk-stage.lecture-hall-stage");
-          if (typeof states?.sidebar === "string" && states.sidebar.trim()) activeSidebarSection = states.sidebar.toLowerCase();
           if (sidebar && typeof states?.activeSidebar === "boolean") {
             const sidebarOpen = states.activeSidebar;
             sidebar.style.display = sidebarOpen ? "block" : "none";
             sidebar.setAttribute("aria-hidden", String(!sidebarOpen));
-            stage?.classList.toggle("has-sidebar", sidebarOpen);
-            if (sidebarCollapseButton) {
-              sidebarCollapseButton.hidden = !sidebarOpen;
-              sidebarCollapseButton.setAttribute("aria-expanded", String(sidebarOpen));
-            }
           }
           const state = states?.meeting;
           if (state === "setup") { renderSetup(); setMeetingState("setup"); }
@@ -1572,7 +1548,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       cancelled = true;
       try {
         videoGuardCleanup?.();
-        sidebarCollapseButton = null;
         recordingToolbarButtonRef.current = null;
         moreMenuCleanup?.();
          fullscreenCleanup?.();
@@ -1596,7 +1571,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (provider?.parentElement) provider.parentElement.removeChild(provider);
       } catch {}
     };
-  }, [joinSession, leaveLecture, loadSessions, userName]);
+  }, [joinSession, leaveLecture, loadSessions, userName, onOpenWorkspaceNavigation]);
 
   const loadBoard = useCallback(async () => {
     if (!joinSession) return;
