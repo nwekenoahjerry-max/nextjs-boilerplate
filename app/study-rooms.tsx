@@ -1588,14 +1588,14 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         '</main>',
         '<nav class="study-rooms-rtk-controlbar" aria-label="Meeting controls">',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-left">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="mic"><rtk-mic-toggle variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="mic"><rtk-mic-toggle size="lg" variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle size="lg" variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle size="lg" variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle size="lg" variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle size="lg" variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle size="lg" variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
             joinSession.role === "host" ? '<div class="study-rooms-rtk-control-item study-rooms-record-control-item" data-study-control="record"><button type="button" id="clerkme-study-record-toggle" class="study-rooms-record-control" data-recording-active="false" aria-label="Start recording" aria-pressed="false" title="Start recording after informing participants"><span class="study-rooms-record-dot" aria-hidden="true"></span></button><span data-study-record-label>Record</span></div>' : '',
             '<button type="button" id="clerkme-more-toggle" class="study-rooms-more-trigger" aria-label="More meeting options" title="More meeting options" aria-haspopup="dialog" aria-expanded="false">',
               '<svg class="study-rooms-more-trigger-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
@@ -1603,7 +1603,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<div id="clerkme-more-menu" class="study-rooms-rtk-more-menu" role="dialog" aria-label="More meeting options" hidden></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-right">',
-            '<button type="button" id="clerkme-study-leave" class="study-rooms-leave-control" title="Leave study room" aria-label="Leave study room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg></button>',
+            joinSession.role === "host"
+              ? '<button type="button" id="clerkme-study-end" class="study-rooms-leave-control is-end-meeting" title="End meeting for everyone" aria-label="End meeting for everyone"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.8 14.2c4.1-3.1 10.3-3.1 14.4 0l-2.1 4.1a1.5 1.5 0 0 1-1.8.7l-2.1-.8a1.5 1.5 0 0 1-.9-1.2l-.2-1.4a13 13 0 0 0-4.2 0l-.2 1.4a1.5 1.5 0 0 1-.9 1.2l-2.1.8a1.5 1.5 0 0 1-1.8-.7z"/></svg></button>'
+              : '<button type="button" id="clerkme-study-leave" class="study-rooms-leave-control" title="Leave study room" aria-label="Leave study room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg></button>',
           '</div>',
         '</nav>'
       ].join("");
@@ -1623,6 +1625,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
       content.querySelector("#clerkme-study-leave")?.addEventListener("click", () => void leaveRoom());
+      content.querySelector("#clerkme-study-end")?.addEventListener("click", () => void endCurrentRoom());
       if (joinSession.role === "host") {
         const recordButton = content.querySelector("#clerkme-study-record-toggle") as HTMLButtonElement | null;
         recordingToolbarButtonRef.current = recordButton;
@@ -1753,7 +1756,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         for (const [control, origin] of controlOrigins) {
           const moveToMore = compact && (
             control.matches('[data-study-control="polls"]')
-            || (joinSession.role === "host" && control.matches('[data-study-control="people"]'))
           );
           if (moveToMore) {
             if (control.parentNode !== moreMenu) moreMenu.append(control);
