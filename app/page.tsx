@@ -1461,8 +1461,7 @@ export default function Home() {
         <div className="sidebar-bottom">
           <div className="upgrade-card"><div className="upgrade-icon">◉</div><strong>Learn with confidence</strong><p>Build your clinical skills, one patient at a time.</p><button onClick={() => selectSection("guides")}>Explore guides <span>↗</span></button></div>
           <button type="button" className="profile profile-link sidebar-account-button" onClick={() => selectSection("you")}>
-            <div className="avatar">{authUser?.name?.[0] || "C"}</div>
-            <div><strong>{authUser?.name || "Medical student"}</strong><small>Account settings</small></div>
+            <div className="sidebar-account-copy"><strong>{authUser?.name || "Medical student"}</strong><small>Account settings</small></div>
           </button>
         </div>
         {meetingWorkspaceActive && <button ref={workspaceDrawerCloseRef} type="button" className="workspace-drawer-close" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
