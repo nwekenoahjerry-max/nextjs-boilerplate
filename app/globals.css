@@ -8753,3 +8753,24 @@ body:has(.clerkme-public-home) {
     transform:none!important;
   }
 }
+
+
+/* Final mobile navigation rule: use the approved bottom dock, never a squeezed
+   desktop workspace sidebar on phones. Desktop navigation is unchanged. */
+@media (max-width: 760px) {
+  .app-shell > .sidebar,
+  .app-shell .sidebar {
+    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+  .app-shell .main-area {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-left: 0 !important;
+    min-width: 0 !important;
+  }
+  .app-shell .mobile-dock {
+    display: grid !important;
+  }
+}
