@@ -329,3 +329,28 @@ body .meeting-workspace-shell .sidebar.workspace-navigation-drawer {
   z-index:9999!important;
   isolation:isolate!important;
 }
+
+
+/* The meeting drawer is rendered into document.body so provider portals,
+   participant avatars and video surfaces cannot paint over navigation. */
+body > .workspace-drawer-scrim{
+  position:fixed!important;inset:0!important;z-index:2147483000!important;
+}
+body > .sidebar.workspace-navigation-drawer{
+  position:fixed!important;inset:0 auto 0 0!important;
+  z-index:2147483001!important;isolation:isolate!important;
+  transform:translate3d(-106%,0,0)!important;
+  visibility:hidden!important;pointer-events:none!important;
+}
+body > .sidebar.workspace-navigation-drawer.is-open{
+  transform:translate3d(0,0,0)!important;
+  visibility:visible!important;pointer-events:auto!important;
+}
+body > .sidebar.workspace-navigation-drawer .nav-list{
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;
+  grid-auto-flow:row!important;align-items:stretch!important;
+}
+body > .sidebar.workspace-navigation-drawer .nav-item{
+  display:flex!important;flex-direction:row!important;align-items:center!important;
+  flex-wrap:nowrap!important;width:100%!important;min-width:0!important;
+}
