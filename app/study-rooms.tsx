@@ -224,6 +224,54 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string)
   });
 }
 
+function guardBrokenVideoElements(root: HTMLElement) {
+  const observers: MutationObserver[] = [];
+  const observed = new WeakSet<Node>();
+  const wired = new WeakSet<HTMLVideoElement>();
+  const wireVideo = (video: HTMLVideoElement) => {
+    if (wired.has(video)) return;
+    wired.add(video);
+    const hideFailedFrame = () => {
+      if (!video.error) return;
+      // Hide only the failed media surface; keep the participant tile,
+      // name and RealtimeKit avatar fallback visible.
+      video.dataset.clerkmeVideoError = "true";
+      video.style.setProperty("visibility", "hidden", "important");
+      video.setAttribute("aria-hidden", "true");
+    };
+    const restoreRecoveredFrame = () => {
+      if (video.videoWidth <= 0 || video.videoHeight <= 0) return;
+      delete video.dataset.clerkmeVideoError;
+      video.style.removeProperty("visibility");
+      video.removeAttribute("aria-hidden");
+    };
+    video.addEventListener("error", hideFailedFrame);
+    video.addEventListener("loadeddata", restoreRecoveredFrame);
+    if (video.error) hideFailedFrame();
+  };
+  const inspect = (node: Node) => {
+    if (node instanceof HTMLVideoElement) wireVideo(node);
+    if (!(node instanceof Element || node instanceof DocumentFragment)) return;
+    if (node instanceof Element && node.shadowRoot) observe(node.shadowRoot);
+    node.querySelectorAll("*").forEach(element => {
+      if (element instanceof HTMLVideoElement) wireVideo(element);
+      if (element.shadowRoot) observe(element.shadowRoot);
+    });
+  };
+  const observe = (target: Node) => {
+    if (observed.has(target)) return;
+    observed.add(target);
+    const observer = new MutationObserver(records => {
+      records.forEach(record => record.addedNodes.forEach(inspect));
+    });
+    observer.observe(target, { childList: true, subtree: true });
+    observers.push(observer);
+    inspect(target);
+  };
+  observe(root);
+  return () => observers.forEach(observer => observer.disconnect());
+}
+
 let realtimeKitLoadPromise: Promise<RealtimeKitSDK> | null = null;
 
 function prepareRealtimeKitNetwork() {
@@ -554,6 +602,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [createDuration, setCreateDuration] = useState("60");
   const [createCapacity, setCreateCapacity] = useState("25");
   const meetingMountRef = useRef<HTMLDivElement>(null);
+  const recordingToolbarButtonRef = useRef<HTMLButtonElement>(null);
   const inviteInputRef = useRef<HTMLInputElement>(null);
   const meetingInstanceRef = useRef<RealtimeKitMeeting | null>(null);
   const meetingElementRef = useRef<HTMLElement | null>(null);
@@ -901,6 +950,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let extrasCleanup: (() => void) | null = null;
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
+    let videoGuardCleanup: (() => void) | null = null;
     let renderedState = "";
 
     const leaveToWorkspace = () => {
@@ -1591,11 +1641,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         '</main>',
         '<nav class="study-rooms-rtk-controlbar" aria-label="Meeting controls">',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-left">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="mic"><rtk-mic-toggle title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="mic"><rtk-mic-toggle variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+            joinSession.role === "host" ? '<div class="study-rooms-rtk-control-item study-rooms-record-control-item" data-study-control="record"><button type="button" id="clerkme-study-record-toggle" class="study-rooms-record-control" data-recording-active="false" aria-label="Start recording" aria-pressed="false" title="Start recording after informing participants"><span class="study-rooms-record-dot" aria-hidden="true"></span></button><span data-study-record-label>Record</span></div>' : '',
             '<button type="button" id="clerkme-more-toggle" class="study-rooms-more-trigger" aria-label="More meeting options" aria-haspopup="dialog" aria-expanded="false">',
               '<span class="study-rooms-more-trigger-icon" aria-hidden="true">•••</span><span>More</span>',
             '</button>',
@@ -1603,14 +1654,24 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-right">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle title="Messages" aria-label="Messages"></rtk-chat-toggle><span>Chat</span></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle variant="button" title="Messages" aria-label="Messages"></rtk-chat-toggle><span>Chat</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
           '</div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
+      if (joinSession.role === "host") {
+        const recordButton = content.querySelector("#clerkme-study-record-toggle") as HTMLButtonElement | null;
+        recordingToolbarButtonRef.current = recordButton;
+        recordButton?.addEventListener("click", () => {
+          const isRecording = recordButton.dataset.recordingActive === "true";
+          void setStudyRoomRecording(isRecording ? "stop" : "start");
+        });
+      } else {
+        recordingToolbarButtonRef.current = null;
+      }
       content.querySelector("#clerkme-back-to-rooms")?.addEventListener("click", () => {
         if (roomNavigationRef.current && window.history.state?.clerkmeStudyRoomId) {
           window.history.back();
@@ -1706,6 +1767,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           const moveToMore = compact && (
             control.matches('[data-study-control="share"]')
             || control.matches('[data-study-control="polls"]')
+            || (joinSession.role === "host" && control.matches('[data-study-control="people"]'))
           );
           if (moveToMore) {
             if (control.parentNode !== moreMenu) moreMenu.append(control);
@@ -1910,6 +1972,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         meetingContent = document.createElement("div");
         meetingContent.className = "study-rooms-rtk-content";
         meetingContent.setAttribute("data-meeting-content", "true");
+        videoGuardCleanup = guardBrokenVideoElements(meetingContent);
         meetingContent.style.flex = "1 1 auto";
         meetingContent.style.minHeight = "0";
         meetingContent.style.display = "flex";
@@ -2043,6 +2106,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     void initialise();
     return () => {
       cancelled = true;
+      videoGuardCleanup?.();
+      recordingToolbarButtonRef.current = null;
       if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       try { extrasCleanup?.(); } catch {}
       try { moreMenuCleanup?.(); } catch {}
@@ -2346,6 +2411,23 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const recordingActive = roomRecording.status === "recording" || roomRecording.status === "paused";
   const recordingPending = roomRecording.status === "uploading" || roomRecording.status === "sharing";
 
+  useEffect(() => {
+    const button = recordingToolbarButtonRef.current;
+    if (!joinSession || joinSession.role !== "host" || !button) return;
+    button.disabled = recordingBusy || recordingPending || meetingConnectionState !== "joined";
+    button.dataset.recordingActive = String(recordingActive);
+    button.classList.toggle("is-recording", recordingActive);
+    button.setAttribute("aria-pressed", String(recordingActive));
+    button.setAttribute("aria-label",
+      recordingBusy ? "Updating recording" :
+      recordingPending ? "Saving recording" :
+      recordingActive ? "Stop recording" : "Start recording"
+    );
+    button.title = recordingActive ? "Stop recording" : "Start recording after informing participants";
+    const label = button.parentElement?.querySelector<HTMLElement>("[data-study-record-label]");
+    if (label) label.textContent = recordingBusy ? "Updating…" : recordingPending ? "Saving…" : recordingActive ? "Stop" : "Record";
+  }, [joinSession, recordingActive, recordingPending, recordingBusy, meetingConnectionState]);
+
   return (
     <section className={"study-rooms-workspace" + (!isActive ? (meetingMinimized ? " is-detached" : " is-inactive") : "")}>
       {joinSession ? (
@@ -2418,18 +2500,6 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             <div className="study-rooms-bottom-dock-actions">
               {joinSession.role === "host" && <>
 
-                <button
-                  type="button"
-                  className={"study-rooms-record-button" + (recordingActive ? " is-recording" : "")}
-                  onClick={() => void setStudyRoomRecording(recordingActive ? "stop" : "start")}
-                  disabled={recordingBusy || recordingPending || meetingConnectionState !== "joined"}
-                  aria-pressed={recordingActive}
-                  aria-label={recordingBusy ? "Updating recording" : recordingPending ? "Saving recording" : recordingActive ? "Stop recording" : "Start recording"}
-                  title={recordingActive ? "Stop recording" : "Start recording"}
-                >
-                  <span className="study-rooms-record-dot" aria-hidden="true"/>
-                  <span>{recordingBusy ? "Updating…" : recordingPending ? "Saving…" : recordingActive ? "Stop recording" : "Record"}</span>
-                </button>
                 <button type="button" className="study-rooms-dock-button is-danger" onClick={() => void endCurrentRoom()}>End for everyone</button>
               </>}
               {roomRecording.watchUrl && <>
