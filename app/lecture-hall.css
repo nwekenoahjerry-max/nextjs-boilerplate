@@ -3429,3 +3429,112 @@ body .meeting-workspace-shell .lecture-hall-stage-wrap video {
     flex:1 1 0!important;
   }
 }
+
+
+/* Portrait phone: keep the meeting controls in the visible viewport.
+   The video stage yields space first; the toolbar never shrinks or clips. */
+@media (max-width: 900px) and (orientation: portrait) {
+  body .meeting-workspace-shell .lecture-hall-meeting-card {
+    display:flex!important;
+    flex-direction:column!important;
+    min-height:0!important;
+    height:auto!important;
+    max-height:100svh!important;
+    overflow:visible!important;
+  }
+  body .meeting-workspace-shell .lecture-hall-stage-wrap {
+    height:clamp(240px,44svh,440px)!important;
+    min-height:220px!important;
+    max-height:44svh!important;
+    flex:1 1 0!important;
+    order:1!important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar {
+    display:grid!important;
+    grid-template-columns:repeat(4,minmax(0,1fr))!important;
+    grid-template-rows:48px 48px!important;
+    align-items:center!important;
+    justify-items:center!important;
+    align-content:center!important;
+    gap:6px 4px!important;
+    width:100%!important;
+    min-width:0!important;
+    min-height:112px!important;
+    height:auto!important;
+    max-height:none!important;
+    flex:0 0 auto!important;
+    order:2!important;
+    position:sticky!important;
+    bottom:0!important;
+    z-index:80!important;
+    overflow:visible!important;
+    visibility:visible!important;
+    opacity:1!important;
+    background:#07182b!important;
+    border-top:1px solid rgba(255,255,255,.12)!important;
+    padding:6px 8px max(8px,env(safe-area-inset-bottom))!important;
+    box-sizing:border-box!important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-group,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-devices,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-main,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-exit {
+    display:contents!important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="mic"] {grid-column:1!important;grid-row:1!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="camera"] {grid-column:2!important;grid-row:1!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="share"] {grid-column:3!important;grid-row:1!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="people"] {grid-column:4!important;grid-row:1!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="chat"] {grid-column:1!important;grid-row:2!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-trigger {grid-column:2!important;grid-row:2!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-leave-button {grid-column:4!important;grid-row:2!important}
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-trigger,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-leave-button {
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    justify-self:center!important;
+    align-self:center!important;
+    width:46px!important;
+    min-width:46px!important;
+    max-width:46px!important;
+    height:46px!important;
+    min-height:46px!important;
+    max-height:46px!important;
+    flex:none!important;
+    margin:0!important;
+    padding:0!important;
+    visibility:visible!important;
+    opacity:1!important;
+    position:relative!important;
+    z-index:81!important;
+    box-sizing:border-box!important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-mic-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-camera-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-screen-share-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-participants-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-chat-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-polls-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-pip-toggle {
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    width:46px!important;
+    min-width:46px!important;
+    height:46px!important;
+    min-height:46px!important;
+    visibility:visible!important;
+    opacity:1!important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-menu:not([hidden]) {
+    position:absolute!important;
+    left:calc(50% - 20px)!important;
+    bottom:calc(100% + 8px)!important;
+    z-index:100!important;
+    max-width:min(280px,82vw)!important;
+    max-height:55svh!important;
+    overflow-y:auto!important;
+  }
+}
