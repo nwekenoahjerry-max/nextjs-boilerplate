@@ -11,6 +11,16 @@ async function claimJob(env: any, table: string, idColumn: string) {
   return env.DB.prepare(sql).first();
 }
 
+async function settleLectureRecording(env: any, lectureId: string) {
+  await env.DB.prepare(
+    "UPDATE lecture_sessions SET " +
+    "recording_status = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status NOT IN ('ready','error')) THEN CASE WHEN EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status = 'ready') THEN 'ready' ELSE 'error' END ELSE recording_status END, " +
+    "recording_completed_at = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status NOT IN ('ready','error')) THEN COALESCE(recording_completed_at, unixepoch()) ELSE recording_completed_at END, " +
+    "recording_error = CASE WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status NOT IN ('ready','error')) AND NOT EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status = 'ready') THEN COALESCE(recording_error, 'No recording segments could be saved.') WHEN recording_auto_continue = 0 AND NOT EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status NOT IN ('ready','error')) AND EXISTS (SELECT 1 FROM lecture_recording_segments seg WHERE seg.lecture_id = lecture_sessions.id AND seg.status = 'ready') THEN NULL ELSE recording_error END, " +
+    "updated_at = unixepoch() WHERE id = ?"
+  ).bind(lectureId).run();
+}
+
 async function settleStudyRoomRecording(env: any, roomId: string) {
   await env.DB.prepare(
     "UPDATE study_rooms SET " +
@@ -32,10 +42,13 @@ async function markJobFailure(env: any, job: any, table: string, sessionTable: s
     await env.DB.prepare("UPDATE " + table + " SET status = 'failed', download_url = '', locked_until = NULL, last_error = ?, updated_at = unixepoch() WHERE id = ?")
       .bind(sourceExpired ? "The provider's temporary recording download expired before ClerkME could copy it. " + detail : detail, job.id).run();
     if (isSegment) {
+      const segmentTable = job.recording_type === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+      const segmentIdColumn = job.recording_type === "lecture" ? "lecture_id" : "room_id";
       await env.DB.prepare(
-        "UPDATE study_room_recording_segments SET status = 'error', recording_error = ?, updated_at = unixepoch() WHERE recording_id = ?"
-      ).bind(detail, job.recording_id).run();
-      await settleStudyRoomRecording(env, job.session_id);
+        "UPDATE " + segmentTable + " SET status = 'error', recording_error = ?, updated_at = unixepoch() WHERE " + segmentIdColumn + " = ? AND recording_id = ?"
+      ).bind(detail, job.session_id, job.recording_id).run();
+      if (job.recording_type === "lecture") await settleLectureRecording(env, job.session_id);
+      else await settleStudyRoomRecording(env, job.session_id);
     } else {
       await env.DB.prepare("UPDATE " + sessionTable + " SET recording_status = 'error', recording_error = ?, updated_at = unixepoch() WHERE id = ?")
         .bind(detail, job.session_id).run();
@@ -94,15 +107,13 @@ async function putRecordingInR2(env: any, job: any, recordingType: 'lecture' | '
   await Promise.all([source.body.pipeTo(stream.writable), upload]);
 
   if (isSegment) {
+    const segmentTable = recordingType === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+    const segmentIdColumn = recordingType === "lecture" ? "lecture_id" : "room_id";
     await env.DB.prepare(
-      "UPDATE study_room_recording_segments SET status = 'ready', recording_r2_key = ?, recording_expires_at = ?, recording_file_name = ?, file_size_bytes = ?, duration_seconds = ?, download_url = NULL, recording_error = NULL, completed_at = unixepoch(), updated_at = unixepoch() WHERE room_id = ? AND recording_id = ?"
-    ).bind(
-      key, expiresAt, fileName, fileSize, Number(job.duration_seconds) || null,
-      job.session_id, job.recording_id
-    ).run();
-    // Mark the overall room ready only after the host stopped auto-continuation
-    // and every segment has either completed or reached a terminal error.
-    await settleStudyRoomRecording(env, job.session_id);
+      "UPDATE " + segmentTable + " SET status = 'ready', recording_r2_key = ?, recording_expires_at = ?, recording_file_name = ?, file_size_bytes = ?, duration_seconds = ?, download_url = NULL, recording_error = NULL, completed_at = unixepoch(), updated_at = unixepoch() WHERE " + segmentIdColumn + " = ? AND recording_id = ?"
+    ).bind(key, expiresAt, fileName, fileSize, Number(job.duration_seconds) || null, job.session_id, job.recording_id).run();
+    if (recordingType === "lecture") await settleLectureRecording(env, job.session_id);
+    else await settleStudyRoomRecording(env, job.session_id);
   } else {
     const sessionTable = recordingType === "lecture" ? "lecture_sessions" : "study_rooms";
     await env.DB.prepare(
@@ -122,13 +133,12 @@ async function processRecordingJob(env: any, table: string, sessionTable: string
     ).bind(job.session_id).first();
     if (!session) throw new Error("The session associated with this recording no longer exists.");
 
-    let segment: any = null;
-    if (recordingType === "study_room") {
-      segment = await env.DB.prepare(
-        "SELECT recording_id, segment_number, recording_r2_key, recording_expires_at, recording_file_name FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
-      ).bind(job.session_id, job.recording_id).first();
-      isSegment = Boolean(segment);
-    }
+    const segmentTable = recordingType === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+    const segmentIdColumn = recordingType === "lecture" ? "lecture_id" : "room_id";
+    const segment: any = await env.DB.prepare(
+      "SELECT recording_id, segment_number, recording_r2_key, recording_expires_at, recording_file_name FROM " + segmentTable + " WHERE " + segmentIdColumn + " = ? AND recording_id = ? LIMIT 1"
+    ).bind(job.session_id, job.recording_id).first();
+    isSegment = Boolean(segment);
 
     // Earlier Study Room segments remain valid even after a newer segment has
     // become the room's active recording. Legacy one-file sessions keep the
@@ -304,11 +314,11 @@ async function processDriveCopy(env: any) {
     ).bind(job.session_id).first();
     if (!session) throw new Error("The session associated with this Drive copy no longer exists.");
 
-    const segment = type === "study_room"
-      ? await env.DB.prepare(
-        "SELECT recording_id, recording_r2_key, recording_expires_at, recording_file_name, segment_number FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
-      ).bind(job.session_id, job.recording_id).first()
-      : null;
+    const segmentTable = type === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+    const segmentIdColumn = type === "lecture" ? "lecture_id" : "room_id";
+    const segment = await env.DB.prepare(
+      "SELECT recording_id, recording_r2_key, recording_expires_at, recording_file_name, segment_number FROM " + segmentTable + " WHERE " + segmentIdColumn + " = ? AND recording_id = ? LIMIT 1"
+    ).bind(job.session_id, job.recording_id).first();
     if (!segment && session.recording_id !== job.recording_id) {
       throw new Error("The recording was replaced by a newer session recording. Request a copy of the current recording instead.");
     }
@@ -370,6 +380,25 @@ async function processDriveCopy(env: any) {
   }
 }
 
+async function expireLectureRecordingSegments(env: any) {
+  const rows = await env.DB.prepare(
+    "SELECT seg.recording_id, seg.lecture_id, seg.recording_r2_key FROM lecture_recording_segments seg " +
+    "WHERE seg.recording_r2_key IS NOT NULL AND seg.recording_expires_at <= unixepoch() " +
+    "AND NOT EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'lecture' AND cp.recording_id = seg.recording_id AND cp.status IN ('queued','processing','retry')) " +
+    "ORDER BY seg.recording_expires_at ASC LIMIT 50"
+  ).all();
+  for (const row of rows.results || []) {
+    try { await env.RECORDINGS.delete(row.recording_r2_key); }
+    catch (error) {
+      console.error("[ClerkME recordings] Lecture segment expiry delete failed.", error instanceof Error ? error.message : "Unknown error");
+      continue;
+    }
+    await env.DB.prepare(
+      "UPDATE lecture_recording_segments SET recording_r2_key = NULL, status = CASE WHEN EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'lecture' AND cp.recording_id = lecture_recording_segments.recording_id AND cp.user_id = (SELECT owner_id FROM lecture_sessions WHERE id = lecture_recording_segments.lecture_id) AND cp.status = 'completed') THEN 'archived' ELSE 'expired' END, recording_error = CASE WHEN EXISTS (SELECT 1 FROM recording_drive_copies cp WHERE cp.recording_type = 'lecture' AND cp.recording_id = lecture_recording_segments.recording_id AND cp.user_id = (SELECT owner_id FROM lecture_sessions WHERE id = lecture_recording_segments.lecture_id) AND cp.status = 'completed') THEN NULL ELSE 'Temporary recording expired before a permanent archive was saved.' END, updated_at = unixepoch() WHERE lecture_id = ? AND recording_id = ? AND recording_expires_at <= unixepoch()"
+    ).bind(row.lecture_id, row.recording_id).run();
+  }
+}
+
 async function expireStudyRoomRecordingSegments(env: any) {
   const rows = await env.DB.prepare(
     "SELECT seg.recording_id, seg.room_id, seg.recording_r2_key FROM study_room_recording_segments seg " +
@@ -418,7 +447,8 @@ export default {
       processDriveCopy(env),
       expireR2Recordings(env, "lecture_sessions"),
       expireR2Recordings(env, "study_rooms"),
-      expireStudyRoomRecordingSegments(env)
+      expireStudyRoomRecordingSegments(env),
+      expireLectureRecordingSegments(env)
     ]));
   }
 };
