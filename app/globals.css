@@ -8718,3 +8718,38 @@ body:has(.clerkme-public-home) {
   .clerkme-public-home .public-footer-contact small { flex-basis: auto; }
   .clerkme-public-home .public-footer-disclaimer { max-width: none; }
 }
+
+
+/* Workspace navigation should not pull the page vertically when a section changes. */
+@keyframes clerkme-workspace-fade {
+  from { opacity:0; }
+  to { opacity:1; }
+}
+.app-shell .main-area .content,
+.home-dashboard-active .content {
+  animation:clerkme-workspace-fade .16s ease-out both!important;
+  transform:none!important;
+}
+.home-dashboard-active .home-dashboard-card {
+  animation:none!important;
+  transform:none!important;
+}
+@media(max-width:760px) {
+  /* Touch navigation changes content in place; do not animate it down/up. */
+  .app-shell .main-area .content,
+  .home-dashboard-active .content {
+    animation:none!important;
+    transform:none!important;
+  }
+  .app-shell .mobile-dock-item:active {
+    transform:none!important;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .app-shell .main-area .content,
+  .home-dashboard-active .content,
+  .home-dashboard-active .home-dashboard-card {
+    animation:none!important;
+    transform:none!important;
+  }
+}
