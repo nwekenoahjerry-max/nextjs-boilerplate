@@ -5,10 +5,10 @@
 ClerkMe uses a private Cloudflare R2 bucket named `clerkme-recordings` as a temporary playback buffer for Lecture Hall and Study Rooms.
 
 1. The lecturer or Study Room host starts and stops the recording in the live session. Google Drive is not required to start recording.
-2. RealtimeKit records the meeting and stages the completed MP4.
-3. The signed `recording.statusUpdate` webhook queues a durable D1 delivery job.
-4. The scheduled `clerkme-lecture-recordings` Worker streams the MP4 into the private `RECORDINGS` R2 binding under `recordings/`.
-5. After R2 confirms the upload, ClerkMe marks the recording ready and retains this temporary copy for seven days.
+2. RealtimeKit captures the meeting immediately. ClerkMe requests bounded four-minute recording segments for both Lecture Hall and Study Rooms; when a segment is finalised, the signed webhook starts the next segment server-side while the meeting remains live.
+3. The signed `recording.statusUpdate` webhook queues a durable D1 delivery job for each completed segment.
+4. The scheduled `clerkme-lecture-recordings` Worker streams each MP4 segment into the private `RECORDINGS` R2 binding under `recordings/` while the meeting continues. Upload retries run independently of the host's browser connection.
+5. The playback endpoint exposes authorised segments in their original order. ClerkMe's in-app player advances automatically through the segments as one watch session. Each temporary segment is retained for seven days.
 6. If the host has already connected Google Drive, the Worker automatically queues a second copy into the host's `ClerkME Lecture Recordings` Drive folder. ClerkMe marks the permanent copy saved only after Google Drive confirms the upload and the Drive file ID is stored.
 7. If the host connects Drive after the meeting has been recorded, the host can use the visible **Save recording to host Drive** action while the temporary R2 copy is still available.
 8. The host's Drive file is the permanent master copy. Hosts and authorised attendees continue to watch or download through ClerkMe.
