@@ -1128,18 +1128,11 @@ export default function Home() {
     void checkAuthSession();
   }, [checkAuthSession]);
 
-  // The auth gate is replaced by the full workspace after the session request.
-  // Position the first authenticated Home frame before paint so mobile browsers
-  // cannot briefly restore/anchor the page at an old vertical offset.
-  const initialHomePositionedRef = useRef(false);
-  useLayoutEffect(() => {
-    if (!authUser || authUser.profileComplete !== 1 || active !== "overview" || initialHomePositionedRef.current) return;
-    initialHomePositionedRef.current = true;
-    try { window.history.scrollRestoration = "manual"; } catch { /* Browser may not expose scroll restoration. */ }
-    window.scrollTo(0, 0);
-    document.documentElement.scrollTop = 0;
-    document.body.scrollTop = 0;
-  }, [authUser?.id, authUser?.profileComplete, active]);
+  // Do not force a scroll reset when authentication completes.
+  // The session gate is not a scroll container, so Home should mount at the
+  // browser's natural top position without a second scroll/viewport correction.
+  // Repeated scrollTo calls here caused a visible down-then-up movement on
+  // mobile browsers while the address bar and visual viewport were settling.
 
   // Online status is a short-lived heartbeat, not a permanent profile flag.
   // Hidden tabs stop pinging so peers naturally see the student as offline.
