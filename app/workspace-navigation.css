@@ -320,3 +320,12 @@ body .meeting-workspace-shell .sidebar.workspace-navigation-drawer {
     grid-template-columns: minmax(0, 1fr) !important;
   }
 }
+
+
+/* Ensure the workspace drawer remains above the active meeting surface. */
+.meeting-workspace-shell .workspace-drawer-scrim{z-index:9998!important}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer{
+  position:fixed!important;
+  z-index:9999!important;
+  isolation:isolate!important;
+}
