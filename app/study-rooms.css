@@ -5453,3 +5453,93 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     grid-row: 1 !important;
   }
 }
+
+
+/* Mobile Study Room toolbar: assign every primary control an explicit grid
+   cell so screen share can never overlap chat or become an empty tile. */
+@media(max-width:850px){
+  .study-rooms-rtk-controlbar{
+    display:grid!important;
+    grid-template-columns:repeat(6,minmax(0,1fr))!important;
+    grid-template-rows:auto auto!important;
+    align-items:center!important;
+    justify-items:center!important;
+    column-gap:3px!important;
+    row-gap:5px!important;
+    padding:7px 8px!important;
+  }
+  .study-rooms-rtk-control-left,
+  .study-rooms-rtk-control-main,
+  .study-rooms-rtk-control-right{display:contents!important}
+  .study-rooms-rtk-control-item{
+    position:relative!important;
+    display:flex!important;
+    align-items:center!important;
+    justify-content:center!important;
+    min-width:0!important;
+    width:100%!important;
+  }
+  .study-rooms-rtk-controlbar [data-study-control="mic"]{grid-column:1!important;grid-row:1!important}
+  .study-rooms-rtk-controlbar [data-study-control="camera"]{grid-column:2!important;grid-row:1!important}
+  .study-rooms-rtk-controlbar [data-study-control="share"]{grid-column:3!important;grid-row:1!important}
+  .study-rooms-rtk-controlbar [data-study-control="people"]{grid-column:4!important;grid-row:1!important}
+  .study-rooms-rtk-controlbar [data-study-control="chat"]{grid-column:5!important;grid-row:1!important}
+  .study-rooms-rtk-controlbar [data-study-control="polls"]{grid-column:6!important;grid-row:1!important}
+  .study-rooms-rtk-controlbar [data-study-control="record"]{grid-column:2!important;grid-row:2!important}
+  .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:3!important;grid-row:2!important}
+  .study-rooms-rtk-controlbar .study-rooms-leave-control{grid-column:4!important;grid-row:2!important}
+  .study-rooms-rtk-controlbar rtk-mic-toggle,
+  .study-rooms-rtk-controlbar rtk-camera-toggle,
+  .study-rooms-rtk-controlbar rtk-screen-share-toggle,
+  .study-rooms-rtk-controlbar rtk-participants-toggle,
+  .study-rooms-rtk-controlbar rtk-chat-toggle,
+  .study-rooms-rtk-controlbar rtk-polls-toggle{
+    min-width:42px!important;
+    min-height:44px!important;
+    max-width:100%!important;
+  }
+  .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+  .study-rooms-rtk-controlbar .study-rooms-leave-control,
+  .study-rooms-rtk-controlbar .study-rooms-record-control{
+    min-width:42px!important;
+    min-height:42px!important;
+  }
+}
+@media(max-width:420px){
+  .study-rooms-rtk-controlbar{column-gap:1px!important;padding-inline:4px!important}
+  .study-rooms-rtk-controlbar rtk-mic-toggle,
+  .study-rooms-rtk-controlbar rtk-camera-toggle,
+  .study-rooms-rtk-controlbar rtk-screen-share-toggle,
+  .study-rooms-rtk-controlbar rtk-participants-toggle,
+  .study-rooms-rtk-controlbar rtk-chat-toggle,
+  .study-rooms-rtk-controlbar rtk-polls-toggle{min-width:38px!important}
+}
+
+/* A visible fallback glyph sits above the real RealtimeKit screen-share
+   control; pointer events still reach the actual functional component. */
+.study-rooms-rtk-controlbar [data-study-control="share"]{position:relative!important}
+.study-rooms-share-icon-fallback{
+  position:absolute!important;
+  z-index:3!important;
+  top:9px!important;
+  left:50%!important;
+  transform:translateX(-50%)!important;
+  display:grid!important;
+  place-items:center!important;
+  width:22px!important;
+  height:22px!important;
+  color:#fff!important;
+  pointer-events:none!important;
+}
+.study-rooms-share-icon-fallback svg{display:block!important;width:21px!important;height:21px!important}
+
+/* Keep the navigation drawer and its scrim above all meeting/video layers. */
+.meeting-workspace-shell .workspace-drawer-scrim{
+  position:fixed!important;
+  z-index:9998!important;
+}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer{
+  position:fixed!important;
+  z-index:9999!important;
+  isolation:isolate!important;
+}
