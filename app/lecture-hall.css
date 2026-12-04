@@ -2880,3 +2880,82 @@ body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-ite
     padding-inline: 1px !important;
   }
 }
+
+
+/* Final mobile Lecture Hall toolbar: stable five-column ordering, no
+   overlapping group wrappers, and consistent tap targets on narrow phones. */
+@media (max-width: 600px) {
+  body .meeting-workspace-shell .lecture-hall-controlbar {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    grid-template-rows: 48px 48px !important;
+    align-items: center !important;
+    justify-items: center !important;
+    justify-content: stretch !important;
+    gap: 4px 2px !important;
+    width: 100% !important;
+    min-height: 108px !important;
+    padding: 5px 5px max(7px, env(safe-area-inset-bottom)) !important;
+    box-sizing: border-box !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-group {
+    display: contents !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="mic"] { grid-column: 1 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="camera"] { grid-column: 2 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="people"] { grid-column: 3 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="chat"] { grid-column: 4 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="share"] { grid-column: 5 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="polls"] { grid-column: 1 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="record"] { grid-column: 2 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="pip"] { grid-column: 3 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-trigger { grid-column: 4 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-leave-button { grid-column: 5 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-record-control-item {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 42px !important;
+    min-width: 0 !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-mic-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-camera-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-participants-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-chat-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-screen-share-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-polls-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-pip-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-record-control,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-trigger,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-leave-button {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 12px !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-record-control-item > span {
+    display: none !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-devices,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-main,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-exit {
+    display: contents !important;
+  }
+}
+@media (max-width: 360px) {
+  body .meeting-workspace-shell .lecture-hall-controlbar {
+    gap: 2px 0 !important;
+    padding-inline: 1px !important;
+  }
+}
