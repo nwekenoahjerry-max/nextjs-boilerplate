@@ -2060,6 +2060,8 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
               </>}
             </div>
             {meetingState === "ended" && <div className="lecture-hall-empty-state"><h3>Lecture ended</h3><p>{meetingError || "This live session is now closed."}</p><button type="button" className="lecture-hall-primary" onClick={() => void leaveLecture()}>Return to Lecture Hall</button></div>}
+          </div>
+          <aside className="lecture-hall-side-column" aria-label="Lecture tools and recording">
             {(joinSession.role === "presenter" || recordingStatus !== "not_recorded") && <section className="lecture-hall-recording-panel" aria-label="Lecture recording">
               <div className="lecture-hall-recording-copy">
                 <span className="lecture-hall-eyebrow">LECTURE RECORDING</span>
@@ -2109,6 +2111,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
                 <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
               </div>
+              <div className="lecture-hall-tool-content">
               {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
               {activeTab === "quiz" && <section className="lecture-hall-quiz-panel">
@@ -2146,10 +2149,11 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
                   <p className="lecture-hall-inline-notice">Use Invite to speak to bring a student onto the stage, or grant whiteboard writing separately. Students can still mute or turn off their camera themselves.</p>
                 </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer may invite you to speak or give you access to write on the shared whiteboard.</p></div>}
               </section>}
+              </div>
             </section>
-          </div>
-          <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
+          </aside>
         </div>
+        <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
       </div>}
 
       {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
