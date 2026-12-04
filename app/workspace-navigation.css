@@ -34,8 +34,8 @@
 /* RealtimeKit's own chat/participants panel is a meeting panel, not app navigation. */
 .study-rooms-live-shell .study-rooms-rtk-stage.has-sidebar rtk-grid,.lecture-hall-stage.has-sidebar rtk-grid{flex:1 1 auto!important;width:100%!important;min-width:0!important}
 .study-rooms-live-shell .study-rooms-rtk-stage rtk-sidebar.study-rooms-rtk-sidebar{position:absolute!important;top:8px!important;right:8px!important;bottom:8px!important;left:auto!important;z-index:50!important;flex:none!important;width:min(370px,calc(100% - 16px))!important;min-width:0!important;max-width:calc(100% - 16px)!important;height:auto!important;max-height:none!important;margin:0!important;border-radius:13px!important}
-.lecture-hall-stage-wrap rtk-stage.lecture-hall-stage{position:relative!important;display:block!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important}
-.lecture-hall-stage-wrap rtk-stage.lecture-hall-stage rtk-grid{display:block!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important}
+.lecture-hall-stage-wrap rtk-stage.lecture-hall-stage{position:relative!important;display:flex!important;flex-direction:row!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;overflow:hidden!important}
+.lecture-hall-stage-wrap rtk-stage.lecture-hall-stage rtk-grid{display:flex!important;flex:1 1 auto!important;width:100%!important;height:100%!important;min-width:0!important;min-height:0!important;overflow:hidden!important}
 .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar{position:absolute!important;top:8px!important;right:8px!important;bottom:8px!important;left:auto!important;z-index:50!important;flex:none!important;width:min(380px,calc(100% - 16px))!important;min-width:0!important;max-width:calc(100% - 16px)!important;height:auto!important;max-height:none!important;margin:0!important;border-radius:12px!important}
 @media(max-width:760px){
  .meeting-workspace-shell{padding-bottom:0!important}
@@ -53,3 +53,10 @@
  .workspace-drawer-trigger{margin-right:5px!important}
 }
 @media(prefers-reduced-motion:reduce){.meeting-workspace-shell .sidebar.workspace-navigation-drawer{transition:none!important}}
+/* Keep the in-room workspace launcher aligned with the meeting header controls. */
+.study-rooms-live-shell .study-rooms-rtk-view-actions{display:flex!important;flex:0 0 auto!important;align-items:center!important;justify-content:flex-end!important;gap:8px!important;min-width:0!important}
+.lecture-hall-live-header-actions{gap:9px!important}
+@media(max-width:760px){
+ .study-rooms-live-shell .study-rooms-rtk-view-actions{gap:6px!important}
+ .lecture-hall-live-header-actions{gap:6px!important}
+}
