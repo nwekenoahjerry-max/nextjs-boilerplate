@@ -91,3 +91,160 @@ body .meeting-workspace-shell .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar
    width:min(360px,calc(100% - 14px))!important;max-width:calc(100% - 14px)!important;
  }
 }
+
+
+/* Workspace navigation refinement: an obvious, touch-friendly drawer launcher
+   and a consistent in-meeting entry point across Study Room and Lecture Hall. */
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer {
+  width: min(332px, calc(100vw - 42px)) !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable !important;
+}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item {
+  min-height: 48px !important;
+  height: 48px !important;
+  border: 1px solid transparent !important;
+  transition: background-color .16s ease, border-color .16s ease, color .16s ease,
+    transform .16s ease !important;
+}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item:hover {
+  border-color: #e0e8f2 !important;
+  background: #f5f8fc !important;
+  color: #102d5a !important;
+}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item:active {
+  transform: scale(.985) !important;
+}
+.meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item.active {
+  border-color: #dbe5f0 !important;
+  background: #edf3fa !important;
+  color: #102d5a !important;
+  box-shadow: inset 3px 0 #d7b86d !important;
+}
+.workspace-drawer-trigger {
+  min-width: 128px !important;
+  min-height: 44px !important;
+  height: 44px !important;
+  padding: 0 15px !important;
+  border-color: #d8e2ee !important;
+  border-radius: 13px !important;
+  background: #f7f9fc !important;
+  color: #102d5a !important;
+  box-shadow: 0 3px 12px rgba(16,45,90,.07) !important;
+  transition: background-color .18s ease, border-color .18s ease, box-shadow .18s ease,
+    transform .18s ease !important;
+}
+.workspace-drawer-trigger:hover {
+  border-color: #aebfd3 !important;
+  background: #eef3f9 !important;
+  box-shadow: 0 5px 16px rgba(16,45,90,.11) !important;
+}
+.workspace-drawer-trigger:active {
+  transform: translateY(1px) scale(.985) !important;
+}
+.workspace-drawer-trigger[aria-expanded="true"] {
+  border-color: #b8c9dc !important;
+  background: #eaf0f7 !important;
+  box-shadow: inset 0 0 0 1px rgba(16,45,90,.04) !important;
+}
+.workspace-drawer-trigger svg {
+  flex: 0 0 20px !important;
+  width: 20px !important;
+  height: 20px !important;
+}
+.study-rooms-live-shell .study-rooms-workspace-menu,
+.lecture-hall-live-header-actions .lecture-hall-workspace-menu {
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  width: auto !important;
+  min-width: 112px !important;
+  min-height: 42px !important;
+  height: 42px !important;
+  padding: 0 12px !important;
+  border: 1px solid rgba(220,235,250,.27) !important;
+  border-radius: 12px !important;
+  background: rgba(255,255,255,.09) !important;
+  color: #f5f9ff !important;
+  box-shadow: 0 3px 12px rgba(0,0,0,.12) !important;
+  font: 750 10px/1 "DM Sans", sans-serif !important;
+  white-space: nowrap !important;
+  cursor: pointer !important;
+  transition: background-color .16s ease, border-color .16s ease, transform .16s ease !important;
+}
+.study-rooms-live-shell .study-rooms-workspace-menu:hover,
+.lecture-hall-live-header-actions .lecture-hall-workspace-menu:hover {
+  border-color: rgba(255,255,255,.55) !important;
+  background: rgba(255,255,255,.17) !important;
+}
+.study-rooms-live-shell .study-rooms-workspace-menu:active,
+.lecture-hall-live-header-actions .lecture-hall-workspace-menu:active {
+  transform: scale(.97) !important;
+}
+.study-rooms-live-shell .study-rooms-workspace-menu svg,
+.lecture-hall-live-header-actions .lecture-hall-workspace-menu svg {
+  display: block !important;
+  flex: 0 0 19px !important;
+  width: 19px !important;
+  height: 19px !important;
+  fill: none !important;
+  stroke: currentColor !important;
+  stroke-width: 2 !important;
+  stroke-linecap: round !important;
+}
+.study-rooms-live-shell .study-rooms-workspace-menu span,
+.lecture-hall-live-header-actions .lecture-hall-workspace-menu span {
+  display: inline !important;
+  color: inherit !important;
+  font: inherit !important;
+  line-height: 1 !important;
+}
+@media(max-width:760px) {
+  .meeting-workspace-shell .sidebar.workspace-navigation-drawer {
+    width: min(318px, calc(100vw - 34px)) !important;
+    padding: 18px 13px max(18px, env(safe-area-inset-bottom)) !important;
+  }
+  .meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item {
+    min-height: 47px !important;
+    height: 47px !important;
+  }
+  .workspace-drawer-trigger {
+    min-width: 44px !important;
+    width: 44px !important;
+    min-height: 44px !important;
+    height: 44px !important;
+    padding: 0 !important;
+    margin-right: 9px !important;
+  }
+  .workspace-drawer-trigger span {
+    display: none !important;
+  }
+  .study-rooms-live-shell .study-rooms-workspace-menu,
+  .lecture-hall-live-header-actions .lecture-hall-workspace-menu {
+    min-width: 40px !important;
+    width: 40px !important;
+    min-height: 40px !important;
+    height: 40px !important;
+    padding: 0 !important;
+    gap: 0 !important;
+  }
+  .study-rooms-live-shell .study-rooms-workspace-menu span,
+  .lecture-hall-live-header-actions .lecture-hall-workspace-menu span {
+    display: none !important;
+  }
+}
+@media(max-width:420px) {
+  .meeting-workspace-shell .sidebar.workspace-navigation-drawer {
+    width: min(300px, calc(100vw - 26px)) !important;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  .meeting-workspace-shell .sidebar.workspace-navigation-drawer .nav-item,
+  .workspace-drawer-trigger,
+  .study-rooms-live-shell .study-rooms-workspace-menu,
+  .lecture-hall-live-header-actions .lecture-hall-workspace-menu {
+    transition: none !important;
+  }
+}
