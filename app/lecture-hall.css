@@ -2123,3 +2123,56 @@ html[data-theme="dark"] .lecture-hall-question-actions button{color:#9bc9f5!impo
   0%,100% { transform:scale(1); opacity:1; }
   50% { transform:scale(.82); opacity:.72; }
 }
+
+
+/* Keep presentation, screen/board switch and host recording on separate touch targets. */
+@media(max-width:900px) {
+  .lecture-hall-presentation-switcher {
+    display:flex!important;
+    flex-wrap:wrap!important;
+    align-items:center!important;
+    justify-content:space-between!important;
+    gap:6px 8px!important;
+    padding:7px 8px!important;
+  }
+  .lecture-hall-presentation-switcher>div:first-child {
+    flex:1 1 100%!important;
+    min-width:0!important;
+  }
+  .lecture-hall-presentation-mode-actions {
+    flex:0 1 auto!important;
+    min-width:0!important;
+  }
+  .lecture-hall-presentation-mode-actions button {
+    min-height:34px!important;
+    padding:7px 10px!important;
+    font-size:9px!important;
+  }
+  .lecture-hall-presentation-live-label {
+    flex:1 1 auto!important;
+    min-width:0!important;
+    overflow-wrap:anywhere!important;
+  }
+  .lecture-hall-recording-quick-button,
+  .lecture-hall-join-stage-button {
+    flex:0 0 auto!important;
+    min-height:36px!important;
+    margin-left:auto!important;
+  }
+}
+@media(max-width:420px) {
+  .lecture-hall-presentation-switcher {
+    left:6px!important;
+    right:6px!important;
+    top:44px!important;
+  }
+  .lecture-hall-presentation-switcher>div:first-child strong {
+    font-size:10px!important;
+  }
+  .lecture-hall-recording-quick-button,
+  .lecture-hall-join-stage-button {
+    min-height:34px!important;
+    padding:7px 9px!important;
+    font-size:9px!important;
+  }
+}
