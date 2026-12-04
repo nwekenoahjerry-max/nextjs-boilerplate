@@ -220,6 +220,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
   const [driveLoading, setDriveLoading] = useState(false);
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
   const [recordingUrl, setRecordingUrl] = useState("");
+  const [recordingSegments, setRecordingSegments] = useState<Array<{ recordingId: string; segmentNumber: number; status: string; fileName: string; durationSeconds: number | null; watchUrl: string; downloadUrl: string }>>([]);
   const [recordingDownloadUrl, setRecordingDownloadUrl] = useState("");
   const [recordingExpiresAt, setRecordingExpiresAt] = useState<number | null>(null);
   const [recordingDriveCopyStatus, setRecordingDriveCopyStatus] = useState("not_requested");
@@ -229,16 +230,16 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
   const [hostDriveStatus, setHostDriveStatus] = useState("not_connected");
   const [hostDriveUrl, setHostDriveUrl] = useState("");
   const [hostDriveError, setHostDriveError] = useState("");
-  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string } | null>(null);
+  const [recordingPlayback, setRecordingPlayback] = useState<{ title: string; url: string; downloadUrl: string; segments?: Array<{ url: string; downloadUrl: string; durationSeconds?: number | null }>; activeIndex?: number } | null>(null);
   const playbackHistoryRef = useRef(false);
   const lectureNavigationRef = useRef(false);
-  const openRecordingPlayback = useCallback((details: { title: string; url: string; downloadUrl: string }) => {
+  const openRecordingPlayback = useCallback((details: { title: string; url: string; downloadUrl: string; segments?: Array<{ url: string; downloadUrl: string; durationSeconds?: number | null }> }) => {
     if (!playbackHistoryRef.current) {
       const currentState = window.history.state && typeof window.history.state === "object" ? window.history.state : {};
       window.history.pushState({ ...currentState, clerkmeLecturePlayer: true }, "", window.location.href);
       playbackHistoryRef.current = true;
     }
-    setRecordingPlayback(details);
+    setRecordingPlayback({ ...details, activeIndex: 0 });
   }, []);
   const closeRecordingPlayback = useCallback(() => {
     if (playbackHistoryRef.current && window.history.state?.clerkmeLecturePlayer) {
@@ -626,6 +627,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
     if (!joinSession) {
       setRecordingStatus("not_recorded");
       setRecordingUrl("");
+      setRecordingSegments([]);
       setRecordingDownloadUrl("");
       setRecordingExpiresAt(null);
       setRecordingDriveCopyStatus("not_requested");
@@ -647,6 +649,12 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         const recording = data.recording || {};
         setRecordingStatus(typeof recording.status === "string" ? recording.status : "not_recorded");
         setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+        setRecordingSegments(Array.isArray(recording.segments) ? recording.segments.filter((segment: any) => segment && typeof segment.watchUrl === "string" && segment.watchUrl).map((segment: any) => ({
+          recordingId: String(segment.recordingId || ""), segmentNumber: Number(segment.segmentNumber) || 0,
+          status: String(segment.status || "ready"), fileName: String(segment.fileName || ""),
+          durationSeconds: typeof segment.durationSeconds === "number" ? segment.durationSeconds : null,
+          watchUrl: String(segment.watchUrl), downloadUrl: String(segment.downloadUrl || "")
+        })) : []);
         setRecordingDownloadUrl(typeof recording.downloadUrl === "string" ? recording.downloadUrl : "");
         setRecordingExpiresAt(typeof recording.expiresAt === "number" ? recording.expiresAt : null);
         setRecordingDriveCopyStatus(typeof recording.driveCopyStatus === "string" ? recording.driveCopyStatus : "not_requested");
@@ -670,6 +678,22 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
     const interval = window.setInterval(() => void refresh(), 8000);
     return () => { active = false; window.clearInterval(interval); };
   }, [joinSession]);
+
+  const watchLectureRecording = async (lectureId: string, title: string) => {
+    try {
+      const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(lectureId) + "/recording");
+      const recording = data.recording || {};
+      const segments = Array.isArray(recording.segments) ? recording.segments.filter((segment: any) => segment && typeof segment.watchUrl === "string" && segment.watchUrl).map((segment: any) => ({
+        url: String(segment.watchUrl), downloadUrl: String(segment.downloadUrl || ""),
+        durationSeconds: typeof segment.durationSeconds === "number" ? segment.durationSeconds : null
+      })) : [];
+      const url = segments[0]?.url || (typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+      if (!url) throw new Error("This recording is still being saved. Please try again shortly.");
+      openRecordingPlayback({ title, url, downloadUrl: segments[0]?.downloadUrl || String(recording.downloadUrl || ""), segments });
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The recording could not be opened.");
+    }
+  };
 
   const connectHostGoogleDrive = async () => {
     if (joinSession?.role !== "presenter") return;
@@ -722,7 +746,13 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       const refreshed = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording");
       const recording = refreshed.recording || {};
       setRecordingStatus(typeof recording.status === "string" ? recording.status : "not_recorded");
-      setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+        setRecordingUrl(typeof recording.watchUrl === "string" ? recording.watchUrl : "");
+      setRecordingSegments(Array.isArray(recording.segments) ? recording.segments.filter((segment: any) => segment && typeof segment.watchUrl === "string" && segment.watchUrl).map((segment: any) => ({
+        recordingId: String(segment.recordingId || ""), segmentNumber: Number(segment.segmentNumber) || 0,
+        status: String(segment.status || "ready"), fileName: String(segment.fileName || ""),
+        durationSeconds: typeof segment.durationSeconds === "number" ? segment.durationSeconds : null,
+        watchUrl: String(segment.watchUrl), downloadUrl: String(segment.downloadUrl || "")
+      })) : []);
       setRecordingDownloadUrl(typeof recording.downloadUrl === "string" ? recording.downloadUrl : "");
       setRecordingExpiresAt(typeof recording.expiresAt === "number" ? recording.expiresAt : null);
       setRecordingDriveCopyStatus(typeof recording.driveCopyStatus === "string" ? recording.driveCopyStatus : "not_requested");
@@ -1945,8 +1975,8 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
           : filteredSessions.length === 0 ? <div className="lecture-hall-empty-state lecture-hall-filter-empty"><span className="lecture-hall-empty-icon">⌕</span><h3>No lectures match those filters</h3><p>Try another search term or show all lecture sessions.</p><button type="button" className="lecture-hall-outline" onClick={() => { setSessionSearch(""); setSessionStatusFilter("all"); }}>Clear filters</button></div>
           : <div className="lecture-hall-session-groups">
-              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && openRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
-              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => item.recording_url && openRecordingPlayback({ title: item.title, url: item.recording_url, downloadUrl: item.recording_url + "?download=1" })} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => void watchLectureRecording(item.id, item.title)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
+              {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => void watchLectureRecording(item.id, item.title)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
               {past.length > 0 && <section className="lecture-hall-history" id="lecture-hall-history" aria-labelledby="lecture-hall-history-title">
                 <div className="lecture-hall-subheading lecture-hall-history-heading">
                   <div><span className="lecture-hall-eyebrow">SESSION ARCHIVE</span><h3 id="lecture-hall-history-title">Past lectures</h3><p>Choose a lecture to view its recording without leaving this page.</p></div>
@@ -2057,7 +2087,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
                  </div>
                </div>}
                <div className="lecture-hall-recording-actions">
-                {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => openRecordingPlayback({ title: joinSession.title, url: recordingUrl, downloadUrl: recordingDownloadUrl })}>▶ Watch in ClerkMe</button>}
+                {recordingStatus === "ready" && recordingUrl && <button type="button" className="lecture-hall-primary lecture-hall-recording-watch" onClick={() => openRecordingPlayback({ title: joinSession.title, url: recordingSegments[0]?.watchUrl || recordingUrl, downloadUrl: recordingSegments[0]?.downloadUrl || recordingDownloadUrl, segments: recordingSegments.map(segment => ({ url: segment.watchUrl, downloadUrl: segment.downloadUrl, durationSeconds: segment.durationSeconds })) })}>▶ Watch in ClerkMe</button>}
                 {recordingStatus === "ready" && recordingDownloadUrl && <a className="lecture-hall-outline" href={recordingDownloadUrl}>Download video</a>}
                 {recordingStatus === "ready" && joinSession.role === "viewer" && recordingDriveCopyStatus === "completed" && recordingDriveCopyUrl
                   ? <a className="lecture-hall-outline" href={recordingDriveCopyUrl} target="_blank" rel="noreferrer">Open my Drive copy</a>
@@ -2119,8 +2149,8 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
         <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title} data-lecture-hall-dialog="true" tabIndex={-1}>
           <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="lecture-hall-playback-back" onClick={() => closeRecordingPlayback()} aria-label={joinSession ? "Back to the live lecture" : "Back to Lecture Hall"} title={joinSession ? "Back to lecture" : "Back to Lecture Hall"}>←</button></header>
-          <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
-          <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
+          <video key={recordingPlayback.activeIndex || 0} controls playsInline preload="metadata" src={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.url || recordingPlayback.url} onEnded={() => setRecordingPlayback(current => current && current.segments && (current.activeIndex || 0) < current.segments.length - 1 ? { ...current, activeIndex: (current.activeIndex || 0) + 1 } : current)}>Your browser does not support in-app video playback.</video>
+          <footer><span>{recordingPlayback.segments?.length ? "Part " + ((recordingPlayback.activeIndex || 0) + 1) + " of " + recordingPlayback.segments.length + " · Next part plays automatically" : "Secure playback in ClerkMe"}</span><a href={recordingPlayback.segments?.[recordingPlayback.activeIndex || 0]?.downloadUrl || recordingPlayback.downloadUrl}>Download part</a></footer>
         </section>
       </div>}
 
