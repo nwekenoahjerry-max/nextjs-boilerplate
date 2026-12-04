@@ -5573,7 +5573,7 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
   .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="record"]{grid-column:2!important;grid-row:2!important}
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger{grid-column:3!important;grid-row:2!important;justify-self:center!important;width:44px!important;height:42px!important;min-height:42px!important}
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control{grid-column:4!important;grid-row:2!important;justify-self:center!important;width:44px!important;height:42px!important;min-height:42px!important}
-  .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-control="polls"]{display:none!important}
+  .study-rooms-live-shell .study-rooms-rtk-control-group > [data-study-control="polls"]{display:none!important}
   .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-mic-toggle,
   .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-camera-toggle,
   .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-screen-share-toggle,
