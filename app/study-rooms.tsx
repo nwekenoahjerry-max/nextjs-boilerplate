@@ -99,6 +99,9 @@ type RealtimeKitMeeting = {
   };
   self?: {
     id?: string;
+    screenShareEnabled?: boolean;
+    enableScreenShare?: () => Promise<unknown> | unknown;
+    disableScreenShare?: () => Promise<unknown> | unknown;
     userId?: string;
     name?: string;
     roomJoined?: boolean;
@@ -110,8 +113,8 @@ type RealtimeKitMeeting = {
     removeVideoMiddleware?: () => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    on?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string }) => void) => void;
+    off?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string }) => void) => void;
   };
   stores?: {
     create?: (name: string) => Promise<unknown>;
@@ -930,6 +933,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     let uploadedBackgroundObjectUrl: string | null = null;
     let pendingClientError = "";
     let clientErrorHandler: ((event: Event) => void) | null = null;
+    let screenShareUpdateHandler: (() => void) | null = null;
+    let screenShareClickHandler: ((event: Event) => void) | null = null;
+    let screenShareButton: HTMLButtonElement | null = null;
     let extrasCleanup: (() => void) | null = null;
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
@@ -1598,7 +1604,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle size="lg" variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="share"><span class="study-rooms-share-icon-fallback" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M10 8l4 3-4 3"/></svg></span><rtk-screen-share-toggle size="lg" variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="share"><button type="button" id="clerkme-study-share-toggle" class="study-rooms-screen-share-control" aria-label="Share screen" aria-pressed="false" title="Share your screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 8v6M9.5 10.5 12 8l2.5 2.5"/></svg><span>Share</span></button></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle size="lg" variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle size="lg" variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
             '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle size="lg" variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
@@ -1616,6 +1622,55 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         '</nav>'
       ].join("");
       // Match Lecture Hall's large portrait-first participant tile on phones.
+      screenShareButton = content.querySelector("#clerkme-study-share-toggle") as HTMLButtonElement | null;
+      const updateScreenShareButton = () => {
+        if (!screenShareButton) return;
+        const sharing = Boolean(meeting?.self?.screenShareEnabled);
+        screenShareButton.classList.toggle("is-sharing", sharing);
+        screenShareButton.setAttribute("aria-pressed", String(sharing));
+        screenShareButton.setAttribute("aria-label", sharing ? "Stop sharing screen" : "Share screen");
+        screenShareButton.title = sharing ? "Stop sharing your screen" : "Share your screen";
+        const label = screenShareButton.querySelector("span");
+        if (label) label.textContent = sharing ? "Stop" : "Share";
+      };
+      screenShareUpdateHandler = updateScreenShareButton;
+      meeting?.self?.on?.("screenShareUpdate", updateScreenShareButton);
+      screenShareClickHandler = async (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const self = meeting?.self;
+        if (!self || !screenShareButton || screenShareButton.disabled) return;
+        const wasSharing = Boolean(self.screenShareEnabled);
+        const action = wasSharing ? self.disableScreenShare : self.enableScreenShare;
+        if (typeof action !== "function") {
+          setNotice("Screen sharing is unavailable in this meeting. Please reconnect and try again.");
+          return;
+        }
+        screenShareButton.disabled = true;
+        screenShareButton.setAttribute("aria-busy", "true");
+        try {
+          await action.call(self);
+          updateScreenShareButton();
+          setNotice(wasSharing ? "Screen sharing stopped." : "Screen sharing started.");
+        } catch (shareError) {
+          console.warn("[ClerkME Study Rooms] Screen sharing failed.", shareError);
+          const detail = shareError instanceof Error ? shareError.message : String(shareError ?? "");
+          setNotice(/NotAllowedError|permission|denied|cancel/i.test(detail)
+            ? "Screen sharing permission was denied or cancelled. Allow screen capture and try again."
+            : /not supported|unsupported/i.test(detail)
+              ? "Screen sharing is not supported by this browser. Try an up-to-date desktop browser."
+              : "Unable to start screen sharing. Check your meeting permissions and browser support, then try again.");
+        } finally {
+          if (screenShareButton) {
+            screenShareButton.disabled = false;
+            screenShareButton.removeAttribute("aria-busy");
+            updateScreenShareButton();
+          }
+        }
+      };
+      screenShareButton?.addEventListener("click", screenShareClickHandler);
+      updateScreenShareButton();
+
       const studyStageGrid = content.querySelector("rtk-grid") as (HTMLElement & {
         aspectRatio?: string;
         gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
@@ -2098,6 +2153,9 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       videoGuardCleanup?.();
       recordingToolbarButtonRef.current = null;
       if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
+      try { if (screenShareButton && screenShareClickHandler) screenShareButton.removeEventListener("click", screenShareClickHandler); } catch {}
+      try { if (screenShareUpdateHandler) meeting?.self?.off?.("screenShareUpdate", screenShareUpdateHandler); } catch {}
+      screenShareButton = null;
       try { extrasCleanup?.(); } catch {}
       try { moreMenuCleanup?.(); } catch {}
       try { fullscreenCleanup?.(); } catch {}
