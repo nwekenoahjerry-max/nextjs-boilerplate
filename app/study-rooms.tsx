@@ -925,6 +925,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
       size?: "sm" | "md" | "lg" | "xl";
       gap?: number;
+      config?: {
+        config?: Record<string, unknown>;
+        [key: string]: unknown;
+      };
     }) | null = null;
     let participantStageWrap: HTMLElement | null = null;
     let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
@@ -932,12 +936,27 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (!participantGridElement || !participantStageWrap) return;
       const bounds = participantStageWrap.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
-      const autoPortrait = bounds.height > bounds.width * 1.08;
+      const viewportIsPortrait = window.matchMedia("(orientation: portrait)").matches;
+      const stageIsPortrait = bounds.height > bounds.width;
+      const autoPortrait = viewportIsPortrait || stageIsPortrait;
       const portrait = videoLayoutMode === "portrait" || (videoLayoutMode === "auto" && autoPortrait);
-      // Use a portrait tile on phones even when the fixed meeting chrome takes
-      // a little height from the stage. This prevents a shallow landscape tile
-      // from dominating the available space on a portrait handset.
-      participantGridElement.aspectRatio = portrait ? "9:16" : "16:9";
+
+      // RealtimeKit's participant tiles default to object-fit: cover. That crops
+      // the top and bottom of camera frames and is why faces can lose their heads.
+      // Use the supported UI config so each tile renders the entire camera frame.
+      const currentGridConfig = participantGridElement.config ?? {};
+      const currentVideoConfig = currentGridConfig.config ?? {};
+      if (currentVideoConfig.videoFit !== "contain") {
+        participantGridElement.config = {
+          ...currentGridConfig,
+          config: { ...currentVideoConfig, videoFit: "contain" }
+        };
+      }
+
+      // Camera capture commonly arrives as 4:3 landscape or 3:4 portrait.
+      // These roomier ratios preserve head-and-shoulders framing instead of
+      // squeezing portrait cameras into an ultra-tall 9:16 tile.
+      participantGridElement.aspectRatio = portrait ? "3:4" : "4:3";
       participantGridElement.gridSize = { spotlight: "lg", mixed: "lg" };
       participantGridElement.size = "xl";
       participantGridElement.gap = portrait ? 6 : 10;
@@ -1629,7 +1648,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
           '<div class="study-rooms-rtk-view-actions" aria-label="Meeting window controls">',
-            '<button type="button" id="clerkme-workspace-menu" class="study-rooms-workspace-menu" title="Open ClerkMe workspaces" aria-label="Open ClerkMe workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>',
+            '<button type="button" id="clerkme-workspace-menu" class="study-rooms-workspace-menu" title="Open ClerkMe workspaces" aria-label="Open ClerkMe workspace navigation" aria-controls="clerkme-workspace-drawer" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>',
             '<button type="button" id="clerkme-back-to-rooms" class="study-rooms-back-button" title="Leave this room and return to the room list" aria-label="Back to rooms"><span>Back to rooms</span></button>',
             '<button type="button" id="clerkme-rtk-fullscreen" class="study-rooms-fullscreen-button" title="Expand meeting" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><span>Full screen</span></button>',
           '</div>',
