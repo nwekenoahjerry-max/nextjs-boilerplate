@@ -54,14 +54,14 @@ async function readApiResponse(response: Response): Promise<ApiResponse> {
   }
 }
 
-export default function returnToWorkspace() {
+function returnToWorkspace() {
   try { window.sessionStorage.setItem("clerkme:reset-scroll-after-login", "1"); } catch {}
   // Clear the login form's scroll offset before replacing the document.
   window.scrollTo(0, 0);
   window.location.replace("/?welcome=1");
 }
 
-function LoginPage() {
+export default function LoginPage() {
   const buttonRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<AuthMode>("signin");
   const [clientId, setClientId] = useState("");
@@ -119,7 +119,7 @@ function LoginPage() {
           const data = await readApiResponse(response);
           if (!response.ok) throw new Error(data.error || "Google sign-in failed.");
           rememberAuthenticatedSession();
-          window.location.replace("/?welcome=1");
+          returnToWorkspace();
         } catch (e) {
           setGoogleError(e instanceof Error ? e.message : "Google sign-in failed.");
           setBusy(false);
@@ -179,7 +179,7 @@ function LoginPage() {
         setNotice(data.message || "If a verified account exists for this address, a password-reset link has been sent.");
       } else {
         rememberAuthenticatedSession();
-        window.location.replace("/?welcome=1");
+        returnToWorkspace();
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "We could not complete that request.");
