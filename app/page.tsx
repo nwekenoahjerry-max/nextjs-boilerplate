@@ -1925,7 +1925,6 @@ export default function Home() {
               userName={authUser?.name || "Medical student"}
               isActive={active === "rooms"}
               onReturnToWorkspace={() => selectSection("rooms")}
-              onOpenWorkspaceNavigation={openWorkspaceNavigation}
             />
           </div>
         )}
