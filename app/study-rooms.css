@@ -6305,3 +6305,75 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     box-sizing: border-box !important;
   }
 }
+
+
+/* ClerkMe cross-device meeting controls and full-width camera stage.
+   Fixed-size touch targets wrap naturally; they never shrink into cramped tracks. */
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar {
+  display:flex!important; flex-flow:row wrap!important; align-items:center!important;
+  align-content:center!important; justify-content:center!important;
+  gap:12px clamp(14px,2vw,26px)!important; width:100%!important; min-width:0!important;
+  min-height:84px!important; height:auto!important; max-height:none!important;
+  padding:12px clamp(12px,2.6vw,30px) max(12px,env(safe-area-inset-bottom))!important;
+  box-sizing:border-box!important; overflow:visible!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group {display:contents!important}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group > .study-rooms-rtk-control-item,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group > .study-rooms-record-control-item {
+  display:flex!important; flex:0 0 58px!important; align-items:center!important;
+  justify-content:center!important; flex-direction:column!important; gap:4px!important;
+  width:58px!important; min-width:58px!important; max-width:58px!important;
+  height:62px!important; min-height:62px!important; max-height:62px!important;
+  margin:0!important; padding:0!important; box-sizing:border-box!important; overflow:visible!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {
+  display:inline-flex!important; flex:0 0 50px!important; align-items:center!important; justify-content:center!important;
+  width:50px!important; min-width:50px!important; max-width:50px!important;
+  height:50px!important; min-height:50px!important; max-height:50px!important;
+  margin:0!important; padding:0!important; box-sizing:border-box!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-mic-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-camera-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-participants-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-chat-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar rtk-polls-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-screen-share-control,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {
+  display:inline-flex!important; flex:0 0 48px!important; align-items:center!important; justify-content:center!important;
+  width:48px!important; min-width:48px!important; max-width:48px!important;
+  height:48px!important; min-height:48px!important; max-height:48px!important; margin:0!important; box-sizing:border-box!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar [data-study-record-label] {
+  display:block!important; margin:0!important; color:#dce8f5!important;
+  font:750 9px/1.1 "DM Sans",Arial,sans-serif!important; text-align:center!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-stage,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  width:100%!important; max-width:none!important; min-width:0!important; box-sizing:border-box!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+  align-self:stretch!important; flex:1 1 0!important; overflow:hidden!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-stage,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  display:flex!important; flex:1 1 auto!important; height:100%!important; min-height:0!important;
+}
+@media(max-width:760px) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar {gap:10px 14px!important; min-height:104px!important; padding:10px 10px max(12px,env(safe-area-inset-bottom))!important}
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group > .study-rooms-rtk-control-item,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group > .study-rooms-record-control-item {
+    flex-basis:54px!important; width:54px!important; min-width:54px!important; max-width:54px!important; height:58px!important; min-height:58px!important;
+  }
+}
+@media(max-width:380px) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar {gap:8px 10px!important; padding-inline:7px!important}
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group > .study-rooms-rtk-control-item,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar > .study-rooms-rtk-control-group > .study-rooms-record-control-item {flex-basis:50px!important; width:50px!important; min-width:50px!important; max-width:50px!important}
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {flex-basis:46px!important; width:46px!important; min-width:46px!important; max-width:46px!important; height:46px!important; min-height:46px!important}
+}
