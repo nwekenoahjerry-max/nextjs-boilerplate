@@ -2149,7 +2149,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       if (meetingElementRef.current === provider) meetingElementRef.current = null;
       if (provider?.parentElement) provider.parentElement.removeChild(provider);
     };
-  }, [joinSession, meetingRetry]);
+  }, [joinSession, meetingRetry, onOpenWorkspaceNavigation]);
 
 
   const createRoom = async (event: FormEvent<HTMLFormElement>) => {
