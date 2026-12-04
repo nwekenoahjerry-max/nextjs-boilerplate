@@ -204,7 +204,7 @@ function drawStroke(context: CanvasRenderingContext2D, stroke: Stroke, width: nu
   context.restore();
 }
 
-export default function LectureHall({ userName, isActive = true, onOpenWorkspaceNavigation }: { userName: string; isActive?: boolean; onOpenWorkspaceNavigation?: () => void }) {
+export default function LectureHall({ userName, isActive = true }: { userName: string; isActive?: boolean }) {
   const [sessions, setSessions] = useState<LectureSession[]>([]);
   const [sessionSearch, setSessionSearch] = useState("");
   const [sessionStatusFilter, setSessionStatusFilter] = useState<"all" | "live" | "upcoming" | "past">("all");
@@ -1113,7 +1113,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
           '<div class="lecture-hall-live-brand"><img class="lecture-hall-live-brand-mark" src="/clerkme-mark-navy.svg" alt="ClerkMe"/><div><span>CLERKME VIRTUAL LECTURE HALL</span><strong data-live-title></strong></div></div>',
-          '<div class="lecture-hall-live-header-actions"><button type="button" class="lecture-hall-workspace-menu" data-workspace-navigation title="Open ClerkMe workspaces" aria-label="Open ClerkMe workspace navigation" aria-controls="clerkme-workspace-drawer" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button></div>',
+          '<div class="lecture-hall-live-header-actions"><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button></div>',
         '</header>',
         '<main class="lecture-hall-stage-wrap" aria-label="Live lecture video"><rtk-stage class="lecture-hall-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lecture-hall-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage></main>',
         '<nav class="lecture-hall-controlbar" aria-label="Lecture controls">',
@@ -1152,7 +1152,6 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       }
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
-      content.querySelector("[data-workspace-navigation]")?.addEventListener("click", () => onOpenWorkspaceNavigation?.());
       if (joinSession.role === "presenter") {
         const recordButton = content.querySelector("[data-lecture-record-toggle]") as HTMLButtonElement | null;
         recordingToolbarButtonRef.current = recordButton;
@@ -1610,7 +1609,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         if (provider?.parentElement) provider.parentElement.removeChild(provider);
       } catch {}
     };
-  }, [joinSession, leaveLecture, loadSessions, userName, onOpenWorkspaceNavigation]);
+  }, [joinSession, leaveLecture, loadSessions, userName]);
 
   const loadBoard = useCallback(async () => {
     if (!joinSession) return;
