@@ -81,8 +81,9 @@ The recording and per-user Drive-copy schema is introduced in:
 - `migrations/0026_study_room_google_drive_recordings.sql`
 - `migrations/0027_private_r2_recordings.sql`
 - `migrations/0028_recording_drive_copy_versions.sql`
+- `migrations/0029_lecture_hall_rolling_recordings.sql`
 
-Migration 0025 introduces Lecture Hall recording metadata and encrypted Google Drive connections. Migration 0026 extends the Drive recording pipeline to Study Rooms. Migration 0027 adds the seven-day private R2 fields and the Drive-copy job queue. Migration 0028 adds `session_id` so each Drive-copy job is associated with the exact RealtimeKit recording version.
+Migration 0025 introduces Lecture Hall recording metadata, encrypted Google Drive connections and source-download expiry tracking. Migration 0026 extends the pipeline to Study Rooms and includes its source-download expiry tracking. Migration 0027 adds the seven-day private R2 fields and Drive-copy job queue. Migration 0028 adds `session_id` so each Drive-copy job is associated with the exact RealtimeKit recording version. Migration 0029 adds server-managed rolling recording controls and segment tables for both Lecture Hall and Study Rooms.
 
 These migrations are already part of ClerkMe's current production schema. Do not reapply them during this UI/backend deployment.
 
