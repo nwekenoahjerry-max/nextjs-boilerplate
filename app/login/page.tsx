@@ -54,7 +54,14 @@ async function readApiResponse(response: Response): Promise<ApiResponse> {
   }
 }
 
-export default function LoginPage() {
+export default function returnToWorkspace() {
+  try { window.sessionStorage.setItem("clerkme:reset-scroll-after-login", "1"); } catch {}
+  // Clear the login form's scroll offset before replacing the document.
+  window.scrollTo(0, 0);
+  returnToWorkspace();
+}
+
+function LoginPage() {
   const buttonRef = useRef<HTMLDivElement>(null);
   const [mode, setMode] = useState<AuthMode>("signin");
   const [clientId, setClientId] = useState("");
@@ -85,7 +92,7 @@ export default function LoginPage() {
       .then(d => { if (d?.clientId) setClientId(d.clientId); })
       .catch(() => {});
     fetch("/api/auth/me", { cache: "no-store", credentials: "same-origin" })
-      .then(r => { if (r.ok) { rememberAuthenticatedSession(); window.location.replace("/"); } })
+      .then(r => { if (r.ok) { rememberAuthenticatedSession(); returnToWorkspace(); } })
       .catch(() => {});
     const params = new URLSearchParams(window.location.search);
     if (params.get("mode") === "signup") setMode("signup");
