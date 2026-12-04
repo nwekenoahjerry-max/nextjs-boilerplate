@@ -65,22 +65,20 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
     context.env.DB.prepare(
       "SELECT status, drive_web_view_link, error FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
     ).bind(copyType(type), row.provider_recording_id || "", row.owner_id).first<{ status: string; drive_web_view_link: string | null; error: string | null }>(),
-    type === "study_room"
-      ? context.env.DB.prepare(
-        "SELECT s.recording_id, s.segment_number, s.status, s.recording_file_name, s.duration_seconds, s.recording_expires_at, s.recording_r2_key, " +
-        "own.status AS owner_drive_status, own.drive_web_view_link AS owner_drive_url, own.error AS owner_drive_error, " +
-        "mine.status AS my_drive_status, mine.drive_web_view_link AS my_drive_url, mine.error AS my_drive_error " +
-        "FROM study_room_recording_segments s " +
-        "LEFT JOIN recording_drive_copies own ON own.recording_type = 'study_room' AND own.recording_id = s.recording_id AND own.user_id = ? " +
-        "LEFT JOIN recording_drive_copies mine ON mine.recording_type = 'study_room' AND mine.recording_id = s.recording_id AND mine.user_id = ? " +
-        "WHERE s.room_id = ? ORDER BY s.segment_number ASC"
-      ).bind(row.owner_id, user.id, id).all<{
-        recording_id: string; segment_number: number; status: string; recording_file_name: string | null;
-        duration_seconds: number | null; recording_expires_at: number | null; recording_r2_key: string | null;
-        owner_drive_status: string | null; owner_drive_url: string | null; owner_drive_error: string | null;
-        my_drive_status: string | null; my_drive_url: string | null; my_drive_error: string | null;
-      }>()
-      : Promise.resolve({ results: [] })
+    context.env.DB.prepare(
+      "SELECT s.recording_id, s.segment_number, s.status, s.recording_file_name, s.duration_seconds, s.recording_expires_at, s.recording_r2_key, " +
+      "own.status AS owner_drive_status, own.drive_web_view_link AS owner_drive_url, own.error AS owner_drive_error, " +
+      "mine.status AS my_drive_status, mine.drive_web_view_link AS my_drive_url, mine.error AS my_drive_error " +
+      "FROM " + (type === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments") + " s " +
+      "LEFT JOIN recording_drive_copies own ON own.recording_type = ? AND own.recording_id = s.recording_id AND own.user_id = ? " +
+      "LEFT JOIN recording_drive_copies mine ON mine.recording_type = ? AND mine.recording_id = s.recording_id AND mine.user_id = ? " +
+      "WHERE s." + (type === "lecture" ? "lecture_id" : "room_id") + " = ? ORDER BY s.segment_number ASC"
+    ).bind(copyType(type), row.owner_id, copyType(type), user.id, id).all<{
+      recording_id: string; segment_number: number; status: string; recording_file_name: string | null;
+      duration_seconds: number | null; recording_expires_at: number | null; recording_r2_key: string | null;
+      owner_drive_status: string | null; owner_drive_url: string | null; owner_drive_error: string | null;
+      my_drive_status: string | null; my_drive_url: string | null; my_drive_error: string | null;
+    }>()
   ]);
 
   const segments = (segmentRows.results || []).map(segment => {
@@ -165,9 +163,11 @@ export async function requestRecordingDriveCopy(
     return json({ ok: true, status: "completed", driveCopyUrl: row.recording_web_view_link });
   }
 
-  if (type === "study_room") {
+  {
+    const segmentTable = type === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+    const sessionColumn = type === "lecture" ? "lecture_id" : "room_id";
     const segments = await context.env.DB.prepare(
-      "SELECT recording_id FROM study_room_recording_segments WHERE room_id = ? AND status = 'ready' AND recording_r2_key IS NOT NULL AND recording_expires_at > ? ORDER BY segment_number ASC"
+      "SELECT recording_id FROM " + segmentTable + " WHERE " + sessionColumn + " = ? AND status = 'ready' AND recording_r2_key IS NOT NULL AND recording_expires_at > ? ORDER BY segment_number ASC"
     ).bind(id, now).all<{ recording_id: string }>();
     if (segments.results.length) {
       const connection = await getDriveConnection(context.env, user.id);
@@ -178,8 +178,8 @@ export async function requestRecordingDriveCopy(
       let completed = 0;
       for (const segment of segments.results) {
         const existing = await context.env.DB.prepare(
-          "SELECT id, status FROM recording_drive_copies WHERE recording_type = 'study_room' AND recording_id = ? AND user_id = ? LIMIT 1"
-        ).bind(segment.recording_id, user.id).first<{ id: string; status: string }>();
+          "SELECT id, status FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? LIMIT 1"
+        ).bind(copyType(type), segment.recording_id, user.id).first<{ id: string; status: string }>();
         if (existing?.status === "completed") {
           completed++;
           continue;
@@ -194,8 +194,8 @@ export async function requestRecordingDriveCopy(
           ).bind(existing.id).run();
         } else {
           await context.env.DB.prepare(
-            "INSERT INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, 'study_room', ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
-          ).bind(crypto.randomUUID(), segment.recording_id, id, user.id).run();
+            "INSERT INTO recording_drive_copies (id, recording_type, recording_id, session_id, user_id, status, attempts, next_attempt_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'queued', 0, unixepoch(), unixepoch(), unixepoch())"
+          ).bind(crypto.randomUUID(), copyType(type), segment.recording_id, id, user.id).run();
         }
         queued++;
       }
@@ -252,10 +252,12 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
   const rangeHeader = context.request.headers.get("Range");
   const segmentId = new URL(context.request.url).searchParams.get("segment") || "";
 
-  if (type === "study_room" && segmentId) {
+  if (segmentId) {
     if (!/^[a-f0-9-]{36}$/i.test(segmentId)) return json({ error: "The recording segment could not be found." }, 404);
+    const segmentTable = type === "lecture" ? "lecture_recording_segments" : "study_room_recording_segments";
+    const sessionColumn = type === "lecture" ? "lecture_id" : "room_id";
     const segment = await context.env.DB.prepare(
-      "SELECT recording_r2_key, recording_expires_at, recording_file_name, file_size_bytes, status FROM study_room_recording_segments WHERE room_id = ? AND recording_id = ? LIMIT 1"
+      "SELECT recording_r2_key, recording_expires_at, recording_file_name, file_size_bytes, status FROM " + segmentTable + " WHERE " + sessionColumn + " = ? AND recording_id = ? LIMIT 1"
     ).bind(id, segmentId).first<{
       recording_r2_key: string | null; recording_expires_at: number | null; recording_file_name: string | null;
       file_size_bytes: number | null; status: string;
@@ -264,7 +266,7 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
     const r2SegmentReady = segment.status === "ready"
       && Boolean(segment.recording_r2_key)
       && Number(segment.recording_expires_at || 0) > now;
-    const segmentName = (segment.recording_file_name || "ClerkME Study Room recording part").replace(/[\\/\\r\\n"]/g, "_");
+    const segmentName = (segment.recording_file_name || "ClerkME recording part").replace(/[\\/\\r\\n"]/g, "_");
 
     if (r2SegmentReady) {
       const bucket = context.env.RECORDINGS;
@@ -298,8 +300,8 @@ export async function serveRecordingFile(context: AppContext, type: RecordingTyp
     // Once the seven-day private R2 window expires, use the owner's permanent
     // Google Drive archive as the private playback source when it exists.
     const archivedCopy = await context.env.DB.prepare(
-      "SELECT drive_file_id FROM recording_drive_copies WHERE recording_type = 'study_room' AND recording_id = ? AND user_id = ? AND status = 'completed' LIMIT 1"
-    ).bind(segmentId, row.owner_id).first<{ drive_file_id: string | null }>();
+      "SELECT drive_file_id FROM recording_drive_copies WHERE recording_type = ? AND recording_id = ? AND user_id = ? AND status = 'completed' LIMIT 1"
+    ).bind(copyType(type), segmentId, row.owner_id).first<{ drive_file_id: string | null }>();
     if (!archivedCopy?.drive_file_id) {
       return segment.status === "uploading" || segment.status === "retry"
         ? json({ error: "This recording part is still being saved. Please try again shortly." }, 409)
