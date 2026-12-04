@@ -2645,3 +2645,9 @@ html[data-theme="dark"] .lecture-hall-session-join-note {
  .lecture-hall-controlbar .lecture-hall-control-item>rtk-mic-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-camera-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-chat-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-participants-toggle,.lecture-hall-controlbar .lecture-hall-control-item>rtk-pip-toggle,.lecture-hall-controlbar .lecture-hall-record-control,.lecture-hall-controlbar .lecture-hall-more-trigger,.lecture-hall-controlbar .lecture-hall-leave-button{width:39px!important;min-width:39px!important;height:39px!important;min-height:39px!important}
 }
 @media(prefers-reduced-motion:reduce){.study-rooms-sidebar-collapse,.lecture-hall-sidebar-collapse{transition:none!important}}
+
+/* Tablet widths retain the docked sidebar; only phone widths switch to an overlay drawer. */
+@media(min-width:761px) and (max-width:900px){
+ .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar{position:relative!important;inset:auto!important;flex:0 0 clamp(250px,34vw,300px)!important;width:clamp(250px,34vw,300px)!important;min-width:240px!important;max-width:40%!important;height:100%!important;max-height:100%!important;border-radius:11px!important}
+ .lecture-hall-sidebar-collapse{right:calc(clamp(250px,34vw,300px) + 16px)!important}
+}
