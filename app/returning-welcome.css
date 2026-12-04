@@ -2311,3 +2311,36 @@ html[data-theme="dark"] .home-dashboard-refresh .home-progress-copy span { color
     scroll-behavior:auto!important;
   }
 }
+
+
+/* Login-to-Home stability: prevent browser scroll anchoring from moving the
+   newly mounted dashboard as authenticated content and mobile chrome settle. */
+html,
+body {
+  overflow-anchor: none !important;
+}
+html:has(.app-shell.home-overview-shell),
+body:has(.app-shell.home-overview-shell) {
+  scroll-behavior: auto !important;
+}
+.app-shell.home-overview-shell,
+.app-shell.home-overview-shell .main-area,
+.app-shell.home-overview-shell .main-area > .content {
+  overflow-anchor: none !important;
+  scroll-behavior: auto !important;
+}
+.app-shell.home-overview-shell {
+  transform: none !important;
+  animation: none !important;
+}
+@media (max-width: 760px) {
+  .app-shell.home-overview-shell {
+    position: relative;
+    inset: auto;
+    translate: none !important;
+  }
+  .app-shell.home-overview-shell .main-area.home-dashboard-active {
+    transform: none !important;
+    animation: none !important;
+  }
+}
