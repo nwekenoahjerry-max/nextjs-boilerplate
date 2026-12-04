@@ -729,6 +729,8 @@ export default function Home() {
   const [unreadMessageCount, setUnreadMessageCount] = useState(0);
   const [moreOpen, setMoreOpen] = useState(false);
   const [workspaceDrawerOpen, setWorkspaceDrawerOpen] = useState(false);
+  const [workspaceDrawerPortalReady, setWorkspaceDrawerPortalReady] = useState(false);
+  useEffect(() => { setWorkspaceDrawerPortalReady(true); }, []);
   const workspaceDrawerTriggerRef = useRef<HTMLButtonElement>(null);
   const workspaceDrawerCloseRef = useRef<HTMLButtonElement>(null);
   // The Ask launcher is deliberately fixed in its reserved lower-corner space.
@@ -1382,7 +1384,7 @@ export default function Home() {
   return (
     <main className={"app-shell" + (active === "ask" ? " ask-workspace-shell" : active === "overview" ? " home-overview-shell" : "") + (meetingWorkspaceActive ? " meeting-workspace-shell" : "")}>
       <InstallAppPrompt promptEvent={deferredInstallPrompt} onPromptConsumed={() => setDeferredInstallPrompt(null)}/>
-      {meetingWorkspaceActive && typeof document !== "undefined" ? createPortal(<>
+      {meetingWorkspaceActive && workspaceDrawerPortalReady && typeof document !== "undefined" ? createPortal(<>
         {workspaceDrawerOpen && <button type="button" className="workspace-drawer-scrim" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"/>}
         <aside id="clerkme-workspace-drawer" className={"sidebar" + (meetingWorkspaceActive ? " workspace-navigation-drawer" + (workspaceDrawerOpen ? " is-open" : "") : "")} aria-label="ClerkMe workspace navigation" aria-hidden={meetingWorkspaceActive && !workspaceDrawerOpen ? true : undefined} role={meetingWorkspaceActive ? "dialog" : undefined} aria-modal={meetingWorkspaceActive && workspaceDrawerOpen ? true : undefined}>
         <ClerkMeBrand caption="CLINICAL COMPANION" href="#overview" className="workspace-brand" onClick={() => selectSection("overview")}/>
