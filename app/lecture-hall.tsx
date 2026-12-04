@@ -2003,7 +2003,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                  <div>
                    <span className="lecture-hall-eyebrow">HOST RECORDING STORAGE</span>
                    <strong>{driveLoading ? "Checking Google Drive…" : driveConnected ? "Google Drive connected" : "Connect your Google Drive"}</strong>
-                   <p>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe copies lecture videos here only after the presenter manually starts and stops a recording. Students watch in ClerkMe." : "Connect once to keep the permanent master recording in your Drive. Students will not need their own Google Drive."}</p>
+                   <p>{driveConnected ? "Connected as " + (driveEmail || "your Google account") + ". ClerkMe copies lecture videos here only after the presenter manually starts and stops a recording. Students watch in ClerkMe." : "Connect once to keep the permanent master recording in your Drive. Drive receives a copy only after the presenter presses Record and confirms. Students will not need their own Google Drive."}</p>
                    {hostDriveError && <small className="lecture-hall-recording-error">{hostDriveError}</small>}
                  </div>
                  <div className="lecture-hall-host-drive-actions">
