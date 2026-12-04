@@ -1128,6 +1128,68 @@ export default function Home() {
     void checkAuthSession();
   }, [checkAuthSession]);
 
+  // A full-page login redirect can inherit the login form's scroll offset on
+  // mobile browsers. Reset only when returning from a successful sign-in,
+  // before the first workspace paint; never fight the user's later scrolling.
+  useLayoutEffect(() => {
+    try {
+      if (window.sessionStorage.getItem("clerkme:reset-scroll-after-login") !== "1") return;
+      window.sessionStorage.removeItem("clerkme:reset-scroll-after-login");
+      const previousRestoration = window.history.scrollRestoration;
+      window.history.scrollRestoration = "manual";
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => {
+        window.scrollTo(0, 0);
+        window.history.scrollRestoration = previousRestoration;
+      });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+  }, []);
+
+  // Warm the two meeting workspaces during idle time after sign-in. This
+  // downloads their lazy UI chunks and opens CDN connections before a student
+  // taps Study Rooms or Lecture Hall, without mounting either workspace or
+  // starting its network polling in the background.
+  useEffect(() => {
+    if (!authUser?.id) return;
+    let cancelled = false;
+    let idleHandle: number | undefined;
+    let timerHandle: number | undefined;
+    const warmMeetingWorkspaces = () => {
+      if (cancelled) return;
+      const origins = [
+        "https://cdn.jsdelivr.net",
+        "https://unpkg.com",
+        "https://api.realtime.cloudflare.com",
+        "https://rtk-assets.realtime.cloudflare.com"
+      ];
+      for (const origin of origins) {
+        if (document.querySelector('link[rel="preconnect"][href="' + origin + '"]')) continue;
+        const link = document.createElement("link");
+        link.rel = "preconnect";
+        link.href = origin;
+        link.crossOrigin = "anonymous";
+        document.head.appendChild(link);
+      }
+      void Promise.allSettled([loadStudyRooms(), loadLectureHall()]);
+    };
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (callback: () => void, options?: { timeout: number }) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+    if (idleWindow.requestIdleCallback) {
+      idleHandle = idleWindow.requestIdleCallback(warmMeetingWorkspaces, { timeout: 4500 });
+    } else {
+      timerHandle = window.setTimeout(warmMeetingWorkspaces, 1800);
+    }
+    return () => {
+      cancelled = true;
+      if (idleHandle !== undefined) idleWindow.cancelIdleCallback?.(idleHandle);
+      if (timerHandle !== undefined) window.clearTimeout(timerHandle);
+    };
+  }, [authUser?.id]);
+
   // Do not force a scroll reset when authentication completes.
   // The session gate is not a scroll container, so Home should mount at the
   // browser's natural top position without a second scroll/viewport correction.
