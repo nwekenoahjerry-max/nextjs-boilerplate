@@ -1400,7 +1400,7 @@ export default function Home() {
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
           ))}
-          <button type="button" className="nav-item ask-nav-item" onClick={() => selectSection("ask")} aria-label="Ask ClerkME" title="Ask ClerkME" aria-current={active === "ask" ? "page" : undefined}>
+          <button type="button" className="nav-item ask-nav-item" onClick={() => selectSection("ask")} aria-label="Ask ClerkME" title="Ask ClerkME" aria-current={undefined}>
             <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
           </button>
           <div className="nav-section-label nav-section-spaced">MESSAGES</div>
