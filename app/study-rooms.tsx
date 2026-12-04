@@ -928,6 +928,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     }) | null = null;
     let participantStageWrap: HTMLElement | null = null;
     let videoLayoutMode: "auto" | "portrait" | "widescreen" = "auto";
+    let activeSidebarSection = "chat";
+    let sidebarCollapseButton: HTMLButtonElement | null = null;
     const updateParticipantGridLayout = () => {
       if (!participantGridElement || !participantStageWrap) return;
       const bounds = participantStageWrap.getBoundingClientRect();
@@ -1641,27 +1643,44 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         '</main>',
         '<nav class="study-rooms-rtk-controlbar" aria-label="Meeting controls">',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-left">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="mic"><rtk-mic-toggle variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle></div>',
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-main">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="mic"><rtk-mic-toggle variant="button" title="Microphone" aria-label="Microphone"></rtk-mic-toggle><span>Mic</span></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="camera"><rtk-camera-toggle variant="button" title="Camera" aria-label="Camera"></rtk-camera-toggle><span>Camera</span></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle variant="button" title="Chat" aria-label="Chat"></rtk-chat-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="share"><rtk-screen-share-toggle variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle></div>',
+            '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle></div>',
             joinSession.role === "host" ? '<div class="study-rooms-rtk-control-item study-rooms-record-control-item" data-study-control="record"><button type="button" id="clerkme-study-record-toggle" class="study-rooms-record-control" data-recording-active="false" aria-label="Start recording" aria-pressed="false" title="Start recording after informing participants"><span class="study-rooms-record-dot" aria-hidden="true"></span></button><span data-study-record-label>Record</span></div>' : '',
-            '<button type="button" id="clerkme-more-toggle" class="study-rooms-more-trigger" aria-label="More meeting options" aria-haspopup="dialog" aria-expanded="false">',
-              '<span class="study-rooms-more-trigger-icon" aria-hidden="true">•••</span><span>More</span>',
+            '<button type="button" id="clerkme-more-toggle" class="study-rooms-more-trigger" aria-label="More meeting options" title="More meeting options" aria-haspopup="dialog" aria-expanded="false">',
+              '<svg class="study-rooms-more-trigger-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>',
             '</button>',
             '<div id="clerkme-more-menu" class="study-rooms-rtk-more-menu" role="dialog" aria-label="More meeting options" hidden></div>',
-
           '</div>',
           '<div class="study-rooms-rtk-control-group study-rooms-rtk-control-right">',
-            '<div class="study-rooms-rtk-control-item" data-study-control="chat"><rtk-chat-toggle variant="button" title="Messages" aria-label="Messages"></rtk-chat-toggle><span>Chat</span></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="polls"><rtk-polls-toggle variant="button" title="Polls" aria-label="Polls"></rtk-polls-toggle><span>Polls</span></div>',
-            '<div class="study-rooms-rtk-control-item" data-study-control="people"><rtk-participants-toggle variant="button" title="Participants" aria-label="Participants"></rtk-participants-toggle><span>People</span></div>',
+            '<button type="button" id="clerkme-study-leave" class="study-rooms-leave-control" title="Leave study room" aria-label="Leave study room"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 17l5-5-5-5M15 12H3M21 4v16"/></svg></button>',
           '</div>',
         '</nav>'
       ].join("");
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
+      activeSidebarSection = "chat";
+      const stageWrapForSidebar = content.querySelector(".study-rooms-rtk-stage-wrap") as HTMLElement | null;
+      sidebarCollapseButton = document.createElement("button");
+      sidebarCollapseButton.type = "button";
+      sidebarCollapseButton.className = "study-rooms-sidebar-collapse";
+      sidebarCollapseButton.title = "Collapse side panel";
+      sidebarCollapseButton.setAttribute("aria-label", "Collapse side panel");
+      sidebarCollapseButton.hidden = true;
+      sidebarCollapseButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7"/></svg>';
+      sidebarCollapseButton.addEventListener("click", () => {
+        const key = /participant|people/i.test(activeSidebarSection) ? "people" : /poll/i.test(activeSidebarSection) ? "polls" : "chat";
+        const tag = key === "people" ? "rtk-participants-toggle" : key === "polls" ? "rtk-polls-toggle" : "rtk-chat-toggle";
+        const toggle = content.querySelector(`[data-study-control="${key}"] ${tag}`) as HTMLElement | null;
+        toggle?.click();
+      });
+      stageWrapForSidebar?.append(sidebarCollapseButton);
+      content.querySelector("#clerkme-study-leave")?.addEventListener("click", () => void leaveRoom());
       if (joinSession.role === "host") {
         const recordButton = content.querySelector("#clerkme-study-record-toggle") as HTMLButtonElement | null;
         recordingToolbarButtonRef.current = recordButton;
@@ -1887,7 +1906,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       // expose an explicit exit action and preserve the room controls.
 
       const sidebar = content.querySelector("rtk-sidebar") as HTMLElement | null;
-      if (sidebar) sidebar.style.display = "none";
+      if (sidebar) {
+        sidebar.style.display = "none";
+        sidebar.setAttribute("aria-hidden", "true");
+      }
+      content.querySelector("rtk-stage.study-rooms-rtk-stage")?.classList.remove("has-sidebar");
+      if (sidebarCollapseButton) sidebarCollapseButton.hidden = true;
       mountStudyRoomExtras(content, moreMenu);
     };
 
@@ -1925,7 +1949,18 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           break;
       }
       const sidebar = meetingContent?.querySelector("rtk-sidebar") as HTMLElement | null;
-      if (sidebar) sidebar.style.display = states.activeSidebar ? "block" : "none";
+      const stage = meetingContent?.querySelector("rtk-stage.study-rooms-rtk-stage");
+      const sidebarOpen = Boolean(states.activeSidebar);
+      if (typeof states.sidebar === "string" && states.sidebar.trim()) activeSidebarSection = states.sidebar.toLowerCase();
+      if (sidebar) {
+        sidebar.style.display = sidebarOpen ? "block" : "none";
+        sidebar.setAttribute("aria-hidden", String(!sidebarOpen));
+      }
+      stage?.classList.toggle("has-sidebar", sidebarOpen);
+      if (sidebarCollapseButton) {
+        sidebarCollapseButton.hidden = !sidebarOpen;
+        sidebarCollapseButton.setAttribute("aria-expanded", String(sidebarOpen));
+      }
     };
 
     const initialise = async () => {
