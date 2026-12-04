@@ -2667,3 +2667,216 @@ html[data-theme="dark"] .lecture-hall-session-join-note {
 .lecture-hall-join-pending-copy{max-width:340px;margin:0;color:#d0dbea;font-size:12px;line-height:1.7}
 .lecture-hall-join-pending-foot{margin-top:24px;color:#91a7c1;font-size:10px;font-weight:750;letter-spacing:.5px}
 @media(prefers-reduced-motion:reduce){.lecture-hall-join-pending-mark span,.lecture-hall-join-progress span{animation:none}.lecture-hall-join-progress span{width:100%}}
+
+
+/* ClerkMe Lecture Hall — one workspace drawer, full-width video, and
+   predictable meeting controls. The RTK collaboration panel is an overlay. */
+body .meeting-workspace-shell .lecture-hall-live-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+}
+body .meeting-workspace-shell .lecture-hall-live-header-actions {
+  display: flex !important;
+  flex: 0 0 auto !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 9px !important;
+  min-width: 0 !important;
+}
+body .meeting-workspace-shell .lecture-hall-workspace-menu {
+  display: grid !important;
+  flex: 0 0 42px !important;
+  place-items: center !important;
+  width: 42px !important;
+  min-width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  margin: 0 !important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap {
+  position: relative !important;
+  display: flex !important;
+  flex: 1 1 auto !important;
+  align-items: stretch !important;
+  width: 100% !important;
+  height: clamp(420px, 72svh, 900px) !important;
+  min-width: 0 !important;
+  min-height: 380px !important;
+  max-width: 100% !important;
+  max-height: none !important;
+  aspect-ratio: auto !important;
+  overflow: hidden !important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap rtk-stage.lecture-hall-stage {
+  position: relative !important;
+  display: flex !important;
+  flex: 1 1 100% !important;
+  flex-direction: row !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap rtk-grid,
+body .meeting-workspace-shell .lecture-hall-stage-wrap rtk-stage.lecture-hall-stage.has-sidebar > rtk-grid {
+  display: flex !important;
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+}
+body .meeting-workspace-shell .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar {
+  position: absolute !important;
+  inset: 8px 8px 8px auto !important;
+  z-index: 50 !important;
+  flex: none !important;
+  width: min(380px, calc(100% - 16px)) !important;
+  min-width: 0 !important;
+  max-width: calc(100% - 16px) !important;
+  height: auto !important;
+  max-height: none !important;
+  margin: 0 !important;
+  overflow: hidden !important;
+  border-radius: 12px !important;
+}
+body .meeting-workspace-shell .lecture-hall-controlbar {
+  position: relative !important;
+  display: flex !important;
+  flex: 0 0 auto !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: clamp(7px, 1.1vw, 13px) !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 68px !important;
+  padding: 8px 12px !important;
+  overflow: visible !important;
+}
+body .meeting-workspace-shell .lecture-hall-control-group {
+  display: contents !important;
+}
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-record-control-item {
+  display: flex !important;
+  flex: 0 0 48px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 48px !important;
+  min-width: 48px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-mic-toggle,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-camera-toggle,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-screen-share-toggle,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-chat-toggle,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-polls-toggle,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-participants-toggle,
+body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-pip-toggle {
+  display: flex !important;
+  flex: 0 0 46px !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 46px !important;
+  min-width: 46px !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  margin: 0 !important;
+}
+@media (max-width: 900px) {
+  body .meeting-workspace-shell .lecture-hall-stage-wrap {
+    height: clamp(360px, 62svh, 700px) !important;
+    min-height: 320px !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar {
+    inset: 7px 7px 7px auto !important;
+    width: min(360px, calc(100% - 14px)) !important;
+    max-width: calc(100% - 14px) !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    grid-template-rows: repeat(2, 48px) !important;
+    align-items: center !important;
+    justify-items: center !important;
+    gap: 4px 2px !important;
+    min-height: 104px !important;
+    padding: 5px 4px max(5px, env(safe-area-inset-bottom)) !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-record-control-item {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    justify-self: center !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="mic"] { grid-column: 1 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="camera"] { grid-column: 2 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="people"] { grid-column: 3 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="chat"] { grid-column: 4 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="share"] { grid-column: 5 !important; grid-row: 1 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="polls"] { grid-column: 1 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="record"] { grid-column: 2 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar [data-lecture-control="pip"] { grid-column: 3 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-trigger { grid-column: 4 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-leave-button { grid-column: 5 !important; grid-row: 2 !important; }
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-mic-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-camera-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-screen-share-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-chat-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-polls-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-participants-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-control-item > rtk-pip-toggle,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-more-trigger,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-leave-button,
+  body .meeting-workspace-shell .lecture-hall-controlbar .lecture-hall-record-control {
+    width: 40px !important;
+    min-width: 40px !important;
+    height: 40px !important;
+    min-height: 40px !important;
+    margin: 0 !important;
+  }
+}
+@media (max-width: 520px) {
+  body .meeting-workspace-shell .lecture-hall-live-header {
+    min-height: 44px !important;
+    gap: 6px !important;
+    padding: 5px 7px !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-live-header-actions {
+    gap: 5px !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-live-header-actions > button {
+    width: 38px !important;
+    min-width: 38px !important;
+    height: 38px !important;
+    min-height: 38px !important;
+    padding: 4px !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-live-header-actions > button[data-fullscreen] span {
+    display: none !important;
+  }
+  body .meeting-workspace-shell .lecture-hall-stage-wrap {
+    height: clamp(320px, 58svh, 620px) !important;
+    min-height: 300px !important;
+  }
+}
+@media (max-width: 360px) {
+  body .meeting-workspace-shell .lecture-hall-controlbar {
+    gap: 2px 1px !important;
+    padding-inline: 1px !important;
+  }
+}
