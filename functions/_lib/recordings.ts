@@ -131,7 +131,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       status: row.recording_status === "ready" && (readySegments.length > 0 || r2Available || hostDriveAvailable)
         ? "ready"
         : expired && readySegments.length === 0 ? "expired" : row.recording_status,
-      fileName: row.recording_file_name || (readySegments.length ? "ClerkME Study Room recording" : ""),
+      fileName: row.recording_file_name || (readySegments.length ? (type === "lecture" ? "ClerkME Lecture recording" : "ClerkME Study Room recording") : ""),
       watchUrl,
       downloadUrl,
       expiresAt: hostDriveAvailable ? null : row.recording_expires_at,
