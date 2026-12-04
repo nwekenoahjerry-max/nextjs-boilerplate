@@ -1715,10 +1715,10 @@ html[data-theme="dark"] .lecture-hall-question-actions button{color:#9bc9f5!impo
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-chat-toggle,
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-polls-toggle,
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-participants-toggle{
-    width:37px!important;height:36px!important;min-width:37px!important;min-height:36px!important;
+    width:40px!important;height:38px!important;min-width:40px!important;min-height:38px!important;
   }
-  .lecture-hall-controlbar .lecture-hall-control-item>span{font-size:7.5px!important}
-  .lecture-hall-controlbar .lecture-hall-leave-button{min-height:40px!important;font-size:7.5px!important}
+  .lecture-hall-controlbar .lecture-hall-control-item>span{font-size:9px!important}
+  .lecture-hall-controlbar .lecture-hall-leave-button{min-height:40px!important;font-size:8px!important}
   .lecture-hall-presentation-switcher>div:first-child strong{font-size:10px!important}
   .lecture-hall-presentation-mode-actions button{min-width:42px!important;padding:6px 7px!important;font-size:8px!important}
 }
@@ -1729,11 +1729,11 @@ html[data-theme="dark"] .lecture-hall-question-actions button{color:#9bc9f5!impo
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-chat-toggle,
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-polls-toggle,
   .lecture-hall-controlbar .lecture-hall-control-item>rtk-participants-toggle{
-    width:34px!important;height:34px!important;min-width:34px!important;min-height:34px!important;
+    width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important;
   }
-  .lecture-hall-controlbar .lecture-hall-control-item>span{font-size:7px!important}
-  .lecture-hall-controlbar .lecture-hall-more-trigger{font-size:7px!important}
-  .lecture-hall-controlbar .lecture-hall-leave-button{font-size:7px!important;padding:2px!important}
+  .lecture-hall-controlbar .lecture-hall-control-item>span{font-size:8px!important}
+  .lecture-hall-controlbar .lecture-hall-more-trigger{font-size:8px!important}
+  .lecture-hall-controlbar .lecture-hall-leave-button{font-size:8px!important;padding:2px!important}
 }
 @media(max-width:900px) and (max-height:560px){
   .lecture-hall-meeting-card{--lh-switcher-space:58px;--lh-controlbar-space:58px}

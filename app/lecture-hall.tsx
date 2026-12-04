@@ -85,13 +85,40 @@ async function fetchJson(url: string, init: RequestInit = {}, timeoutMs = 15_000
   try {
     const response = await fetch(url, { ...init, credentials: "same-origin", cache: "no-store", signal: controller.signal });
     const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error || "ClerkME could not complete that action.");
+    if (!response.ok) throw new Error(data.code === "DRIVE_NOT_CONNECTED"
+      ? "Google Drive is not connected yet. Approve the Google Drive popup and retry."
+      : data.error || "ClerkME could not complete that action.");
     return data;
   } catch (error) {
     if (controller.signal.aborted) throw new Error("The request took too long. Check your connection and try again.");
     throw error;
   } finally { window.clearTimeout(timer); }
 }
+
+function visibleDialogControls(dialog: HTMLElement) {
+  const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+  return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(element => element.getClientRects().length > 0);
+}
+function trapDialogTab(event: KeyboardEvent, dialog: HTMLElement | null) {
+  if (event.key !== "Tab" || !dialog) return;
+  const controls = visibleDialogControls(dialog);
+  if (!controls.length) {
+    event.preventDefault();
+    dialog.focus();
+    return;
+  }
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timeout = window.setTimeout(() => reject(new Error(message)), timeoutMs);
@@ -182,27 +209,41 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   useEffect(() => {
     if (!recordingPlayback) return;
     const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "contain";
+    const dialog = document.querySelector<HTMLElement>("[data-lecture-hall-dialog]");
+    const controls = dialog ? visibleDialogControls(dialog) : [];
+    (controls[0] || dialog)?.focus();
     const onPopState = () => {
       if (window.history.state?.clerkmeLecturePlayer) return;
       playbackHistoryRef.current = false;
       setRecordingPlayback(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRecordingPlayback();
+      if (event.key === "Escape") {
+        closeRecordingPlayback();
+        return;
+      }
+      trapDialogTab(event, dialog);
     };
     window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [recordingPlayback, closeRecordingPlayback]);
   const [pageError, setPageError] = useState("");
   const [notice, setNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(creating);
+  creatingRef.current = creating;
   const [createTitle, setCreateTitle] = useState("");
   const [createTopic, setCreateTopic] = useState("");
   const [createDescription, setCreateDescription] = useState("");
@@ -240,7 +281,38 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [quizLoading, setQuizLoading] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
   const [quizSubmitting, setQuizSubmitting] = useState(false);
+  const quizSubmittingRef = useRef(quizSubmitting);
+  quizSubmittingRef.current = quizSubmitting;
+
   const [quizCreateOpen, setQuizCreateOpen] = useState(false);
+  useEffect(() => {
+    if (!createOpen && !inviteDialog && !quizCreateOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "contain";
+    const dialog = document.querySelector<HTMLElement>("[data-lecture-hall-dialog]");
+    const controls = dialog ? visibleDialogControls(dialog) : [];
+    (controls[0] || dialog)?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        if (quizCreateOpen && !quizSubmittingRef.current) setQuizCreateOpen(false);
+        else if (inviteDialog) setInviteDialog(false);
+        else if (createOpen && !creatingRef.current) setCreateOpen(false);
+        return;
+      }
+      trapDialogTab(event, dialog);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
+      window.removeEventListener("keydown", onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
+    };
+  }, [createOpen, inviteDialog, quizCreateOpen]);
+
   const [quizTitle, setQuizTitle] = useState("Quick knowledge check");
   const [quizPrompt, setQuizPrompt] = useState("");
   const [quizOptions, setQuizOptions] = useState(["", "", "", ""]);
@@ -405,6 +477,37 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   }, []);
   useEffect(() => { void loadSessions(); }, [loadSessions]);
 
+  const refreshSessionsSilently = useCallback(async () => {
+    if (!isActive || joinSession || document.visibilityState !== "visible") return;
+    try {
+      const data = await fetchJson("/api/lecture-hall");
+      setSessions(Array.isArray(data.sessions) ? data.sessions as LectureSession[] : []);
+      setCanCreate(Boolean(data.canCreate));
+      setProviderReady(Boolean(data.providerReady));
+    } catch {
+      // Keep the last known list visible during a temporary network failure.
+    }
+  }, [isActive, joinSession]);
+  const sessionListVisibleRef = useRef(isActive && !joinSession);
+  useEffect(() => {
+    const listVisible = isActive && !joinSession;
+    if (listVisible && !sessionListVisibleRef.current) void refreshSessionsSilently();
+    sessionListVisibleRef.current = listVisible;
+    if (!listVisible) return;
+    const refreshWhenVisible = () => { void refreshSessionsSilently(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshWhenVisible();
+    };
+    const interval = window.setInterval(refreshWhenVisible, 20_000);
+    window.addEventListener("focus", refreshWhenVisible);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refreshWhenVisible);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [isActive, joinSession, refreshSessionsSilently]);
+
   const loadDriveStatus = useCallback(async () => {
     setDriveLoading(true);
     try {
@@ -414,10 +517,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setDriveClientId(typeof data.clientId === "string" ? data.clientId : "");
       setDriveAccountEmail(typeof data.accountEmail === "string" ? data.accountEmail : "");
     } catch {
-      setDriveConnected(false);
-      setDriveEmail("");
-      setDriveClientId("");
-      setDriveAccountEmail("");
+      // A status request can fail while the user is offline. Keep the last
+      // confirmed connection so transient errors do not trigger needless reauthorisation.
     } finally {
       setDriveLoading(false);
     }
@@ -547,16 +648,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setDriveEmail(connected.email);
         setNotice("Google Drive is connected. ClerkMe can now save your recording copy.");
       }
-      const response = await fetch("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording", {
-        method: "POST", credentials: "same-origin",
+      const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/recording", {
+        method: "POST",
         headers: jsonHeaders(),
         body: JSON.stringify({ action })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (data.code === "DRIVE_NOT_CONNECTED") {
-        throw new Error("Google Drive is not connected yet. Approve the Google Drive popup and retry.");
-      }
-      if (!response.ok) throw new Error(data.error || "The recording action could not be completed.");
+      }, 30_000);
       if (action === "save-to-drive") {
         setRecordingDriveCopyStatus(data.status || "queued");
         if (typeof data.driveCopyUrl === "string") setRecordingDriveCopyUrl(data.driveCopyUrl);
@@ -598,16 +694,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setDriveConnected(true);
         setDriveEmail(connected.email);
       }
-      const response = await fetch("/api/lecture-hall/" + encodeURIComponent(lectureId) + "/recording", {
-        method: "POST", credentials: "same-origin",
+      const data = await fetchJson("/api/lecture-hall/" + encodeURIComponent(lectureId) + "/recording", {
+        method: "POST",
         headers: jsonHeaders(),
         body: JSON.stringify({ action: "save-to-drive" })
-      });
-      const data = await response.json().catch(() => ({}));
-      if (data.code === "DRIVE_NOT_CONNECTED") {
-        throw new Error("Google Drive is not connected yet. Approve the Google Drive popup and retry.");
-      }
-      if (!response.ok) throw new Error(data.error || "The recording could not be copied to Google Drive.");
+      }, 30_000);
       setSessions(current => current.map(session => session.id === lectureId ? {
         ...session,
         recording_drive_copy_status: data.status || "queued",
@@ -1892,7 +1983,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       </div>}
 
       {recordingPlayback && <div className="lecture-hall-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
-        <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
+        <section className="lecture-hall-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title} data-lecture-hall-dialog="true" tabIndex={-1}>
           <header><button type="button" className="lecture-hall-playback-back" onClick={() => closeRecordingPlayback()} aria-label={joinSession ? "Back to the live lecture" : "Back to Lecture Hall"}>{joinSession ? "← Back to lecture" : "← Back to Lecture Hall"}</button><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div></header>
           <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
           <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
@@ -1900,8 +1991,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       </div>}
 
       {createOpen && <div className="lecture-hall-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateOpen(false); }}>
-        <form className="lecture-hall-modal" onSubmit={createLecture}>
-          <header><div><span className="lecture-hall-eyebrow">PLAN YOUR CLASS</span><h2>Create a lecture</h2><p>Set the topic, schedule and class size. You can invite students immediately afterwards.</p></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Close">×</button></header>
+        <form className="lecture-hall-modal" role="dialog" aria-modal="true" aria-labelledby="lecture-hall-create-title" data-lecture-hall-dialog="true" tabIndex={-1} onSubmit={createLecture}>
+          <header><div><span className="lecture-hall-eyebrow">PLAN YOUR CLASS</span><h2 id="lecture-hall-create-title">Create a lecture</h2><p>Set the topic, schedule and class size. You can invite students immediately afterwards.</p></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Close" disabled={creating}>×</button></header>
           <label>Lecture title<input required minLength={3} maxLength={100} value={createTitle} onChange={event => setCreateTitle(event.target.value)} placeholder="e.g. Paediatrics — neonatal jaundice"/></label>
           <label>Topic or unit<input maxLength={100} value={createTopic} onChange={event => setCreateTopic(event.target.value)} placeholder="e.g. Neonatology"/></label>
           <label>Short description<textarea rows={3} maxLength={500} value={createDescription} onChange={event => setCreateDescription(event.target.value)} placeholder="What will students learn?"/></label>
@@ -1912,7 +2003,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       </div>}
 
       {inviteDialog && <div className="lecture-hall-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setInviteDialog(false); }}>
-        <section className="lecture-hall-modal lecture-hall-invite-modal" role="dialog" aria-modal="true" aria-labelledby="lecture-hall-invite-title">
+        <section className="lecture-hall-modal lecture-hall-invite-modal" role="dialog" aria-modal="true" aria-labelledby="lecture-hall-invite-title" data-lecture-hall-dialog="true" tabIndex={-1}>
           <header><div><span className="lecture-hall-eyebrow">SHARE WITH YOUR CLASS</span><h2 id="lecture-hall-invite-title">Lecture invitation</h2><p>{inviteTitle}. Students must sign in to ClerkME before joining.</p></div><button type="button" onClick={() => setInviteDialog(false)} aria-label="Close">×</button></header>
           <label>Invitation link<input readOnly value={inviteUrl} onFocus={event => event.currentTarget.select()} onClick={event => event.currentTarget.select()}/></label>
           <p className="lecture-hall-modal-help">Keep this link private. Anyone who has it can join while the lecture is active and seats remain.</p>
@@ -1922,8 +2013,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       </div>}
 
       {quizCreateOpen && <div className="lecture-hall-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !quizSubmitting) setQuizCreateOpen(false); }}>
-        <form className="lecture-hall-modal lecture-hall-quiz-modal" onSubmit={createQuiz}>
-          <header><div><span className="lecture-hall-eyebrow">LIVE ASSESSMENT</span><h2>Launch a quick quiz</h2><p>Create a single-best-answer question. ClerkME scores student responses automatically.</p></div><button type="button" onClick={() => setQuizCreateOpen(false)} aria-label="Close">×</button></header>
+        <form className="lecture-hall-modal lecture-hall-quiz-modal" role="dialog" aria-modal="true" aria-labelledby="lecture-hall-quiz-title" data-lecture-hall-dialog="true" tabIndex={-1} onSubmit={createQuiz}>
+          <header><div><span className="lecture-hall-eyebrow">LIVE ASSESSMENT</span><h2 id="lecture-hall-quiz-title">Launch a quick quiz</h2><p>Create a single-best-answer question. ClerkME scores student responses automatically.</p></div><button type="button" onClick={() => setQuizCreateOpen(false)} aria-label="Close" disabled={quizSubmitting}>×</button></header>
           <label>Quiz title<input value={quizTitle} onChange={event => setQuizTitle(event.target.value)} required maxLength={100}/></label>
           <section className="lecture-hall-ai-question">
             <div className="lecture-hall-ai-question-heading"><span className="lecture-hall-eyebrow">CLERKME AI QUESTION WRITER</span><h3>Draft a question from your teaching material</h3><p>Upload your slides or notes, or paste text. ClerkMe extracts the source content and creates a draft SBA for you to review before it reaches students.</p></div>
@@ -1942,7 +2033,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <label>Question<textarea rows={3} value={quizPrompt} onChange={event => setQuizPrompt(event.target.value)} required maxLength={800} placeholder="Enter the question for your class…"/></label>
           <div className="lecture-hall-quiz-option-fields">{quizOptions.map((option, index) => <label key={index}><span>Option {String.fromCharCode(65 + index)}</span><input value={option} onChange={event => setQuizOptions(current => current.map((value, i) => i === index ? event.target.value : value))} required maxLength={240} placeholder={"Enter option " + String.fromCharCode(65 + index)}/><input type="radio" name="correctOption" checked={quizCorrect === String(index)} onChange={() => setQuizCorrect(String(index))} aria-label={"Mark option " + String.fromCharCode(65 + index) + " as correct"}/></label>)}</div>
           <label>Quiz duration<select value={quizDuration} onChange={event => setQuizDuration(event.target.value)}><option value="1">1 minute</option><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label>
-          <footer><button type="button" className="lecture-hall-outline" onClick={() => setQuizCreateOpen(false)}>Cancel</button><button type="submit" className="lecture-hall-primary" disabled={quizSubmitting}>{quizSubmitting ? "Launching…" : "Launch quiz"}</button></footer>
+          <footer><button type="button" className="lecture-hall-outline" onClick={() => setQuizCreateOpen(false)} disabled={quizSubmitting}>Cancel</button><button type="submit" className="lecture-hall-primary" disabled={quizSubmitting}>{quizSubmitting ? "Launching…" : "Launch quiz"}</button></footer>
         </form>
       </div>}
     </section>

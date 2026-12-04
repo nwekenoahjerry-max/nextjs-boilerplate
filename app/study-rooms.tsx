@@ -187,6 +187,30 @@ function fetchWithTimeout(url: string, options: RequestInit = {}, timeoutMs = 15
     .finally(() => window.clearTimeout(timeout));
 }
 
+function visibleDialogControls(dialog: HTMLElement) {
+  const selector = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
+  return Array.from(dialog.querySelectorAll<HTMLElement>(selector)).filter(element => element.getClientRects().length > 0);
+}
+function trapDialogTab(event: KeyboardEvent, dialog: HTMLElement | null) {
+  if (event.key !== "Tab" || !dialog) return;
+  const controls = visibleDialogControls(dialog);
+  if (!controls.length) {
+    event.preventDefault();
+    dialog.focus();
+    return;
+  }
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  const active = document.activeElement;
+  if (event.shiftKey && (active === first || active === dialog || !dialog.contains(active))) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && (active === last || active === dialog || !dialog.contains(active))) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timeout = window.setTimeout(() => reject(new Error(message)), timeoutMs);
@@ -402,6 +426,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   const [notice, setNotice] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(creating);
+  creatingRef.current = creating;
   const [joiningRoomId, setJoiningRoomId] = useState("");
   const [endingRoomId, setEndingRoomId] = useState("");
   const [inviteRoomId, setInviteRoomId] = useState("");
@@ -447,21 +473,33 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
   useEffect(() => {
     if (!recordingPlayback) return;
     const previousOverflow = document.body.style.overflow;
+    const previousOverscroll = document.body.style.overscrollBehavior;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
+    document.body.style.overscrollBehavior = "contain";
+    const dialog = document.querySelector<HTMLElement>("[data-study-rooms-dialog]");
+    const controls = dialog ? visibleDialogControls(dialog) : [];
+    (controls[0] || dialog)?.focus();
     const onPopState = () => {
       if (window.history.state?.clerkmeStudyRoomPlayer) return;
       playbackHistoryRef.current = false;
       setRecordingPlayback(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeRecordingPlayback();
+      if (event.key === "Escape") {
+        closeRecordingPlayback();
+        return;
+      }
+      trapDialogTab(event, dialog);
     };
     window.addEventListener("popstate", onPopState);
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
+      document.body.style.overscrollBehavior = previousOverscroll;
       window.removeEventListener("popstate", onPopState);
       window.removeEventListener("keydown", onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, [recordingPlayback, closeRecordingPlayback]);
 
@@ -469,20 +507,28 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     if (!createOpen && !inviteDialogOpen) return;
     const previousOverflow = document.body.style.overflow;
     const previousOverscroll = document.body.style.overscrollBehavior;
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     document.body.style.overflow = "hidden";
     document.body.style.overscrollBehavior = "contain";
+    const dialog = document.querySelector<HTMLElement>("[data-study-rooms-dialog]");
+    const controls = dialog ? visibleDialogControls(dialog) : [];
+    (controls[0] || dialog)?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      if (inviteDialogOpen) setInviteDialogOpen(false);
-      else if (createOpen && !creating) setCreateOpen(false);
+      if (event.key === "Escape") {
+        if (inviteDialogOpen) setInviteDialogOpen(false);
+        else if (createOpen && !creatingRef.current) setCreateOpen(false);
+        return;
+      }
+      trapDialogTab(event, dialog);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       document.body.style.overflow = previousOverflow;
       document.body.style.overscrollBehavior = previousOverscroll;
       window.removeEventListener("keydown", onKeyDown);
+      if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [createOpen, inviteDialogOpen, creating]);
+  }, [createOpen, inviteDialogOpen]);
 
   const [activeRoomId, setActiveRoomId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
@@ -2576,7 +2622,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
 
       {recordingPlayback && <div className="study-rooms-playback-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) closeRecordingPlayback(); }}>
-        <section className="study-rooms-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title}>
+        <section className="study-rooms-playback-modal" role="dialog" aria-modal="true" aria-label={"Recording: " + recordingPlayback.title} data-study-rooms-dialog="true" tabIndex={-1}>
           <header><div><span>CLERKME RECORDING</span><strong>{recordingPlayback.title}</strong></div><button type="button" className="study-rooms-playback-back" onClick={() => closeRecordingPlayback()} aria-label="Back to the live study room">← Back to room</button></header>
           <video controls playsInline preload="metadata" src={recordingPlayback.url}>Your browser does not support in-app video playback.</video>
           <footer><span>Secure playback in ClerkMe</span><a href={recordingPlayback.downloadUrl}>Download recording</a></footer>
@@ -2584,8 +2630,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       </div>}
 
       {createOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget && !creating) setCreateOpen(false); }}>
-        <form className="study-rooms-create-modal" onSubmit={createRoom}>
-          <div className="study-rooms-modal-heading"><div><span className="study-rooms-eyebrow">START SOMETHING TOGETHER</span><h2>Create a study room</h2><p>Set the session details, then share the private invite link.</p></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Close">×</button></div>
+        <form className="study-rooms-create-modal" role="dialog" aria-modal="true" aria-labelledby="study-rooms-create-title" data-study-rooms-dialog="true" tabIndex={-1} onSubmit={createRoom}>
+          <div className="study-rooms-modal-heading"><div><span className="study-rooms-eyebrow">START SOMETHING TOGETHER</span><h2 id="study-rooms-create-title">Create a study room</h2><p>Set the session details, then share the private invite link.</p></div><button type="button" onClick={() => setCreateOpen(false)} aria-label="Close" disabled={creating}>×</button></div>
           <label>Room title<input required minLength={3} maxLength={90} value={createTitle} onChange={event => setCreateTitle(event.target.value)} placeholder="e.g. Paediatrics — neonatal jaundice revision"/></label>
           <label>What is this session about?<textarea maxLength={300} rows={3} value={createDescription} onChange={event => setCreateDescription(event.target.value)} placeholder="Add a topic, agenda or what classmates should prepare…"/></label>
           <div className="study-rooms-form-grid">
@@ -2600,7 +2646,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       </div>}
 
       {inviteDialogOpen && <div className="study-rooms-modal-backdrop" role="presentation" onMouseDown={event => { if (event.target === event.currentTarget) setInviteDialogOpen(false); }}>
-        <section className="study-rooms-create-modal study-rooms-invite-modal" role="dialog" aria-modal="true" aria-labelledby="study-rooms-invite-title">
+        <section className="study-rooms-create-modal study-rooms-invite-modal" role="dialog" aria-modal="true" aria-labelledby="study-rooms-invite-title" data-study-rooms-dialog="true" tabIndex={-1}>
           <div className="study-rooms-modal-heading">
             <div>
               <span className="study-rooms-eyebrow">PRIVATE ROOM INVITATION</span>

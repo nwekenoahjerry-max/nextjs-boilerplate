@@ -3853,16 +3853,16 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
     min-height:46px!important;
   }
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item>span {
-    font-size:7.5px!important;
+    font-size:9px!important;
   }
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item rtk-mic-toggle,
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item rtk-camera-toggle,
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item rtk-chat-toggle,
   .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item rtk-participants-toggle {
-    width:34px!important;
-    height:33px!important;
-    min-width:34px!important;
-    min-height:33px!important;
+    width:38px!important;
+    height:38px!important;
+    min-width:38px!important;
+    min-height:38px!important;
   }
   .study-rooms-live-shell .study-rooms-bottom-dock {
     padding:5px 4px max(5px,env(safe-area-inset-bottom))!important;
@@ -3890,10 +3890,10 @@ html[data-theme="dark"] .study-rooms-hero p{color:#d4e0ed!important}
     grid-template-rows:minmax(40px,auto)!important;
     padding:2px!important;
   }
-  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item {min-height:40px!important}
+  .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item {min-height:42px!important}
   .study-rooms-live-shell .study-rooms-bottom-dock {gap:3px!important;padding:3px!important}
   .study-rooms-live-shell .study-rooms-bottom-dock-actions .study-rooms-dock-button,
-  .study-rooms-live-shell .study-rooms-bottom-dock-actions .study-rooms-record-button {min-height:34px!important}
+  .study-rooms-live-shell .study-rooms-bottom-dock-actions .study-rooms-record-button {min-height:38px!important}
 }
 
 /* Smooth, bounded Create Room and Invitation dialogs on touch and desktop. */
