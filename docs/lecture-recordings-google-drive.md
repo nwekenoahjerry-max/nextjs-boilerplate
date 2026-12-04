@@ -5,7 +5,7 @@
 ClerkMe uses a private Cloudflare R2 bucket named `clerkme-recordings` as a temporary playback buffer for Lecture Hall and Study Rooms.
 
 1. The lecturer or Study Room host starts and stops the recording in the live session. Google Drive is not required to start recording.
-2. RealtimeKit captures the meeting immediately. ClerkMe requests bounded four-minute recording segments for both Lecture Hall and Study Rooms; when a segment is finalised, the signed webhook starts the next segment server-side while the meeting remains live.
+2. RealtimeKit captures the meeting immediately. ClerkMe requests bounded two-minute recording segments for both Lecture Hall and Study Rooms; when a segment is finalised, the signed webhook starts the next segment server-side while the meeting remains live.
 3. The signed `recording.statusUpdate` webhook queues a durable D1 delivery job for each completed segment.
 4. The scheduled `clerkme-lecture-recordings` Worker streams each MP4 segment into the private `RECORDINGS` R2 binding under `recordings/` while the meeting continues. Upload retries run independently of the host's browser connection.
 5. The playback endpoint exposes authorised segments in their original order. ClerkMe's in-app player advances automatically through the segments as one watch session. Each temporary segment is retained for seven days.
