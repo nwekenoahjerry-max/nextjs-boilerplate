@@ -1607,6 +1607,19 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '</div>',
         '</nav>'
       ].join("");
+      // Match Lecture Hall's large portrait-first participant tile on phones.
+      const studyStageGrid = content.querySelector("rtk-grid") as (HTMLElement & {
+        aspectRatio?: string;
+        gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
+        size?: "sm" | "md" | "lg" | "xl";
+        gap?: number;
+      }) | null;
+      if (studyStageGrid) {
+        studyStageGrid.aspectRatio = window.matchMedia("(orientation: portrait)").matches ? "9:16" : "16:9";
+        studyStageGrid.gridSize = { spotlight: "lg", mixed: "lg" };
+        studyStageGrid.size = "xl";
+        studyStageGrid.gap = 8;
+      }
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
       content.querySelector("#clerkme-study-leave")?.addEventListener("click", () => void leaveRoom());
