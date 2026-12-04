@@ -380,7 +380,7 @@ body > aside#clerkme-workspace-drawer.sidebar.workspace-navigation-drawer.is-ope
   visibility:visible!important;pointer-events:auto!important;
 }
 body > button.workspace-drawer-scrim{
-  position:fixed!important;inset:0!important;z-index:2147483000!important;
+  position:fixed!important;inset:0!important;z-index:2147483646!important;
   display:block!important;width:100vw!important;height:100dvh!important;
   margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
   background:rgba(5,20,42,.52)!important;
