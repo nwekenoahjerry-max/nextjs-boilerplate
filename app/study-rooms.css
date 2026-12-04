@@ -5338,3 +5338,33 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control{width:40px!important;min-width:40px!important;height:40px!important;min-height:40px!important;margin:0!important}
  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control-item>span{display:none!important}
 }
+
+
+/* Final meeting-dock polish: consistent icon targets and a distinct host end action. */
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-mic-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-camera-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-screen-share-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-participants-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-chat-toggle,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-polls-toggle {
+  display:flex!important;align-items:center!important;justify-content:center!important;
+  width:44px!important;min-width:44px!important;height:44px!important;min-height:44px!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control.is-end-meeting {
+  background:#dc3545!important;color:#fff!important;border:1px solid rgba(255,255,255,.16)!important;
+  box-shadow:0 5px 16px rgba(220,53,69,.24)!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control.is-end-meeting svg {
+  width:21px!important;height:21px!important;stroke:currentColor!important;stroke-width:1.9!important;
+  fill:none!important;stroke-linecap:round!important;stroke-linejoin:round!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control:not(.is-end-meeting) {
+  background:rgba(255,255,255,.10)!important;color:#fff!important;
+}
+@media(max-width:600px){
+ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-mic-toggle,
+ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-camera-toggle,
+ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-screen-share-toggle,
+ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-participants-toggle,
+ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-rtk-control-item > rtk-chat-toggle {width:40px!important;min-width:40px!important;height:40px!important;min-height:40px!important}
+}
