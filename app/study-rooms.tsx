@@ -1716,11 +1716,17 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         size?: "sm" | "md" | "lg" | "xl";
         gap?: number;
       }) | null;
-      if (studyStageGrid) {
+      const syncStudyGridOrientation = () => {
+        if (!studyStageGrid) return;
         studyStageGrid.aspectRatio = window.matchMedia("(orientation: portrait)").matches ? "9:16" : "16:9";
+      };
+      if (studyStageGrid) {
+        syncStudyGridOrientation();
         studyStageGrid.gridSize = { spotlight: "lg", mixed: "lg" };
         studyStageGrid.size = "xl";
         studyStageGrid.gap = 8;
+        window.addEventListener("orientationchange", syncStudyGridOrientation);
+        window.addEventListener("resize", syncStudyGridOrientation);
       }
       const title = content.querySelector("[data-room-title]");
       if (title) title.textContent = joinSession.title;
@@ -1761,6 +1767,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       fullscreenCleanup = () => {
         document.removeEventListener("fullscreenchange", onFullscreenChange);
         fullscreenButton?.removeEventListener("click", onFullscreenButtonClick);
+        window.removeEventListener("orientationchange", syncStudyGridOrientation);
+        window.removeEventListener("resize", syncStudyGridOrientation);
       };
 
       const moreMenu = content.querySelector(".study-rooms-rtk-more-menu") as HTMLDivElement | null;
