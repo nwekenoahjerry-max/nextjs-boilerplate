@@ -2287,3 +2287,27 @@ html[data-theme="dark"] .home-dashboard-refresh .home-progress-copy span { color
   opacity: 1 !important;
   transform: none !important;
 }
+
+
+/* Keep Home stationary while authenticated workspace content settles. */
+.home-overview-shell {
+  overflow-anchor:none!important;
+  scroll-behavior:auto!important;
+}
+.home-overview-shell .main-area,
+.home-overview-shell .main-area>.content {
+  overflow-anchor:none!important;
+  scroll-behavior:auto!important;
+}
+.home-overview-shell .main-area.home-dashboard-active>.content {
+  animation:none!important;
+  transition:none!important;
+  opacity:1!important;
+  transform:none!important;
+}
+@media(prefers-reduced-motion:reduce) {
+  .home-overview-shell,
+  .home-overview-shell * {
+    scroll-behavior:auto!important;
+  }
+}
