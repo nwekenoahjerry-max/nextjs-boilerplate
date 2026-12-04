@@ -254,9 +254,9 @@ body .meeting-workspace-shell .lecture-hall-stage-wrap .lecture-hall-rtk-sidebar
 
 /* When opened from the in-room More menu, workspace navigation must sit above
    the immersive meeting layer so the drawer is actually reachable. */
-body.meeting-workspace-shell .workspace-drawer-scrim {
+body .meeting-workspace-shell .workspace-drawer-scrim {
   z-index: 10001 !important;
 }
-body.meeting-workspace-shell .sidebar.workspace-navigation-drawer {
+body .meeting-workspace-shell .sidebar.workspace-navigation-drawer {
   z-index: 10002 !important;
 }
