@@ -6492,3 +6492,65 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar .lecture-hal
     transition: none !important;
   }
 }
+
+
+/* Keep the compact lecture toolbar predictable on phones: mic, camera,
+   chat, More and Exit remain visible; secondary actions live in More. */
+@media (max-width: 900px) {
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar {
+    display: grid !important;
+    grid-template-columns: repeat(5, minmax(0,1fr)) !important;
+    grid-template-rows: minmax(58px,auto) !important;
+    align-items: center !important;
+    justify-items: stretch !important;
+    gap: 2px !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-control-devices,
+  .lecture-hall-live-workspace.is-live .lecture-hall-control-main,
+  .lecture-hall-live-workspace.is-live .lecture-hall-control-exit {
+    display: contents !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar [data-lecture-control="mic"] {
+    grid-column: 1 !important;
+    grid-row: 1 !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar [data-lecture-control="camera"] {
+    grid-column: 2 !important;
+    grid-row: 1 !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar [data-lecture-control="chat"] {
+    grid-column: 3 !important;
+    grid-row: 1 !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar .lecture-hall-more-trigger {
+    grid-column: 4 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 48px !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar .lecture-hall-leave-button {
+    grid-column: 5 !important;
+    grid-row: 1 !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 44px !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar .lecture-hall-control-item {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 50px !important;
+    padding: 2px !important;
+  }
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar .lecture-hall-control-item > rtk-mic-toggle,
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar .lecture-hall-control-item > rtk-camera-toggle,
+  .lecture-hall-live-workspace.is-live .lecture-hall-controlbar .lecture-hall-control-item > rtk-chat-toggle {
+    display: inline-flex !important;
+    width: 40px !important;
+    height: 38px !important;
+    min-width: 40px !important;
+    min-height: 38px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+}
