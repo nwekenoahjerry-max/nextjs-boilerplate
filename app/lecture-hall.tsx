@@ -1021,7 +1021,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let presenterStageJoinPromise: Promise<void> | null = null;
 
     const updateSetupStatus = (message: string) => {
-      const status = content?.querySelector("[data-lecture-setup-status]");
+      // The pre-join action lives outside the RealtimeKit provider so it
+      // remains visible even if the provider fails to render its light DOM.
+      const status = meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay [data-lecture-setup-status]");
       if (status) status.textContent = message;
     };
     const updateSetupError = (message: string) => {
@@ -1101,9 +1103,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     };
     presenterStageJoinRef.current = ensurePresenterOnStage;
     const renderSetup = () => {
-      if (!content || !meeting) return;
-      if (renderedState === "setup" && content.querySelector(".lecture-hall-device-setup")) return;
+      const mount = meetingMountRef.current;
+      if (!content || !meeting || !mount) return;
+      if (renderedState === "setup" && mount.querySelector(".lecture-hall-prejoin-overlay")) return;
       renderedState = "setup";
+      mount.querySelector(".lecture-hall-prejoin-overlay")?.remove();
+      // Keep the RealtimeKit provider's content clear while the independent
+      // ClerkMe entry overlay sits above it as a sibling in the mount.
       content.replaceChildren();
 
       // Keep the entry action independent of RealtimeKit's setup-screen
@@ -1111,7 +1117,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       // the presenter joins the stage and enables the camera. A device preview
       // must never block the signalling/session join.
       const wrap = document.createElement("section");
-      wrap.className = "lecture-hall-device-setup";
+      wrap.className = "lecture-hall-device-setup lecture-hall-prejoin-overlay";
       const copy = document.createElement("div");
       copy.className = "lecture-hall-setup-copy";
       const eyebrow = document.createElement("span");
@@ -1210,7 +1216,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setupActions.className = "lecture-hall-setup-actions";
       setupActions.append(status, setupButton);
       wrap.append(copy, setupActions);
-      content.append(wrap);
+      mount.append(wrap);
       updateSetupStatus(
         getSocketConnectionState() === "connected"
           ? "Secure connection ready. Select " + (joinSession.role === "presenter" ? "Start lecture" : "Join lecture") + " to enter."
@@ -1219,16 +1225,19 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     };
     const renderWaiting = () => {
       if (!content || renderedState === "waiting") return;
+      meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
       renderedState = "waiting";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">◷</span><h2>Waiting for the lecturer</h2><p>Your request has been received. The lecturer will admit you when the stage is ready.</p></section>';
     };
     const renderEnded = () => {
       if (!content || renderedState === "ended") return;
+      meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
       renderedState = "ended";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">✓</span><h2>This lecture has ended</h2><p>You can return to the Lecture Hall to review other sessions.</p></section>';
     };
     const renderJoined = () => {
       if (!content || !provider || renderedState === "joined") return;
+      meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
       renderedState = "joined";
       const initPresentationStore = async () => {
         if (!meeting?.stores?.create || presentationStoreRef.current) return;
