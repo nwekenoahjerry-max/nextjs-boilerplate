@@ -1925,19 +1925,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       </div> : !joinSession ? <>
         <header className="lecture-hall-hero">
           <div className="lecture-hall-hero-copy">
-            <span className="lecture-hall-eyebrow">CLERKME · LIVE LEARNING</span>
-            <h1>Virtual Lecture Hall</h1>
-            <p>A focused teaching space for live lectures, shared blackboards, class questions and quick knowledge checks — all inside ClerkME.</p>
+            <span className="lecture-hall-eyebrow">LIVE LEARNING</span>
+            <h1>Lecture Hall</h1>
+            <p>Teach live, share a board and quiz your class.</p>
             <div className="lecture-hall-hero-actions">
-              {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create a lecture</button>}
-              <a className="lecture-hall-outline" href="#lecture-hall-history">Past lectures <span aria-hidden="true">↓</span></a>
-              <span className="lecture-hall-capacity"><i/> Up to 100 participants per lecture</span>
+              {canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create lecture</button>}
+              <span className="lecture-hall-capacity"><i/> Up to 100 participants</span>
             </div>
-          </div>
-          <div className="lecture-hall-hero-art" aria-hidden="true">
-            <div className="lecture-hall-art-board"><span>LIVE LECTURE</span><strong>Clinical learning,<br/>together.</strong><i/><i/><i/></div>
-            <div className="lecture-hall-art-avatar avatar-a">L</div><div className="lecture-hall-art-avatar avatar-b">S</div><div className="lecture-hall-art-avatar avatar-c">+</div>
-            <div className="lecture-hall-art-orbit orbit-a"/><div className="lecture-hall-art-orbit orbit-b"/>
           </div>
         </header>
 
@@ -1945,7 +1939,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         <div className="lecture-hall-stat-grid" aria-label="Lecture overview">
           <article><span className="lecture-hall-stat-icon" aria-hidden="true">◉</span><div><strong>{allLive.length}</strong><span>Live now</span></div></article>
           <article><span className="lecture-hall-stat-icon" aria-hidden="true">▣</span><div><strong>{allUpcoming.length}</strong><span>Upcoming</span></div></article>
-          <article><span className="lecture-hall-stat-icon" aria-hidden="true">♧</span><div><strong>{sessions.length}</strong><span>Total sessions</span></div></article>
+          <article><span className="lecture-hall-stat-icon" aria-hidden="true">✓</span><div><strong>{allPast.length}</strong><span>Past</span></div></article>
         </div>
 
 
@@ -1955,7 +1949,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         {!providerReady && <div className="lecture-hall-setup-alert"><strong>Live lectures are temporarily unavailable.</strong><p>You can still browse scheduled and past lectures. Please try again shortly.</p></div>}
 
         <div className="lecture-hall-section-heading">
-          <div><span className="lecture-hall-eyebrow">YOUR CLASSROOMS</span><h2>Lectures and sessions</h2><p>Create and lead your own lecture, or join a class shared by another ClerkME member.</p></div>
+          <div><h2>Sessions</h2></div>
           <div className="lecture-hall-heading-actions">
             <button type="button" className="lecture-hall-outline lecture-hall-refresh" onClick={() => void loadSessions()} disabled={loading} aria-label="Refresh lectures"><LectureHallIcon name="refresh"/> <span>Refresh</span></button>
           </div>
@@ -1976,15 +1970,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <button type="button" className={sessionStatusFilter === "past" ? "is-active" : ""} aria-pressed={sessionStatusFilter === "past"} onClick={() => setSessionStatusFilter("past")}>Past <span>{allPast.length}</span></button>
           </div>
         </div>}
-        {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading your lecture hall…</strong></div>
-          : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>Your lecture hall is ready</h3><p>{canCreate ? "Create a lecture and share the invitation link with your class." : "When a lecturer shares an invitation with you, the session will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>Create your first lecture</button>}</div>
-          : filteredSessions.length === 0 ? <div className="lecture-hall-empty-state lecture-hall-filter-empty"><span className="lecture-hall-empty-icon">⌕</span><h3>No lectures match those filters</h3><p>Try another search term or show all lecture sessions.</p><button type="button" className="lecture-hall-outline" onClick={() => { setSessionSearch(""); setSessionStatusFilter("all"); }}>Clear filters</button></div>
+        {loading ? <div className="lecture-hall-empty-state"><span className="lecture-hall-spinner"/><strong>Loading lectures…</strong></div>
+          : sessions.length === 0 ? <div className="lecture-hall-empty-state"><span className="lecture-hall-empty-icon">▣</span><h3>No lectures yet</h3><p>{canCreate ? "Create a lecture to invite your class." : "Lectures shared with you will appear here."}</p>{canCreate && <button type="button" className="lecture-hall-primary" onClick={() => setCreateOpen(true)}>＋ Create lecture</button>}</div>
+          : filteredSessions.length === 0 ? <div className="lecture-hall-empty-state lecture-hall-filter-empty"><span className="lecture-hall-empty-icon">⌕</span><h3>No lectures found</h3><p>Try another search or clear the filters.</p><button type="button" className="lecture-hall-outline" onClick={() => { setSessionSearch(""); setSessionStatusFilter("all"); }}>Clear filters</button></div>
           : <div className="lecture-hall-session-groups">
               {live.length > 0 && <section><div className="lecture-hall-subheading"><h3>Happening now</h3><span>{live.length} live</span></div><div className="lecture-hall-session-grid">{live.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => void watchLectureRecording(item.id, item.title)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
               {upcoming.length > 0 && <section><div className="lecture-hall-subheading"><h3>Coming up</h3><span>{upcoming.length} scheduled</span></div><div className="lecture-hall-session-grid">{upcoming.map(item => <LectureSessionCard key={item.id} session={item} onJoin={() => void joinLecture(item.id)} onInvite={() => void renewInvite(item)} onSaveRecording={() => void saveLectureRecordingToDrive(item.id)} onWatchRecording={() => void watchLectureRecording(item.id, item.title)} savingCopy={driveCopyBusyId === item.id} busy={joinBusyId === item.id}/>)}</div></section>}
               {past.length > 0 && <section className="lecture-hall-history" id="lecture-hall-history" aria-labelledby="lecture-hall-history-title">
                 <div className="lecture-hall-subheading lecture-hall-history-heading">
-                  <div><span className="lecture-hall-eyebrow">SESSION ARCHIVE</span><h3 id="lecture-hall-history-title">Past lectures</h3><p>Choose a lecture to view its recording without leaving this page.</p></div>
+                  <div><h3 id="lecture-hall-history-title">Past lectures</h3></div>
                   <label className="lecture-hall-history-picker"><span>Select a past lecture</span>
                     <select value={selectedPastLecture?.id || ""} onChange={event => setSelectedPastLectureId(event.target.value)} aria-label="Select a past lecture">
                       {past.map(item => <option key={item.id} value={item.id}>{item.title} · {new Date(item.ends_at * 1000).toLocaleDateString("en-GB")}</option>)}
@@ -2014,7 +2008,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
 
 
-                <p className="lecture-hall-footnote">Use fictional or de-identified cases only. Do not share patient-identifiable information during lectures or in chat.</p>
+                <p className="lecture-hall-footnote">Use fictional or de-identified cases only.</p>
       </> : <div className="lecture-hall-live-workspace">
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
