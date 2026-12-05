@@ -726,11 +726,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   };
 
   const loadAttendance = useCallback(async () => {
-    if (!joinSession || joinSession.role !== "presenter") return;
+    if (!joinSession) return;
     setAttendeesLoading(true);
     try {
-      const data = await requestJson<{ attendees?: Attendee[] }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/attendance");
+      const data = await requestJson<{ attendees?: Attendee[]; isLecturer?: boolean }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/attendance");
       setAttendees(Array.isArray(data.attendees) ? data.attendees : []);
+      setAttendanceIsLecturer(Boolean(data.isLecturer));
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The attendance register could not be loaded.");
     } finally {
@@ -739,7 +740,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   }, [joinSession]);
 
   useEffect(() => {
-    if (joinSession && meetingState === "joined" && activeTool === "people" && joinSession.role === "presenter") void loadAttendance();
+    if (joinSession && meetingState === "joined" && activeTool === "people") void loadAttendance();
   }, [joinSession, meetingState, activeTool, loadAttendance]);
 
   const exportAttendance = () => {
