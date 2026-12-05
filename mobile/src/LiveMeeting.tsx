@@ -42,6 +42,12 @@ function MeetingClient({ authToken, title }: Props) {
     return () => { active = false; };
   }, [authToken, initMeeting]);
 
+  useEffect(() => {
+    if (!meeting) return;
+    const activeMeeting = meeting;
+    return () => { void activeMeeting.leave?.(); };
+  }, [meeting]);
+
   if (initialisationError) {
     return (
       <View style={styles.statePanel}>

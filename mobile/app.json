@@ -45,9 +45,6 @@
       "@cloudflare/realtimekit-react-native",
       "@cloudflare/react-native-webrtc"
     ],
-    "extra": {
-      "apiUrl": "https://clerkme.com.ng",
-      "eas": { "projectId": "REPLACE_WITH_EAS_PROJECT_ID" }
-    }
+    "extra": { "apiUrl": "https://clerkme.com.ng" }
   }
 }

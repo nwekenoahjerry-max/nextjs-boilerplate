@@ -3,7 +3,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -293,12 +292,6 @@ export default function App() {
     }
   }, [accessToken]);
 
-  const visibleTitle = useMemo(() => {
-    if (screen === "study-rooms") return "Study Rooms";
-    if (screen === "lecture-hall") return "Lecture Hall";
-    return "Your learning space";
-  }, [screen]);
-
   if (booting) {
     return (
       <SafeAreaProvider>
@@ -317,6 +310,37 @@ export default function App() {
       <SafeAreaProvider>
         <StatusBar barStyle="light-content" backgroundColor={NAVY} />
         <LoginScreen onLogin={signIn} />
+      </SafeAreaProvider>
+    );
+  }
+
+  if (screen === "learning") {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.learningScreen} edges={["top"]}>
+          <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+          <View style={styles.subHeader}>
+            <Pressable onPress={() => setScreen("home")}><Text style={styles.backText}>‹  ClerkMe</Text></Pressable>
+            <Text style={styles.subHeaderTitle}>Learning workspace</Text>
+            <View style={{ width: 58 }} />
+          </View>
+          <WebView
+            source={{ uri: "https://clerkme.com.ng" }}
+            originWhitelist={["https://*"]}
+            javaScriptEnabled
+            domStorageEnabled
+            sharedCookiesEnabled
+            thirdPartyCookiesEnabled
+            startInLoadingState
+            renderLoading={() => (
+              <View style={styles.webLoading}>
+                <ActivityIndicator color={BLUE} />
+                <Text style={styles.roomHost}>Opening learning workspace…</Text>
+              </View>
+            )}
+          />
+          <Text style={styles.webNote}>Sign in to the website inside this view to access your full learning workspace.</Text>
+        </SafeAreaView>
       </SafeAreaProvider>
     );
   }
@@ -553,6 +577,9 @@ const styles = StyleSheet.create({
   meetingTitle: { color: "#FFFFFF", fontSize: 14, fontWeight: "800", marginTop: 4 },
   leaveButton: { backgroundColor: "#A72929", paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, marginLeft: 10 },
   leaveButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
+  learningScreen: { flex: 1, backgroundColor: "#FFFFFF" },
+  subHeader: { height: 52, backgroundColor: "#FFFFFF", flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: "#E6ECF4" },
+  subHeaderTitle: { color: NAVY, fontWeight: "800", fontSize: 13 },
   webLoading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
   webNote: { padding: 7, backgroundColor: "#FFFFFF", color: "#75849A", fontSize: 9, textAlign: "center" },
 });
