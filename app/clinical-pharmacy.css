@@ -297,3 +297,41 @@
 .cp-mas-providers b { color: #1e466f; font-size: 10px; letter-spacing: .04em; }
 :root[data-theme="dark"] .cp-mas-providers span { border-color: #3a4b61; color: #b7c7db; background: #1a2a40; }
 :root[data-theme="dark"] .cp-mas-providers b { color: #e0edfc; }
+
+
+.cp-auth-status { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; padding: 10px 11px; border: 1px solid #ead9b7; border-radius: 9px; background: #fffbf3; }
+.cp-auth-status span { color: #805d22; font-size: 10px; font-weight: 900; letter-spacing: .06em; }
+.cp-auth-status small { color: #75664a; font-size: 10px; line-height: 1.55; }
+.cp-qr-provider-action { display: grid; gap: 8px; margin-top: 10px; padding: 12px; border: 1px solid #cbdced; border-radius: 10px; background: #f4f8fd; }
+.cp-qr-provider-action > strong { color: #244d7a; font-size: 11px; }
+.cp-qr-provider-action p { max-height: none; margin: 0; color: #62758e; font-size: 10px; line-height: 1.55; }
+.cp-qr-provider-action button { justify-self: start; padding: 8px 10px; border: 1px solid #cbd9e8; border-radius: 8px; color: #254c77; background: #fff; font-size: 10px; font-weight: 800; cursor: pointer; }
+.cp-qr-provider-action a,.cp-verifyng-panel a,.cp-mas-sms-link { display: inline-flex; align-items: center; justify-self: start; gap: 7px; color: #234f80; font-size: 11px; font-weight: 800; text-decoration: none; }
+.cp-qr-provider-action a:hover,.cp-verifyng-panel a:hover,.cp-mas-sms-link:hover { text-decoration: underline; }
+.cp-verifyng-panel { padding: 18px 20px; border: 1px solid #cbdced; border-radius: 14px; background: #f4f8fd; }
+.cp-verifyng-panel h3 { margin: 4px 0 6px; color: #1f3f64; font-size: 15px; font-weight: 850; }
+.cp-verifyng-panel p { max-width: 900px; margin: 0 0 10px; color: #5c718b; font-size: 11px; line-height: 1.7; }
+.cp-verifyng-panel small { display: block; max-width: 920px; margin-top: 9px; color: #76859a; font-size: 10px; line-height: 1.6; }
+.cp-mas-entry { display: grid; gap: 8px; margin-top: 15px; padding-top: 14px; border-top: 1px solid #dce6f1; }
+.cp-mas-entry label { margin: 2px 0 0; color: #405a78; font-size: 10px; font-weight: 800; }
+.cp-mas-entry select,.cp-mas-entry input { width: min(100%, 440px); min-height: 40px; padding: 9px 11px; border: 1px solid #d5e0ec; border-radius: 9px; outline: none; color: #263c56; background: #fff; font: inherit; font-size: 11px; }
+.cp-mas-entry select:focus,.cp-mas-entry input:focus { border-color: #7e9fc4; box-shadow: 0 0 0 3px rgba(61,105,153,.1); }
+.cp-mas-entry > small { max-width: 700px; color: #73839a; font-size: 10px; line-height: 1.6; }
+.cp-mas-sms-link { padding: 9px 11px; border: 1px solid #cbd9e8; border-radius: 8px; background: #fff; }
+:root[data-theme="dark"] .cp-auth-status { border-color: #5b4b31; background: #2c261d; }
+:root[data-theme="dark"] .cp-auth-status span { color: #edd49f; }
+:root[data-theme="dark"] .cp-auth-status small { color: #c9b995; }
+:root[data-theme="dark"] .cp-qr-provider-action { border-color: #354861; background: #142239; }
+:root[data-theme="dark"] .cp-qr-provider-action > strong { color: #d5e4f5; }
+:root[data-theme="dark"] .cp-qr-provider-action p { color: #aebdd0; }
+:root[data-theme="dark"] .cp-qr-provider-action button,:root[data-theme="dark"] .cp-mas-sms-link { border-color: #3a4b61; color: #d3e1f2; background: #1b2b41; }
+:root[data-theme="dark"] .cp-verifyng-panel { border-color: #354861; background: #142239; }
+:root[data-theme="dark"] .cp-verifyng-panel h3,:root[data-theme="dark"] .cp-verifyng-panel a,:root[data-theme="dark"] .cp-qr-provider-action a,:root[data-theme="dark"] .cp-mas-sms-link { color: #c3dcf7; }
+:root[data-theme="dark"] .cp-verifyng-panel p,:root[data-theme="dark"] .cp-verifyng-panel small,:root[data-theme="dark"] .cp-mas-entry > small { color: #aab8cb; }
+:root[data-theme="dark"] .cp-mas-entry { border-color: #29384d; }
+:root[data-theme="dark"] .cp-mas-entry label { color: #b7c7db; }
+:root[data-theme="dark"] .cp-mas-entry select,:root[data-theme="dark"] .cp-mas-entry input { border-color: #3a4b61; color: #e7edf7; background: #0b1524; }
+@media (max-width: 640px) {
+  .cp-verifyng-panel { padding: 15px; }
+  .cp-mas-entry select,.cp-mas-entry input { width: 100%; }
+}
