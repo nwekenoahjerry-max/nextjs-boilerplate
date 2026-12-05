@@ -45,7 +45,6 @@ import { useAppearance } from "../components/theme-provider";
 import ClerkMeBrand from "../components/clerkme-brand";
 import type { UnitClerkingFramework } from "../lib/unit-clerking";
 import "./home-quick-actions.css";
-import "./android-app-download.css";
 import "./workspace-navigation.css";
 
 
@@ -200,41 +199,90 @@ function SessionCheckOverlay({ error, onRetry, signInRequired = false, returning
 }
 
 
-const ANDROID_APP_DOWNLOAD_READY = false;
-const ANDROID_APP_DOWNLOAD_URL = "https://github.com/nwekenoahjerry-max/nextjs-boilerplate/releases/download/clerkme-android-v0.4.0/ClerkMe-Android-v0.4.0.apk";
+type ClerkMeInstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
 
-function AndroidAppDownloadButton({ variant }: { variant: "hero" | "settings" }) {
-  if (!ANDROID_APP_DOWNLOAD_READY) {
-    return (
-      <div className={`android-app-download android-app-download-${variant} android-app-download-pending`} role="status" aria-live="polite">
-        <span className="android-app-download-icon" aria-hidden="true">…</span>
-        <span className="android-app-download-copy">
-          <strong>Android app coming soon</strong>
-          <small>We are completing the standalone release checks.</small>
-        </span>
-      </div>
+function InstallAppAction({ promptEvent, onPromptConsumed }: { promptEvent: ClerkMeInstallPromptEvent | null; onPromptConsumed: () => void }) {
+  const [installed, setInstalled] = useState(false);
+  const [showInstructions, setShowInstructions] = useState(false);
+  const [platform, setPlatform] = useState<"ios" | "android" | "desktop">("desktop");
+
+  useEffect(() => {
+    const standalone = window.matchMedia("(display-mode: standalone)");
+    const checkInstalled = () => setInstalled(
+      standalone.matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
     );
-  }
+    const onInstalled = () => {
+      setInstalled(true);
+      setShowInstructions(false);
+    };
+    checkInstalled();
+    standalone.addEventListener("change", checkInstalled);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      standalone.removeEventListener("change", checkInstalled);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const showManualInstructions = () => {
+    const userAgent = navigator.userAgent;
+    const isAppleMobile = /iphone|ipad|ipod/i.test(userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (isAppleMobile) setPlatform("ios");
+    else if (/android/i.test(userAgent)) setPlatform("android");
+    else setPlatform("desktop");
+    setShowInstructions(true);
+  };
+
+  const install = async () => {
+    if (!promptEvent) {
+      showManualInstructions();
+      return;
+    }
+    onPromptConsumed();
+    try {
+      await promptEvent.prompt();
+      const choice = await promptEvent.userChoice;
+      if (choice.outcome === "accepted") setInstalled(true);
+      else showManualInstructions();
+    } catch {
+      showManualInstructions();
+    }
+  };
+
+  if (installed) return null;
+
   return (
-    <a
-      className={`android-app-download android-app-download-${variant}`}
-      href={ANDROID_APP_DOWNLOAD_URL}
-      download="ClerkMe-Android-v0.4.0.apk"
-      aria-label="Download the ClerkMe Android app"
-    >
-      <span className="android-app-download-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 3v12" />
-          <path d="m7 10 5 5 5-5" />
-          <path d="M4 20h16" />
+    <section className="account-install-action" aria-label="Install ClerkMe web app">
+      <span className="account-install-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 16V3M7 8l5-5 5 5" />
+          <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
         </svg>
       </span>
-      <span className="android-app-download-copy">
-        <strong>Download Android app</strong>
-        <small>ClerkMe for Android · APK</small>
+      <span className="account-install-copy">
+        <strong>Install ClerkMe web app</strong>
+        <small>Add the browser version to your device home screen for quick access.</small>
       </span>
-      <span className="android-app-download-arrow" aria-hidden="true">↓</span>
-    </a>
+      <button
+        type="button"
+        className="account-install-button"
+        onClick={() => showInstructions ? setShowInstructions(false) : promptEvent ? void install() : showManualInstructions()}
+      >
+        {showInstructions ? "Close guide" : promptEvent ? "Install" : "How to install"}
+      </button>
+      {showInstructions && (
+        <div className="account-install-guide" role="status">
+          <strong>Install from your browser</strong>
+          {platform === "ios" && <p>Open ClerkMe in Safari, tap the Share icon, then choose <b>Add to Home Screen</b>.</p>}
+          {platform === "android" && <p>Open your browser menu <b>⋮</b>, then choose <b>Install app</b> or <b>Add to Home screen</b>.</p>}
+          {platform === "desktop" && <p>In Chrome or Edge, select the install icon in the address bar, or open the browser menu and choose <b>Install ClerkMe</b>.</p>}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -273,7 +321,6 @@ function PublicLanding() {
           </p>
           <div className="public-hero-actions">
             <a className="public-primary-cta" href="/login/?mode=signup&v=email-auth-2">Get started with ClerkME <span>→</span></a>
-            <AndroidAppDownloadButton variant="hero"/>
             <a className="public-secondary-cta" href="#study-tools">Explore the study tools</a>
           </div>
           <div className="public-hero-proof" aria-label="ClerkME highlights">
@@ -493,101 +540,6 @@ function PublicLanding() {
         </nav>
       </footer>
     </main>
-  );
-}
-
-function AndroidAppDownloadPrompt({ active, userId }: { active: string; userId: string }) {
-  const [visible, setVisible] = useState(false);
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-
-  const dismiss = useCallback(() => {
-    try {
-      window.localStorage.setItem(
-        "clerkme:android-app-download-dismissed:" + userId,
-        String(Date.now() + 30 * 24 * 60 * 60 * 1000)
-      );
-    } catch {
-      // The prompt remains dismissible for this page view if storage is unavailable.
-    }
-    setVisible(false);
-  }, [userId]);
-
-  useEffect(() => {
-    if (!ANDROID_APP_DOWNLOAD_READY) {
-      setVisible(false);
-      return;
-    }
-    if (active !== "overview") {
-      setVisible(false);
-      return;
-    }
-
-    // The APK invitation is for Android browsers only, and should not appear
-    // inside the native Android app that already hosts this workspace.
-    if (!/android/i.test(navigator.userAgent)) return;
-    const nativeBridge = (window as Window & { ReactNativeWebView?: { postMessage?: unknown } }).ReactNativeWebView;
-    if (nativeBridge?.postMessage) return;
-
-    let dismissedUntil = 0;
-    try {
-      dismissedUntil = Number(
-        window.localStorage.getItem("clerkme:android-app-download-dismissed:" + userId) || 0
-      );
-    } catch {
-      // Show the invitation if browser storage is unavailable.
-    }
-    if (dismissedUntil > Date.now()) return;
-
-    const timer = window.setTimeout(() => setVisible(true), 1400);
-    return () => window.clearTimeout(timer);
-  }, [active, userId]);
-
-  useEffect(() => {
-    if (!visible) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeButtonRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") dismiss();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [visible, dismiss]);
-
-  if (!visible || active !== "overview") return null;
-
-  return (
-    <div className="install-invite-backdrop" role="presentation" onMouseDown={event => {
-      if (event.target === event.currentTarget) dismiss();
-    }}>
-      <section className="install-invite-dialog" role="dialog" aria-modal="true" aria-labelledby="android-download-title" aria-describedby="android-download-description">
-        <button ref={closeButtonRef} className="install-invite-close" type="button" onClick={dismiss} aria-label="Close Android app download invitation">×</button>
-        <div className="install-invite-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M4 20h16" />
-          </svg>
-          <i/>
-        </div>
-        <span className="install-invite-eyebrow">CLERKME FOR ANDROID</span>
-        <h2 id="android-download-title">Take ClerkMe with you.</h2>
-        <p id="android-download-description">Download the Android app for a more direct way to open your learning workspace. Sign in with your existing ClerkMe account.</p>
-        <div className="install-invite-actions">
-          <a
-            className="install-invite-primary android-download-popup-primary"
-            href={ANDROID_APP_DOWNLOAD_URL}
-            onClick={dismiss}
-            aria-label="Download the ClerkMe Android app"
-          >
-            Download Android app <span aria-hidden="true">↓</span>
-          </a>
-          <button className="install-invite-later" type="button" onClick={dismiss}>Maybe later</button>
-        </div>
-        <span className="install-invite-footnote">You can download it any time from Account &amp; settings.</span>
-      </section>
-    </div>
   );
 }
 
@@ -897,6 +849,7 @@ export default function Home() {
     };
   }, [authUser?.id]);
 
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<ClerkMeInstallPromptEvent | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [returningSession, setReturningSession] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -966,6 +919,12 @@ export default function Home() {
   const [differentials, setDifferentials] = useState("");
   const [plan, setPlan] = useState("");
   useEffect(() => {
+    // Keep the browser-native web-app installation prompt available to Account settings.
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setDeferredInstallPrompt(event as ClerkMeInstallPromptEvent);
+    };
+    const onInstalled = () => setDeferredInstallPrompt(null);
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(registration => {
         void registration.update().catch(() => {});
@@ -973,6 +932,12 @@ export default function Home() {
         // ClerkMe remains usable if service-worker updates are unavailable.
       });
     }
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
   }, []);
 
   const checkAuthSession = useCallback(async () => {
@@ -1344,7 +1309,6 @@ export default function Home() {
 
   return (
     <main className={"app-shell" + (active === "ask" ? " ask-workspace-shell" : active === "overview" ? " home-overview-shell" : "") + (meetingWorkspaceActive ? " meeting-workspace-shell" : "")}>
-      <AndroidAppDownloadPrompt active={active} userId={authUser.id}/>
       {meetingWorkspaceActive && workspaceDrawerPortalReady && typeof document !== "undefined" ? createPortal(<>
         {workspaceDrawerOpen && <button type="button" className="workspace-drawer-scrim" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"/>}
         <aside id="clerkme-workspace-drawer" className={"sidebar" + (meetingWorkspaceActive ? " workspace-navigation-drawer" + (workspaceDrawerOpen ? " is-open" : "") : "")} aria-label="ClerkMe workspace navigation" aria-hidden={meetingWorkspaceActive && !workspaceDrawerOpen ? true : undefined} role={meetingWorkspaceActive ? "dialog" : undefined} aria-modal={meetingWorkspaceActive && workspaceDrawerOpen ? true : undefined}>
@@ -1756,13 +1720,7 @@ export default function Home() {
                 </div>
                 <p className="appearance-help">Your choice is saved to your account and follows you across devices. System uses your device setting.</p>
               </article>
-              <article className="panel account-settings-group account-android-app-group">
-                <div className="account-settings-group-heading">
-                  <span className="account-settings-icon" aria-hidden="true"><WorkspaceIcon name="download"/></span>
-                  <div><h3>ClerkMe for Android</h3><p>Download the Android app and use your existing ClerkMe account.</p></div>
-                </div>
-                <AndroidAppDownloadButton variant="settings"/>
-              </article>
+              <InstallAppAction promptEvent={deferredInstallPrompt} onPromptConsumed={() => setDeferredInstallPrompt(null)}/>
               <ReminderSettings/>
               <article className="panel account-settings-group account-support-group">
                 <div className="account-settings-group-heading"><span className="account-settings-icon" aria-hidden="true">?</span><div><h3>Help & support</h3><p>Need a hand? Contact the ClerkMe support team directly.</p></div></div>
