@@ -386,6 +386,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const meetingMountRef = useRef<HTMLDivElement>(null);
   const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
+  const presenterStageJoinRef = useRef<(() => Promise<void>) | null>(null);
   const presentationStoreRef = useRef<RealtimeKitStore | null>(null);
   const providerRef = useRef<ProviderElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -1019,6 +1020,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       });
       return presenterStageJoinPromise;
     };
+    presenterStageJoinRef.current = ensurePresenterOnStage;
     const renderSetup = () => {
       if (!content || !meeting) return;
       if (renderedState === "setup" && content.querySelector(".lecture-hall-device-setup")) return;
@@ -1648,6 +1650,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         moreMenuCleanup?.();
         fullscreenCleanup?.();
         if (clientErrorHandler) window.removeEventListener("ClientError", clientErrorHandler);
+        presenterStageJoinRef.current = null;
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
           else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
@@ -2091,6 +2094,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
                   {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
+                  {joinSession.role === "presenter" && !stageJoined && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void presenterStageJoinRef.current?.()} disabled={stageJoining} title="Connect your camera and microphone to the lecture stage">{stageJoining ? "Connecting…" : "Connect camera"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
