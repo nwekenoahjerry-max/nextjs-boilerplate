@@ -247,7 +247,7 @@ function Icon({ name }: { name: "video" | "mic" | "people" | "chat" | "share" | 
   return <svg viewBox="0 0 24 24" aria-hidden="true" className="lhx-icon" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: paths[name] || "" }} />;
 }
 
-export default function LectureHall({ userName, isActive = true }: { userName: string; isActive?: boolean }) {
+export default function LectureHall({ userName, isActive = true, onOpenWorkspaceNavigation }: { userName: string; isActive?: boolean; onOpenWorkspaceNavigation?: () => void }) {
   const [sessions, setSessions] = useState<LectureSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [providerReady, setProviderReady] = useState(false);
@@ -976,6 +976,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           '<header class="lhx-room-header">',
             '<div class="lhx-room-brand"><img src="/clerkme-mark-white.svg" alt=""/><span>CLERKME <b>LIVE CLASSROOM</b></span></div>',
             '<div class="lhx-room-title"><strong data-lhx-title></strong><span><i></i> LIVE</span></div>',
+            '<button type="button" class="lecture-hall-workspace-menu" data-lhx-workspace-menu aria-label="Open ClerkMe Home and workspaces" title="Open ClerkMe Home and workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>',
             '<button type="button" class="lhx-fullscreen" data-lhx-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>',
           '</header>',
           '<main class="lhx-video-stage" aria-label="Live video meeting">',
@@ -1024,6 +1025,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       }
 
       const sidebar = providerContent.querySelector("rtk-sidebar") as HTMLElement | null;
+      const workspaceMenuButton = providerContent.querySelector("[data-lhx-workspace-menu]") as HTMLButtonElement | null;
+      const onWorkspaceNavigation = () => onOpenWorkspaceNavigation?.();
+      workspaceMenuButton?.addEventListener("click", onWorkspaceNavigation);
       const fullscreenButton = providerContent.querySelector("[data-lhx-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const updateFullscreen = () => {
@@ -1090,6 +1094,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           window.removeEventListener("orientationchange", syncGrid);
         }
         fullscreenButton?.removeEventListener("click", onFullscreen);
+        workspaceMenuButton?.removeEventListener("click", onWorkspaceNavigation);
         document.removeEventListener("fullscreenchange", updateFullscreen);
         recordButton?.removeEventListener("click", onRecord);
         provider?.removeEventListener("rtkStatesUpdate", onProviderState);
@@ -1273,7 +1278,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       if (providerRef.current === provider) providerRef.current = null;
       if (provider?.parentElement) provider.parentElement.removeChild(provider);
     };
-  }, [joinSession, retryKey, userName, leaveLecture, endLecture, loadSessions]);
+  }, [joinSession, retryKey, userName, leaveLecture, endLecture, loadSessions, onOpenWorkspaceNavigation]);
 
   const enterRoom = async () => {
     if (!meetingRef.current || meetingJoinBusy) return;
