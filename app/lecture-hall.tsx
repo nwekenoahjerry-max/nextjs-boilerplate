@@ -1020,6 +1020,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let clientErrorHandler: ((event: Event) => void) | null = null;
     let presenterStageJoinPromise: Promise<void> | null = null;
 
+    const updateSetupStatus = (message: string) => {
+      const status = content?.querySelector("[data-lecture-setup-status]");
+      if (status) status.textContent = message;
+    };
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
       if (status) status.textContent = message ? friendlyMeetingError(message, "join") : "";
@@ -1101,19 +1105,32 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       if (renderedState === "setup" && content.querySelector(".lecture-hall-device-setup")) return;
       renderedState = "setup";
       content.replaceChildren();
+
+      // Keep the entry action independent of RealtimeKit's setup-screen
+      // component. In a webinar, the participant first joins the room, then
+      // the presenter joins the stage and enables the camera. A device preview
+      // must never block the signalling/session join.
       const wrap = document.createElement("section");
       wrap.className = "lecture-hall-device-setup";
       const copy = document.createElement("div");
       copy.className = "lecture-hall-setup-copy";
-      copy.innerHTML = '<span>BEFORE YOU ENTER</span><h2>Check your audio and video</h2><p>After entering, you can join the speaking stage yourself and control your microphone and camera. Lecturer approval is not required.</p>';
-      const setup = document.createElement("rtk-setup-screen") as HTMLElement & { meeting?: MeetingLike };
-      setup.className = "lecture-hall-rtk-setup";
-      setup.meeting = meeting;
+      const eyebrow = document.createElement("span");
+      eyebrow.textContent = "VIRTUAL LECTURE HALL";
+      const heading = document.createElement("h2");
+      heading.textContent = joinSession.role === "presenter" ? "Your lecture room is ready" : "Your class is ready";
+      const description = document.createElement("p");
+      description.textContent = joinSession.role === "presenter"
+        ? "Enter the room first. ClerkMe will then connect you to the lecturer stage and request camera access. Your microphone stays muted until you turn it on."
+        : "Enter as a viewer. You can watch the lecturer, use class tools and join the speaking stage when you need to contribute.";
+      copy.append(eyebrow, heading, description);
+
       const status = document.createElement("div");
       status.dataset.lectureSetupStatus = "true";
       status.className = "lecture-hall-setup-status";
       status.setAttribute("role", "status");
       status.setAttribute("aria-live", "polite");
+      status.textContent = "Preparing the secure lecture connection…";
+
       setupButton = document.createElement("button");
       setupButton.type = "button";
       setupButton.className = "lecture-hall-join-button";
@@ -1124,15 +1141,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (!meeting || !joinButton || setupBusy || meeting.self?.roomJoined) return;
         setupBusy = true;
         joinButton.disabled = true;
-        joinButton.textContent = "Connecting…";
-        updateSetupError("");
-        const requestedName = setup.shadowRoot?.querySelector<HTMLInputElement>("input")?.value?.trim();
-        const displayName = requestedName || meeting.self?.name || userName.trim() || "ClerkME student";
+        joinButton.textContent = "Joining lecture…";
+        updateSetupStatus("Connecting to the live classroom. Please keep this window open.");
 
+        const displayName = meeting.self?.name?.trim() || userName.trim() || "ClerkME student";
         try {
-          // setName is useful before joining, but must never hold up the
-          // actual join request. A stalled name update could otherwise
-          // leave the button on "Connecting…" without starting a media session.
+          // A display-name failure must never block the room join.
           try {
             const nameUpdate = meeting.self?.setName?.(displayName);
             if (nameUpdate && typeof (nameUpdate as Promise<unknown>).then === "function") {
@@ -1155,12 +1169,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
           const state = String(meeting.self?.roomState || "").toLowerCase();
           if (meeting.self?.roomJoined || state === "joined") {
-            renderJoined(); setMeetingState("joined"); setMeetingBusy(false); setMeetingError("");
+            renderJoined();
+            setMeetingState("joined");
+            setMeetingBusy(false);
+            setMeetingError("");
           } else if (state === "waitlisted" || state === "waiting") {
-            renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false);
+            renderWaiting();
+            setMeetingState("waiting");
+            setMeetingBusy(false);
           } else {
             throw new Error(
-              "The join request returned, but RealtimeKit has not confirmed entry. Room state: "
+              "RealtimeKit returned from join without confirming room entry. Room state: "
               + (state || "not reported") + "; connection state: " + getSocketConnectionState() + "."
             );
           }
@@ -1169,40 +1188,34 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           const code = String(info.code || info.errorCode || "");
           const raw = error instanceof Error ? error.message : String(info.message || info.reason || error || "Unknown join error.");
           const safeMessage = friendlyMeetingError(raw + (code ? " (code " + code + ")" : ""), "join");
+          const diagnostic = " Room state: " + String(meeting.self?.roomState || "not reported")
+            + "; connection: " + getSocketConnectionState() + ".";
           console.error("[ClerkME Lecture Hall] Explicit join request failed.", {
             roomState: meeting.self?.roomState || "unknown",
             socketState: getSocketConnectionState(),
-            detail: safeMessage
+            code,
+            detail: raw
           });
-          updateSetupError("Could not join the lecture: " + safeMessage);
-          if (joinButton.isConnected) {
-            joinButton.disabled = false;
-            joinButton.textContent = "Try joining again";
-            joinButton.setAttribute("aria-label", "Try joining the lecture again");
+          updateSetupStatus("Could not enter the lecture: " + safeMessage + diagnostic);
+          if (!cancelled && renderedState === "setup" && setupButton) {
+            setupButton.disabled = false;
+            setupButton.textContent = "Try joining again";
           }
         } finally {
           setupBusy = false;
         }
       });
+
       const setupActions = document.createElement("div");
       setupActions.className = "lecture-hall-setup-actions";
       setupActions.append(status, setupButton);
-      wrap.append(copy, setup, setupActions);
+      wrap.append(copy, setupActions);
       content.append(wrap);
-      const hideNative = () => {
-        const shadow = setup.shadowRoot;
-        if (!shadow) return;
-        let style = shadow.querySelector<HTMLStyleElement>("#clerkme-hide-native-lecture-join");
-        if (!style) {
-          style = document.createElement("style");
-          style.id = "clerkme-hide-native-lecture-join";
-          style.textContent = "rtk-button { display:none !important; }";
-          shadow.append(style);
-        }
-      };
-      hideNative();
-      window.setTimeout(hideNative, 100);
-      window.setTimeout(hideNative, 500);
+      updateSetupStatus(
+        getSocketConnectionState() === "connected"
+          ? "Secure connection ready. Select " + (joinSession.role === "presenter" ? "Start lecture" : "Join lecture") + " to enter."
+          : "Connecting to the secure lecture service… (" + getSocketConnectionState() + ")"
+      );
     };
     const renderWaiting = () => {
       if (!content || renderedState === "waiting") return;
@@ -1676,7 +1689,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       try {
         const sdk = await loadRealtimeKit();
         if (cancelled) return;
-        meeting = await withTimeout(sdk.init({ authToken: joinSession.authToken }) as Promise<MeetingLike>, 25_000, "The lecture room did not finish initialising.");
+        meeting = await withTimeout(sdk.init({ authToken: joinSession.authToken, defaults: { audio: false, video: false } }) as Promise<MeetingLike>, 25_000, "The lecture room did not finish initialising.");
         if (cancelled) { try { await meeting.leave?.(); } catch {} return; }
         provider = document.createElement("rtk-ui-provider") as ProviderElement;
         provider.className = "lecture-hall-rtk-provider";
@@ -1696,10 +1709,20 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         meetingRef.current = meeting;
         providerRef.current = provider;
         socketHandler = payload => {
-          if (payload?.state !== "failed") return;
-          const message = "The connection to the lecture room failed (socket state: " + getSocketConnectionState() + "). Check your network and try again.";
-          if (renderedState === "setup") updateSetupError(message);
-          else setMeetingError(message);
+          const state = String(payload?.state || getSocketConnectionState()).toLowerCase();
+          if (state === "connected") {
+            if (renderedState === "setup") updateSetupStatus("Secure connection ready. Select " + (joinSession.role === "presenter" ? "Start lecture" : "Join lecture") + " to enter.");
+            return;
+          }
+          if (state === "connecting" || state === "reconnecting") {
+            if (renderedState === "setup") updateSetupStatus("Connecting to the secure lecture service… (" + state + ")");
+            return;
+          }
+          if (state === "failed" || state === "disconnected") {
+            const message = "The connection to the lecture room is " + state + ". Check your network and try again.";
+            if (renderedState === "setup") updateSetupError(message);
+            else setMeetingError(message);
+          }
         };
         meeting.meta?.on?.("socketConnectionUpdate", socketHandler);
         clientErrorHandler = event => {
@@ -1709,7 +1732,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a connection problem.");
           const code = String(info.code || nested.code || "");
           console.error("[ClerkME Lecture Hall] RealtimeKit client error.", { code, message });
-          setMeetingError(friendlyMeetingError(message + (code ? " (code " + code + ")" : ""), "connection"));
+          const safe = friendlyMeetingError(message + (code ? " (code " + code + ")" : ""), "connection");
+          if (renderedState === "setup") updateSetupStatus("The lecture service reported a connection error: " + safe + " (" + getSocketConnectionState() + ").");
+          else setMeetingError(safe);
         };
         window.addEventListener("ClientError", clientErrorHandler);
         stateHandler = event => {
