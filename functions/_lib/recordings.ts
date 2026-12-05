@@ -97,7 +97,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       downloadUrl: segmentUrl ? segmentUrl + "&download=1" : "",
       expiresAt: segment.recording_expires_at,
       driveCopyStatus: segment.my_drive_status || "not_requested",
-      driveCopyUrl: segment.my_drive_url || "",
+      driveCopyUrl: row.has_attended ? segment.my_drive_url || "" : "",
       driveCopyError: segment.my_drive_error || "",
       hostDriveStatus: segment.owner_drive_status || "not_connected",
       hostDriveUrl: segment.owner_drive_url || "",
@@ -105,11 +105,13 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
     };
   });
   const readySegments = segments.filter(segment => segment.status === "ready" && segment.watchUrl);
+  const legacyStudyRoomShare = type === "study_room"
+    && !row.recording_r2_key
+    && !row.recording_file_id
+    && (row.owner_id === user.id || row.legacy_shared);
   const watchUrl = row.has_attended
     ? readySegments[0]?.watchUrl || (r2Available || hostDriveAvailable ? baseUrl : null)
-    : !row.recording_r2_key && !row.recording_file_id && (row.owner_id === user.id || row.legacy_shared)
-      ? row.recording_web_view_link
-      : null;
+    : legacyStudyRoomShare ? row.recording_web_view_link : null;
   const downloadUrl = readySegments[0]?.downloadUrl || (watchUrl && (r2Available || hostDriveAvailable) ? baseUrl + "?download=1" : null);
 
   const allSegmentsSavedToHostDrive = segments.length > 0
@@ -136,7 +138,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       downloadUrl,
       expiresAt: hostDriveAvailable ? null : row.recording_expires_at,
       driveCopyStatus: latestUserCopy?.driveCopyStatus || copy?.status || "not_requested",
-      driveCopyUrl: latestUserCopy?.driveCopyUrl || copy?.drive_web_view_link || null,
+      driveCopyUrl: row.has_attended ? latestUserCopy?.driveCopyUrl || copy?.drive_web_view_link || null : null,
       driveCopyError: latestUserCopy?.driveCopyError || copy?.error || null,
       hostDriveSaved: hostDriveAvailable || allSegmentsSavedToHostDrive,
       hostDriveStatus: row.owner_id === user.id ? (hostDriveAvailable ? "completed" : hostDriveStatus) : null,
