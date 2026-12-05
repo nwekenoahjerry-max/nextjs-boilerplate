@@ -13,7 +13,7 @@ const PROGUARD_RULES = [
   "-keep class realtimekit.org.webrtc.** { *; }",
   "-dontwarn org.chromium.build.BuildHooksAndroid",
   "",
-].join("\\n");
+].join("\n");
 
 function withRealtimeKitAndroidRelease(config) {
   config = withGradleProperties(config, (mod) => {
@@ -76,10 +76,10 @@ function withRealtimeKitAndroidRelease(config) {
     }
 
     const releaseBlock = contents.slice(releaseOpen, releaseClose + 1);
-    if (!/proguardFiles[^\\n]*proguard-rules\\.pro/.test(releaseBlock)) {
+    if (!/proguardFiles[^\n]*proguard-rules\.pro/.test(releaseBlock)) {
       contents =
         contents.slice(0, releaseOpen + 1) +
-        "\\n            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'" +
+        "\n            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'" +
         contents.slice(releaseOpen + 1);
     }
     mod.modResults.contents = contents;
@@ -98,14 +98,14 @@ function withRealtimeKitAndroidRelease(config) {
       const existing = fs.existsSync(rulesPath) ? fs.readFileSync(rulesPath, "utf8") : "";
       const missingRules = PROGUARD_RULES
         .trimEnd()
-        .split("\\n")
-        .filter((line) => !existing.split(/\\r?\\n/).includes(line));
+        .split("\n")
+        .filter((line) => !existing.split(/\r?\n/).includes(line));
       if (missingRules.length) {
         fs.appendFileSync(
           rulesPath,
-          (existing && !existing.endsWith("\\n") ? "\\n" : "") +
-            missingRules.join("\\n") +
-            "\\n",
+          (existing && !existing.endsWith("\n") ? "\n" : "") +
+            missingRules.join("\n") +
+            "\n",
         );
       }
       return mod;
