@@ -419,7 +419,7 @@ function PublicLanding() {
     {
       icon: "video",
       title: "Study Room",
-      description: "Meet classmates in a shared online study space. Use camera and microphone tools, screen sharing where supported, shared whiteboard collaboration and in-call communication to work through difficult topics together.",
+      description: "Meet classmates in a shared online study space. Use camera and microphone tools, screen sharing where supported, the shared smartboard and in-call communication to work through difficult topics together.",
       features: ["Peer study sessions", "Shared whiteboard", "Screen sharing (supported browsers) & in-call chat"],
       tag: "LEARN TOGETHER",
     },
@@ -427,7 +427,7 @@ function PublicLanding() {
       icon: "presentation",
       title: "Virtual Lecture Hall",
       description: "A teaching space where lecturers can host a live class, present material, use the smartboard, run quizzes and polls, review attendance and make recorded sessions available for later learning.",
-      features: ["Lecturer and student controls", "Live quizzes & attendance", "Host-controlled recording"],
+      features: ["Lecturer and student controls", "Material-based quizzes & attendance", "Host-controlled recording & optional Drive sync"],
       tag: "TEACH & REVISIT",
     },
   ];
@@ -558,7 +558,7 @@ function PublicLanding() {
             <span className="cm2-journey-icon"><WorkspaceIcon name="users" size={27}/></span>
             <span className="cm2-journey-label">03 · LEARN TOGETHER</span>
             <h3>Connect with your learning community.</h3>
-            <p>Study with classmates or join a lecturer-led virtual class with tools for teaching, interaction and later revision.</p>
+            <p>Study with classmates or join a lecturer-led virtual class with a smartboard, material-based quizzes, live polls, attendance tools and host-controlled recording for later revision.</p>
             <a href="#live-learning">Explore live learning <b>↗</b></a>
           </article>
         </div>
