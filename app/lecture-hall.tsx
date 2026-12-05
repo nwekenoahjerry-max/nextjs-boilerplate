@@ -216,6 +216,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [recordingError, setRecordingError] = useState("");
+  const recordingStatusRef = useRef(recordingStatus);
+  recordingStatusRef.current = recordingStatus;
   const recordingActionRef = useRef<(action: "start" | "stop") => Promise<void>>(async () => {});
 
   const meetingMountRef = useRef<HTMLDivElement>(null);
@@ -826,7 +828,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         recordButton.disabled = recordingBusy || ["uploading", "sharing"].includes(recordingStatus);
       };
       updateRecordButton();
-      const onRecord = () => void recordingActionRef.current(recordingStatus === "recording" ? "stop" : "start");
+      const onRecord = () => void recordingActionRef.current(recordingStatusRef.current === "recording" ? "stop" : "start");
       recordButton?.addEventListener("click", onRecord);
 
       providerContent.querySelector("[data-lhx-leave]")?.addEventListener("click", () => void leaveLecture());
@@ -1092,13 +1094,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setMeetingJoinBusy(false);
     }
   };
-
-  useEffect(() => {
-    if (meetingState === "setup") {
-      joinActionRef.current = enterRoom;
-    } else {
-      }
-  }, [meetingState, meetingJoinBusy, joinSession]);
 
   const filteredSessions = sessions.filter(item => {
     const needle = search.trim().toLowerCase();
