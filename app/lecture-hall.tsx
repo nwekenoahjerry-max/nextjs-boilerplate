@@ -872,7 +872,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         fullscreenButton?.removeEventListener("click", onFullscreen);
         document.removeEventListener("fullscreenchange", updateFullscreen);
         recordButton?.removeEventListener("click", onRecord);
-        provider.removeEventListener("rtkStatesUpdate", onProviderState);
+        provider?.removeEventListener("rtkStatesUpdate", onProviderState);
       };
       setMeetingState("joined");
       setMeetingError("");
