@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -207,7 +207,7 @@ export default function App() {
   const [listError, setListError] = useState("");
   const [joiningId, setJoiningId] = useState("");
   const [meetingSession, setMeetingSession] = useState<MeetingSession | null>(null);
-  const webViewRef = useRef<WebView>(null);
+  const [webViewReloadKey, setWebViewReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -325,12 +325,12 @@ export default function App() {
               <Text style={styles.webMenuText}>‹  App menu</Text>
             </Pressable>
             <Text style={styles.subHeaderTitle}>ClerkMe</Text>
-            <Pressable accessibilityRole="button" onPress={() => webViewRef.current?.reload()} style={styles.webHeaderAction}>
+            <Pressable accessibilityRole="button" onPress={() => setWebViewReloadKey((value) => value + 1)} style={styles.webHeaderAction}>
               <Text style={styles.webRefreshText}>Refresh</Text>
             </Pressable>
           </View>
           <WebView
-            ref={webViewRef}
+            key={webViewReloadKey}
             source={{ uri: `${API_BASE_URL}/api/mobile/web-session`, headers: { Authorization: `Bearer ${accessToken}` } }}
             originWhitelist={["https://*"]}
             javaScriptEnabled
