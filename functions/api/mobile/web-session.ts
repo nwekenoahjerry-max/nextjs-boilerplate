@@ -9,7 +9,7 @@ import {
 
 export const onRequestGet = async (context: AppContext) => {
   const authorization = context.request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match?.[1]) {
     return json({ error: "A mobile session is required to open the learning workspace." }, 401);
   }

@@ -339,7 +339,7 @@ export default function App() {
               </View>
             )}
           />
-          <Text style={styles.webNote}>Sign in to the website inside this view to access your full learning workspace.</Text>
+          <Text style={styles.webNote}>Your ClerkMe account is connected to this learning workspace.</Text>
         </SafeAreaView>
       </SafeAreaProvider>
     );
