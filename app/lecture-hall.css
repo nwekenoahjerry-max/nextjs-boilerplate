@@ -5146,3 +5146,67 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar :is(
 html[data-theme="dark"] .lecture-hall-hero { background: #17283e !important; border-color: #30455f !important; }
 html[data-theme="dark"] .lecture-hall-hero .lecture-hall-eyebrow, html[data-theme="dark"] .lecture-hall-hero p, html[data-theme="dark"] .lecture-hall-capacity { color: #b7c8dc !important; }
 html[data-theme="dark"] .lecture-hall-hero h1 { color: #edf4fb !important; }
+
+
+
+/* Restore the signature heroic navy treatment on the Lecture Hall home hero. */
+.lecture-hall-hero {
+  position: relative !important;
+  isolation: isolate !important;
+  overflow: hidden !important;
+  padding: 30px 34px !important;
+  border: 1px solid rgba(255,255,255,.08) !important;
+  border-radius: 19px !important;
+  background:
+    radial-gradient(circle at 82% 25%, rgba(90,133,184,.28), transparent 29%),
+    linear-gradient(118deg, #081d3d 0%, #102d5a 62%, #19436f 100%) !important;
+  box-shadow: 0 16px 34px rgba(8,29,61,.14) !important;
+  color: #fff !important;
+}
+.lecture-hall-hero::before {
+  content: "" !important;
+  position: absolute !important;
+  z-index: -1 !important;
+  width: 300px !important;
+  height: 300px !important;
+  right: -85px !important;
+  top: -205px !important;
+  border: 1px solid rgba(255,255,255,.13) !important;
+  border-radius: 50% !important;
+  box-shadow: 0 0 0 35px rgba(255,255,255,.035), 0 0 0 72px rgba(255,255,255,.025) !important;
+  pointer-events: none !important;
+}
+.lecture-hall-hero-copy { position: relative !important; z-index: 1 !important; }
+.lecture-hall-hero .lecture-hall-eyebrow { color: #c3d2e4 !important; }
+.lecture-hall-hero h1 {
+  color: #fff !important;
+  font-size: clamp(29px, 3.1vw, 36px) !important;
+  letter-spacing: -1.3px !important;
+}
+.lecture-hall-hero p { color: #d4e0ed !important; }
+.lecture-hall-hero-actions .lecture-hall-primary {
+  background: #e8cc83 !important;
+  border-color: #e8cc83 !important;
+  color: #102d5a !important;
+  box-shadow: 0 6px 16px rgba(0,0,0,.13) !important;
+}
+.lecture-hall-hero-actions .lecture-hall-primary:hover:not(:disabled) {
+  background: #f0d995 !important;
+  border-color: #f0d995 !important;
+  color: #102d5a !important;
+}
+.lecture-hall-hero-actions .lecture-hall-primary:focus-visible {
+  outline: 3px solid rgba(255,255,255,.88) !important;
+  outline-offset: 3px !important;
+}
+.lecture-hall-capacity { color: #d4e0ed !important; }
+html[data-theme="dark"] .lecture-hall-hero {
+  background:
+    radial-gradient(circle at 82% 25%, rgba(90,133,184,.28), transparent 29%),
+    linear-gradient(118deg, #081d3d 0%, #102d5a 62%, #19436f 100%) !important;
+  border-color: rgba(255,255,255,.08) !important;
+}
+@media (max-width: 760px) {
+  .lecture-hall-hero { padding: 21px 19px !important; border-radius: 16px !important; }
+  .lecture-hall-hero h1 { font-size: 29px !important; }
+}
