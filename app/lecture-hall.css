@@ -4782,3 +4782,44 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-stage-wrap rtk-video-pe
     min-width: 0 !important;
   }
 }
+
+
+/* Keep the Overview and learning tabs immediately after the live feed.
+   The recording controls remain available, but no longer push learning tools
+   further down the page. Use a shorter responsive stage on smaller screens
+   so the page can flow naturally to Overview without shrinking its width. */
+body .lecture-hall-workspace.is-in-session .lecture-hall-side-column > .lecture-hall-learning-tools {
+  order: -1 !important;
+  scroll-margin-top: 14px !important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-side-column > .lecture-hall-recording-panel {
+  order: 1 !important;
+}
+body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+  height: clamp(540px, 72svh, 780px) !important;
+  min-height: 540px !important;
+}
+@media (max-width: 900px) {
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    height: clamp(460px, 68svh, 640px) !important;
+    min-height: 460px !important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-stage-wrap {
+    min-height: 280px !important;
+  }
+}
+@media (max-width: 430px) {
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    height: clamp(430px, 66svh, 560px) !important;
+    min-height: 430px !important;
+  }
+}
+@media (max-width: 900px) and (orientation: landscape) and (max-height: 600px) {
+  body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
+    height: clamp(340px, 76svh, 470px) !important;
+    min-height: 340px !important;
+  }
+  body .lecture-hall-workspace.is-in-session .lecture-hall-stage-wrap {
+    min-height: 240px !important;
+  }
+}
