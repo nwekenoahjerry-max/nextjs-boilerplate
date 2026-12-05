@@ -8774,3 +8774,11 @@ body:has(.clerkme-public-home) {
     display: grid !important;
   }
 }
+
+
+/* The workspace switcher keeps an empty content slot mounted for other
+   sections. Hide that slot for both meeting workspaces at app level; do not
+   depend on the dynamically loaded Study Room stylesheet to collapse it. */
+.main-area .study-rooms-workspace-content-hidden {
+  display: none !important;
+}
