@@ -330,11 +330,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [canEditBoard, setCanEditBoard] = useState(false);
   const [boardWriterIds, setBoardWriterIds] = useState<string[]>([]);
   const [boardWriterBusyId, setBoardWriterBusyId] = useState("");
-  const [stageJoining, setStageJoining] = useState(false);
-  const [stageJoined, setStageJoined] = useState(false);
+  const [cameraStarting, setCameraStarting] = useState(false);
   const [presenterVideoReady, setPresenterVideoReady] = useState(false);
-  const [stageInvitedIds, setStageInvitedIds] = useState<string[]>([]);
-  const [stageActionBusyId, setStageActionBusyId] = useState("");
 
   useEffect(() => {
     if (!joinSession?.lectureId) {
@@ -427,7 +424,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const joinMeetingActionRef = useRef<(() => Promise<void>) | null>(null);
   const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
-  const presenterStageJoinRef = useRef<(() => Promise<void>) | null>(null);
+  const presenterCameraRef = useRef<(() => Promise<void>) | null>(null);
   const presentationStoreRef = useRef<RealtimeKitStore | null>(null);
   const providerRef = useRef<ProviderElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -467,83 +464,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     if (store) {
       try { await Promise.resolve(store.set("mode", mode, true, true)); }
       catch (error) { console.warn("[ClerkME Lecture Hall] Presentation mode could not sync.", error); }
-    }
-  };
-
-  const findRtkParticipant = (appUserId: string) => {
-    const participants = meetingRef.current?.participants?.toArray?.() || [];
-    return participants.find(participant =>
-      participant.userId === appUserId ||
-      participant.customParticipantId === appUserId ||
-      participant.custom_participant_id === appUserId ||
-      participant.id === appUserId
-    );
-  };
-
-  const inviteStudentToStage = async (appUserId: string) => {
-    if (!appUserId || joinSession?.role !== "presenter" || stageActionBusyId) return;
-    const participant = findRtkParticipant(appUserId);
-    const userId = String(participant?.userId || appUserId);
-    const stage = meetingRef.current?.stage;
-    if (!stage?.grantAccess) {
-      setMeetingError("The lecturer's stage invitation control is unavailable. Please retry.");
-      return;
-    }
-    setStageActionBusyId(appUserId);
-    try {
-      await Promise.resolve(stage.grantAccess([userId]));
-      setStageInvitedIds(current => current.includes(appUserId) ? current : [...current, appUserId]);
-      setNotice("Speaking and camera access invited for the selected student. They can join the stage and control their own devices.");
-    } catch (error) {
-      console.error("[ClerkME Lecture Hall] Student stage invitation failed.", error);
-      setMeetingError("The student could not be invited to speak. Please try again.");
-    } finally {
-      setStageActionBusyId("");
-    }
-  };
-
-  const removeStudentFromStage = async (appUserId: string) => {
-    if (!appUserId || joinSession?.role !== "presenter" || stageActionBusyId) return;
-    const participant = findRtkParticipant(appUserId);
-    const userId = String(participant?.userId || appUserId);
-    const stage = meetingRef.current?.stage;
-    if (!stage?.kick) {
-      setMeetingError("The lecturer's stage moderation control is unavailable. Please retry.");
-      return;
-    }
-    setStageActionBusyId(appUserId);
-    try {
-      await Promise.resolve(stage.kick([userId]));
-      setStageInvitedIds(current => current.filter(id => id !== appUserId));
-      setNotice("The student has been removed from the speaking stage.");
-    } catch (error) {
-      console.error("[ClerkME Lecture Hall] Could not remove student from stage.", error);
-      setMeetingError("The student could not be removed from the speaking stage.");
-    } finally {
-      setStageActionBusyId("");
-    }
-  };
-
-  const joinStageDirectly = async () => {
-    if (joinSession?.role !== "viewer" || stageJoining) return;
-    const stage = meetingRef.current?.stage;
-    if (stageJoined ? !stage?.leave : !stage?.join) {
-      setMeetingError("The speaking stage is unavailable right now. Please try again.");
-      return;
-    }
-    setStageJoining(true);
-    setMeetingError("");
-    try {
-      await Promise.resolve(stageJoined ? stage?.leave?.() : stage?.join?.());
-      setStageJoined(!stageJoined);
-      setNotice(stageJoined
-        ? "You have left the speaking stage. You can still follow the lecture."
-        : "You are on the stage. You can turn your microphone and camera on or off using the controls.");
-    } catch (error) {
-      console.warn("[ClerkME Lecture Hall] Student stage action failed.", error);
-      setMeetingError("You could not update your speaking-stage access. Please try again.");
-    } finally {
-      setStageJoining(false);
     }
   };
 
@@ -969,7 +889,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     setMeetingJoinBusy(false);
     setMeetingSetupStatus("Preparing the secure lecture connection…");
     setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false);
-    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false); setPresenterVideoReady(false); setStageInvitedIds([]); setStageActionBusyId("");
+    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setCameraStarting(false); setPresenterVideoReady(false);
     providerRef.current = null;
     meetingMountRef.current?.replaceChildren();
     await loadSessions();
@@ -1023,10 +943,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let videoGuardCleanup: (() => void) | null = null;
     let stageGridCleanup: (() => void) | null = null;
     let presentationStoreHandler: (() => void) | null = null;
-    let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
-    let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
     let clientErrorHandler: ((event: Event) => void) | null = null;
-    let presenterStageJoinPromise: Promise<void> | null = null;
+    let presenterCameraPromise: Promise<void> | null = null;
 
     const updateSetupStatus = (message: string) => {
       // Connection feedback is React-rendered alongside the meeting mount,
@@ -1052,62 +970,42 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       ).toLowerCase();
     };
 
-    // Webinar presenters join the meeting first, then explicitly join the
-    // speaking stage. Without this second step they can appear connected while
-    // publishing no camera or microphone feed to the audience.
-    const ensurePresenterOnStage = (): Promise<void> => {
+    // Lecture Hall now uses the same group-call media model as Study Rooms.
+    // Presenters join the room directly; camera publication is a local device
+    // action, not a second webinar-stage admission handshake.
+    const ensurePresenterCamera = (): Promise<void> => {
       if (joinSession.role !== "presenter") return Promise.resolve();
-      if (!meeting?.stage) {
-        setMeetingError("The lecture connected, but its speaking stage is unavailable. Please reconnect.");
+      if (!meeting?.self?.enableVideo) {
         setPresenterVideoReady(false);
+        setMeetingError("The camera control is unavailable in this browser. Check your browser permissions and retry.");
         return Promise.resolve();
       }
-      if (presenterStageJoinPromise) return presenterStageJoinPromise;
+      if (meeting.self.videoEnabled) {
+        setPresenterVideoReady(true);
+        return Promise.resolve();
+      }
+      if (presenterCameraPromise) return presenterCameraPromise;
 
-      const stage = meeting.stage;
-      const status = String(stage.status || stage.stageStatus || "").toUpperCase();
-      const joinStage = status === "ON_STAGE"
-        ? Promise.resolve()
-        : typeof stage.join === "function"
-          ? Promise.resolve(stage.join())
-          : Promise.reject(new Error("The webinar stage does not expose a join action."));
-
-      setStageJoining(true);
+      setCameraStarting(true);
       setPresenterVideoReady(false);
-      presenterStageJoinPromise = withTimeout(
-        joinStage,
-        25_000,
-        "The lecture connected, but the camera stage did not finish opening."
-      ).then(async () => {
-        setStageJoined(true);
-        // Webinar stage access and camera publication are separate controls.
-        // Start the lecturer's camera after the user explicitly enters the
-        // lecture; keep the microphone muted until they enable it themselves.
-        if (!meeting?.self?.videoEnabled) {
-          if (typeof meeting?.self?.enableVideo !== "function") {
-            throw new Error("The camera control is unavailable in this browser.");
-          }
-          await withTimeout(
-            Promise.resolve(meeting.self.enableVideo()),
-            15_000,
-            "The camera did not start. Check your browser's camera permission."
-          );
-        }
-        // A resolved enableVideo() call is the authoritative success signal;
-        // the videoEnabled snapshot can update one event-loop tick later.
+      presenterCameraPromise = withTimeout(
+        Promise.resolve(meeting.self.enableVideo()),
+        15_000,
+        "The lecture connected, but the camera did not start. Check your browser's camera permission."
+      ).then(() => {
         setPresenterVideoReady(true);
         setMeetingError("");
       }).catch(error => {
-        console.warn("[ClerkME Lecture Hall] Presenter stage or camera could not initialise.", error);
+        console.warn("[ClerkMe Lecture Hall] Presenter camera could not initialise.", error);
         setPresenterVideoReady(false);
         setMeetingError(friendlyMeetingError(error, "join") || "Your lecture is open, but your camera has not started. Check camera permission and select Connect camera to retry.");
       }).finally(() => {
-        setStageJoining(false);
-        presenterStageJoinPromise = null;
+        setCameraStarting(false);
+        presenterCameraPromise = null;
       });
-      return presenterStageJoinPromise;
+      return presenterCameraPromise;
     };
-    presenterStageJoinRef.current = ensurePresenterOnStage;
+    presenterCameraRef.current = ensurePresenterCamera;
     const renderSetup = () => {
       if (!content || !meeting || !meetingMountRef.current) return;
       if (renderedState === "setup" && joinMeetingActionRef.current) return;
@@ -1228,32 +1126,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         }
       };
       void initPresentationStore();
-      const activeStage = meeting?.stage;
-      if (activeStage) {
-        stageStatusUpdateHandler = payload => {
-          const event = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
-          const status = String(
-            typeof payload === "string"
-              ? payload
-              : event.status || event.stageStatus || event.newStatus || activeStage.status || activeStage.stageStatus || ""
-          ).toUpperCase();
-          setStageJoined(status === "ON_STAGE");
-          if (status === "ON_STAGE") setStageJoining(false);
-        };
-        activeStage.on?.("stageStatusUpdate", stageStatusUpdateHandler);
-        stageStatusUpdateHandler();
-        stageInviteAcceptedHandler = () => {
-          if (joinSession.role !== "viewer") return;
-          void Promise.resolve(meeting?.stage?.join?.()).then(() => {
-            setStageJoined(true);
-            setNotice("The lecturer invited you to the stage. Your microphone and camera are ready to use.");
-          }).catch(error => {
-            console.warn("[ClerkME Lecture Hall] Invited student could not join the stage.", error);
-            setMeetingError("The invitation was accepted, but you could not join the stage. Please retry.");
-          });
-        };
-        activeStage.on?.("acceptPresentRequests", stageInviteAcceptedHandler);
-      }
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
           '<button type="button" class="lecture-hall-live-back" data-live-back aria-label="Back to Lecture Hall" title="Back to Lecture Hall">←</button>',
@@ -1309,7 +1181,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           window.removeEventListener("resize", syncLectureGridOrientation);
         };
       }
-      if (joinSession.role === "presenter") void ensurePresenterOnStage();
+      if (joinSession.role === "presenter") void ensurePresenterCamera();
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
       if (joinSession.role === "presenter") {
@@ -1805,7 +1677,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         fullscreenCleanup?.();
         stageGridCleanup?.();
         if (clientErrorHandler) window.removeEventListener("ClientError", clientErrorHandler);
-        presenterStageJoinRef.current = null;
+        presenterCameraRef.current = null;
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
           else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
@@ -1818,8 +1690,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         if (stateHandler && provider) provider.removeEventListener("rtkStatesUpdate", stateHandler);
         if (presentationStoreHandler && presentationStoreRef.current) presentationStoreRef.current.unsubscribe("mode", presentationStoreHandler);
         presentationStoreRef.current = null;
-        if (stageStatusUpdateHandler) meeting?.stage?.off?.("stageStatusUpdate", stageStatusUpdateHandler);
-        if (stageInviteAcceptedHandler) meeting?.stage?.off?.("acceptPresentRequests", stageInviteAcceptedHandler);
         void meeting?.leave?.();
         if (meetingRef.current === meeting) meetingRef.current = null;
         if (providerRef.current === provider) providerRef.current = null;
@@ -2244,8 +2114,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                   <span>VIRTUAL LECTURE HALL</span>
                   <h2>{joinSession.role === "presenter" ? "Your lecture room is ready" : "Your class is ready"}</h2>
                   <p>{joinSession.role === "presenter"
-                    ? "Enter the room first. ClerkMe will then connect you to the lecturer stage and request camera access. Your microphone stays muted until you turn it on."
-                    : "Enter as a viewer. You can watch the lecturer, use class tools and join the speaking stage when you need to contribute."}</p>
+                    ? "Enter the classroom. Your camera will connect automatically; your microphone stays muted until you turn it on."
+                    : "Enter the classroom to watch the lecturer, use class tools and participate with your microphone or camera whenever appropriate."}</p>
                 </div>
                 <div className="lecture-hall-setup-actions">
                   <div className="lecture-hall-setup-status" role="status" aria-live="polite">{meetingSetupStatus}</div>
@@ -2264,8 +2134,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                         <button type="button" className={presentationMode === "whiteboard" ? "is-active" : ""} aria-pressed={presentationMode === "whiteboard"} onClick={() => void changePresentationMode("whiteboard")}>Whiteboard</button>
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
-                  {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
-                  {joinSession.role === "presenter" && (!stageJoined || !presenterVideoReady) && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void presenterStageJoinRef.current?.()} disabled={stageJoining} title="Connect your camera to the lecture stage">{stageJoining ? "Connecting…" : "Connect camera"}</button>}
+                  {joinSession.role === "presenter" && !presenterVideoReady && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void presenterCameraRef.current?.()} disabled={cameraStarting} title="Connect your camera to the lecture">{cameraStarting ? "Connecting…" : "Connect camera"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
@@ -2352,7 +2221,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <textarea className="lecture-hall-notes-editor" value={lectureNotes} onChange={event => { setLectureNotes(event.target.value); setNotesSaved(false); }} maxLength={12000} placeholder={"Start taking notes…\n\n• Key concepts\n• Important examples\n• Questions to revisit"} aria-label="Private lecture notes"/>
                 <footer className="lecture-hall-notes-footer"><span>Private to you · Automatically saved on this device</span><button type="button" onClick={() => { setLectureNotes(""); setNotesSaved(false); }}>Clear notes</button></footer>
               </section>}
-              {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
+              {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Use your microphone and camera controls whenever you need to contribute."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
               {activeTab === "quiz" && <section className="lecture-hall-quiz-panel">
                 <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">ACTIVE RECALL</span><h2>Live knowledge check</h2><p>Answer the lecturer's question and receive your score immediately.</p></div>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-primary" onClick={() => setQuizCreateOpen(true)}>＋ Launch quiz</button>}</header>
@@ -2366,14 +2235,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               </section>}
 
               {activeTab === "people" && <section className="lecture-hall-people-panel">
-                <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Invite a student to the stage to speak or show their camera. Whiteboard writing is managed separately for each student.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
+                <header className="lecture-hall-board-heading"><div><span className="lecture-hall-eyebrow">CLASS REGISTER</span><h2>People in this lecture</h2><p>Students can participate with their microphone and camera. Whiteboard writing is managed separately for each student.</p></div>{joinSession.role === "presenter" && <div className="lecture-hall-attendance-actions"><button type="button" className="lecture-hall-outline" onClick={() => { void loadAttendance(); }} disabled={attendeesLoading}>↻ Refresh register</button><button type="button" className="lecture-hall-primary" onClick={exportAttendance} disabled={!attendees.length}>↓ Export CSV</button></div>}</header>
                 {joinSession.role === "presenter" ? <>
                   <div className="lecture-hall-attendance-list">{attendeesLoading ? <p>Loading attendance…</p> : attendees.map(item => {
                     const boardAllowed = boardWriterIds.includes(item.user_id);
-                    const stageParticipant = findRtkParticipant(item.user_id);
-                    const onStage = String(stageParticipant?.stageStatus || "").toUpperCase() === "ON_STAGE";
-                    const stageInvited = stageInvitedIds.includes(item.user_id);
-                    const stageBusy = stageActionBusyId === item.user_id;
 
                     return <div className="lecture-hall-attendance-row" key={item.user_id}>
                       <span className="lecture-hall-person-avatar">{item.full_name?.[0] || "S"}</span>
@@ -2381,13 +2246,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       <span className="lecture-hall-attendance-time">{formatDuration(Number(item.attended_seconds) || 0)}</span>
                       <span className={item.active_since ? "lecture-hall-person-live" : "lecture-hall-person-away"}>{item.active_since ? "In room" : "Away"}</span>
                       {item.participant_role !== "presenter" && <div className="lecture-hall-participant-permissions">
-                        <button type="button" onClick={() => void (onStage || stageInvited ? removeStudentFromStage(item.user_id) : inviteStudentToStage(item.user_id))} disabled={!item.active_since || stageBusy}>{stageBusy ? "Updating…" : onStage || stageInvited ? "Remove from stage" : "Invite to speak"}</button>
                         <button type="button" className="is-secondary" onClick={() => void toggleBoardWriter(item.user_id, !boardAllowed)} disabled={!item.active_since || boardWriterBusyId === item.user_id}>{boardWriterBusyId === item.user_id ? "Updating…" : boardAllowed ? "Revoke writing" : "Allow writing"}</button>
                       </div>}
                     </div>;
                   })}</div>
-                  <p className="lecture-hall-inline-notice">Use Invite to speak to bring a student onto the stage, or grant whiteboard writing separately. Students can still mute or turn off their camera themselves.</p>
-                </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer may invite you to speak or give you access to write on the shared whiteboard.</p></div>}
+                  <p className="lecture-hall-inline-notice">All enrolled students can use the room's microphone and camera controls. Grant whiteboard writing separately when you want a student to annotate the shared board.</p>
+                </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer manages access to the shared whiteboard separately.</p></div>}
               </section>}
               </div>
             </section>
