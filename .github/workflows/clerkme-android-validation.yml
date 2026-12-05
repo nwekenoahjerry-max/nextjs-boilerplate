@@ -65,6 +65,13 @@ jobs:
 
       - name: Build private debug APK
         run: |
+          # GitHub Actions already provides Java 17. React Native's Foojay
+          # settings plugin only downloads a JDK when no matching local JDK
+          # exists; omit that optional resolver in this CI workspace.
+          RN_GRADLE_SETTINGS="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [ -f "$RN_GRADLE_SETTINGS" ]; then
+            sed -i '/org.gradle.toolchains.foojay-resolver-convention/d' "$RN_GRADLE_SETTINGS"
+          fi
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
