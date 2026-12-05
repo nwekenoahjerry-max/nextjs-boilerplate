@@ -1094,6 +1094,61 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       document.addEventListener("fullscreenchange", updateFullscreen);
 
       const recordButton = providerContent.querySelector("[data-lhx-record]") as HTMLButtonElement | null;
+      const shareButton = providerContent.querySelector("[data-lhx-share]") as HTMLButtonElement | null;
+      const moreButton = providerContent.querySelector("[data-lhx-more]") as HTMLButtonElement | null;
+      const moreMenu = providerContent.querySelector("[data-lhx-more-menu]") as HTMLDivElement | null;
+      const updateShareButton = () => {
+        if (!shareButton) return;
+        const sharing = Boolean(meeting?.self?.screenShareEnabled);
+        const supported = typeof navigator !== "undefined"
+          && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function");
+        shareButton.classList.toggle("is-sharing", sharing);
+        shareButton.setAttribute("aria-pressed", String(sharing));
+        shareButton.setAttribute("aria-label", sharing ? "Stop sharing screen" : "Share screen");
+        shareButton.title = sharing ? "Stop sharing your screen" : supported ? "Share your screen" : "Screen sharing may not be supported by this browser";
+      };
+      const onShareUpdate = () => updateShareButton();
+      const onShareClick = async (event: Event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        const self = meeting?.self;
+        if (!self || !shareButton || shareButton.disabled) return;
+        const wasSharing = Boolean(self.screenShareEnabled);
+        const supported = typeof navigator !== "undefined"
+          && Boolean(navigator.mediaDevices && typeof navigator.mediaDevices.getDisplayMedia === "function");
+        if (!wasSharing && !supported) {
+          const isPhone = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+          setNotice(isPhone
+            ? "This phone browser does not expose screen sharing. Join from a laptop or a browser that supports screen capture."
+            : "This browser does not support screen capture. Try an up-to-date desktop browser.");
+          return;
+        }
+        const action = wasSharing ? self.disableScreenShare : self.enableScreenShare;
+        if (typeof action !== "function") {
+          setMeetingError("Screen sharing is unavailable in this meeting. Please reconnect and try again.");
+          return;
+        }
+        shareButton.disabled = true;
+        shareButton.setAttribute("aria-busy", "true");
+        try {
+          await action.call(self);
+          updateShareButton();
+          setNotice(wasSharing ? "Screen sharing stopped." : "Screen sharing started.");
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error ?? "");
+          setNotice(/NotAllowedError|permission|denied|cancel/i.test(detail)
+            ? "Screen sharing permission was denied or cancelled. Allow screen capture and try again."
+            : "Unable to start screen sharing. Check your meeting permissions and browser support.");
+        } finally {
+          shareButton.disabled = false;
+          shareButton.removeAttribute("aria-busy");
+          updateShareButton();
+        }
+      };
+      shareButton?.addEventListener("click", onShareClick);
+      meeting.self?.on?.("screenShareUpdate", onShareUpdate);
+      updateShareButton();
+
       const updateRecordButton = () => {
         if (!recordButton) return;
         const active = recordingStatus === "recording";
@@ -1105,6 +1160,303 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       updateRecordButton();
       const onRecord = () => void recordingActionRef.current(recordingStatusRef.current === "recording" ? "stop" : "start");
       recordButton?.addEventListener("click", onRecord);
+
+      const addMoreSection = (heading: string, description?: string) => {
+        const section = document.createElement("section");
+        section.className = "lhx-more-section";
+        const title = document.createElement("h3");
+        title.textContent = heading;
+        section.append(title);
+        if (description) {
+          const copy = document.createElement("p");
+          copy.textContent = description;
+          section.append(copy);
+        }
+        moreMenu?.append(section);
+        return section;
+      };
+      const makeMoreAction = (label: string, icon: string, handler: () => void | Promise<void>) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "lhx-more-action";
+        button.innerHTML = '<span class="lhx-more-action-icon">' + icon + '</span><span class="lhx-more-action-label"></span>';
+        const text = button.querySelector(".lhx-more-action-label");
+        if (text) text.textContent = label;
+        button.addEventListener("click", () => void handler());
+        return button;
+      };
+      const iconCamera = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3z"/></svg>';
+      const iconMic = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg>';
+      const iconBoard = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20zM14 7l3 3"/></svg>';
+      const iconInvite = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6m-3-3h6"/></svg>';
+      const sendClassInvitation = (action: "camera" | "speak") => {
+        if (!meeting?.participants?.broadcastMessage) {
+          setMeetingError("Class invitations are unavailable in this meeting. Please reconnect and try again.");
+          return;
+        }
+        meeting.participants.broadcastMessage("clerkme:lecture-invite", {
+          action,
+          lecturerName: userName,
+          lectureTitle: joinSession.title,
+          sentAt: Date.now()
+        });
+        setNotice(action === "camera"
+          ? "Camera invitation sent to students. They can enable their cameras when ready."
+          : "Speaking invitation sent to students. They can unmute their microphones when ready.");
+      };
+
+      if (moreMenu && moreButton) {
+        const backgroundSection = addMoreSection("Background & effects", "Change how your camera appears. These effects apply only to your video.");
+        const backgroundStatus = document.createElement("p");
+        backgroundStatus.className = "lhx-background-status";
+        backgroundStatus.setAttribute("role", "status");
+        backgroundStatus.textContent = "Choose a camera background.";
+        const backgroundChoices = document.createElement("div");
+        backgroundChoices.className = "lhx-background-choices";
+        backgroundSection.append(backgroundStatus, backgroundChoices);
+        const backgroundButtons: HTMLButtonElement[] = [];
+        let backgroundBusy = false;
+        let backgroundTransformer: LectureHallVideoBackgroundProcessor | null = null;
+        let backgroundTransformerPromise: Promise<LectureHallVideoBackgroundProcessor> | null = null;
+        let uploadedBackgroundObjectUrl: string | null = null;
+        const setBackgroundStatus = (message: string) => { backgroundStatus.textContent = message; };
+        const getBackgroundTransformer = async () => {
+          if (backgroundTransformer) return backgroundTransformer;
+          if (!meeting?.self) throw new Error("Your camera session is not ready yet.");
+          if (!backgroundTransformerPromise) {
+            backgroundTransformerPromise = (async () => {
+              const module = await loadLectureHallBackgroundModule();
+              if (!module.isSupported()) throw new Error("This browser or device does not support virtual backgrounds. Your meeting will continue normally.");
+              await meeting.self?.setVideoMiddlewareGlobalConfig?.({ disablePerFrameCanvasRendering: true });
+              return module.init({ meeting });
+            })().catch(error => {
+              backgroundTransformerPromise = null;
+              throw error;
+            });
+          }
+          backgroundTransformer = await backgroundTransformerPromise;
+          return backgroundTransformer;
+        };
+        const applyBackground = async (mode: "none" | "blur" | "image", imageUrl?: string): Promise<boolean> => {
+          if (backgroundBusy) return false;
+          const self = meeting?.self;
+          if (!self?.addVideoMiddleware || !self.removeVideoMiddleware) {
+            setBackgroundStatus("Background effects are unavailable in this meeting session.");
+            return false;
+          }
+          backgroundBusy = true;
+          backgroundButtons.forEach(button => { button.disabled = true; });
+          try {
+            if (mode === "none") {
+              await self.removeVideoMiddleware();
+              if (uploadedBackgroundObjectUrl) {
+                URL.revokeObjectURL(uploadedBackgroundObjectUrl);
+                uploadedBackgroundObjectUrl = null;
+              }
+              setBackgroundStatus("Original camera background restored.");
+              setNotice("Your original camera background has been restored.");
+              return true;
+            }
+            if (mode === "image" && !imageUrl) throw new Error("Choose an image file first.");
+            setBackgroundStatus(mode === "blur" ? "Preparing background blur…" : "Loading background image…");
+            const transformer = await getBackgroundTransformer();
+            if (mode === "image") {
+              const probe = new Image();
+              probe.crossOrigin = "anonymous";
+              probe.src = imageUrl as string;
+              await new Promise<void>((resolve, reject) => {
+                probe.onload = () => resolve();
+                probe.onerror = () => reject(new Error("The selected background image could not be read. Choose another image."));
+              });
+            }
+            const middleware = mode === "blur"
+              ? await transformer.createBackgroundBlurVideoMiddleware(50)
+              : await transformer.createStaticBackgroundVideoMiddleware(imageUrl as string);
+            await self.removeVideoMiddleware();
+            await self.addVideoMiddleware(middleware);
+            if (uploadedBackgroundObjectUrl && uploadedBackgroundObjectUrl !== imageUrl) URL.revokeObjectURL(uploadedBackgroundObjectUrl);
+            uploadedBackgroundObjectUrl = imageUrl?.startsWith("blob:") ? imageUrl : null;
+            setBackgroundStatus(mode === "blur" ? "Background blur is on." : "Virtual background applied.");
+            setNotice(mode === "blur" ? "Background blur is on." : "Virtual background applied.");
+            return true;
+          } catch (error) {
+            const message = error instanceof Error ? error.message : "The camera effect could not be applied.";
+            setBackgroundStatus(message);
+            return false;
+          } finally {
+            backgroundBusy = false;
+            backgroundButtons.forEach(button => { button.disabled = false; });
+          }
+        };
+        const addBackgroundChoice = (label: string, mode: "none" | "blur" | "image", imageUrl?: string) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "lhx-background-choice";
+          button.textContent = label;
+          button.addEventListener("click", () => void applyBackground(mode, imageUrl));
+          backgroundButtons.push(button);
+          backgroundChoices.append(button);
+        };
+        addBackgroundChoice("Original", "none");
+        addBackgroundChoice("Blur", "blur");
+        addBackgroundChoice("Office", "image", "/study-room-backgrounds/office.svg");
+        addBackgroundChoice("Library", "image", "/study-room-backgrounds/library.svg");
+        addBackgroundChoice("Study lounge", "image", "/study-room-backgrounds/study-lounge.svg");
+        const uploadBackgroundInput = document.createElement("input");
+        uploadBackgroundInput.type = "file";
+        uploadBackgroundInput.accept = "image/png,image/jpeg,image/webp";
+        uploadBackgroundInput.hidden = true;
+        const uploadBackgroundButton = document.createElement("button");
+        uploadBackgroundButton.type = "button";
+        uploadBackgroundButton.className = "lhx-more-secondary-action";
+        uploadBackgroundButton.textContent = "＋ Upload your background";
+        uploadBackgroundButton.addEventListener("click", () => uploadBackgroundInput.click());
+        uploadBackgroundInput.addEventListener("change", () => {
+          const image = uploadBackgroundInput.files?.[0];
+          uploadBackgroundInput.value = "";
+          if (!image) return;
+          if (!["image/png", "image/jpeg", "image/webp"].includes(image.type)) {
+            setBackgroundStatus("Use a PNG, JPEG or WebP image.");
+            return;
+          }
+          if (image.size > 5 * 1024 * 1024) {
+            setBackgroundStatus("Choose an image smaller than 5 MB.");
+            return;
+          }
+          const objectUrl = URL.createObjectURL(image);
+          void applyBackground("image", objectUrl).then(applied => {
+            if (!applied && uploadedBackgroundObjectUrl !== objectUrl) URL.revokeObjectURL(objectUrl);
+          });
+        });
+        backgroundSection.append(uploadBackgroundButton, uploadBackgroundInput);
+
+        if (joinSession.role === "presenter") {
+          const invitationSection = addMoreSection("Invite your class", "Students remain in control of their own camera and microphone.");
+          invitationSection.append(
+            makeMoreAction("Invite students to turn on cameras", iconCamera, () => sendClassInvitation("camera")),
+            makeMoreAction("Invite students to speak", iconMic, () => sendClassInvitation("speak")),
+            makeMoreAction("Create student invitation link", iconInvite, async () => {
+              try {
+                const data = await requestJson<{ inviteUrl?: string; title?: string }>(
+                  "/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/invite",
+                  { method: "POST", headers: jsonHeaders(), body: "{}" }
+                );
+                setInviteTitle(data.title || joinSession.title);
+                setInviteLink(data.inviteUrl || "");
+                setInviteOpen(Boolean(data.inviteUrl));
+              } catch (error) {
+                setMeetingError(error instanceof Error ? error.message : "The invitation link could not be created.");
+              }
+            })
+          );
+
+          const writersSection = addMoreSection("Smartboard writing access", "Choose which students may write, draw or annotate on the shared whiteboard.");
+          const writerList = document.createElement("div");
+          writerList.className = "lhx-writer-list";
+          writerList.textContent = "Loading students…";
+          writersSection.append(writerList);
+          let writerRefreshBusy = false;
+          const refreshWriterAccess = async () => {
+            if (writerRefreshBusy) return;
+            writerRefreshBusy = true;
+            writerList.textContent = "Loading students…";
+            try {
+              const [attendanceData, boardData] = await Promise.all([
+                requestJson<{ attendees?: Attendee[] }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/attendance"),
+                requestJson<{ board?: BoardData }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/board")
+              ]);
+              const students = (attendanceData.attendees || []).filter(person => person.participant_role !== "presenter");
+              const writers = new Set(Array.isArray(boardData.board?.writers) ? boardData.board!.writers : []);
+              writerList.replaceChildren();
+              if (!students.length) {
+                writerList.textContent = "Students will appear here after they join the lecture.";
+                return;
+              }
+              students.forEach(student => {
+                const row = document.createElement("div");
+                row.className = "lhx-writer-row";
+                const identity = document.createElement("span");
+                identity.className = "lhx-writer-identity";
+                const name = document.createElement("strong");
+                name.textContent = student.full_name || "Student";
+                const status = document.createElement("small");
+                const allowed = writers.has(student.user_id);
+                status.textContent = allowed ? "Can write on the Smartboard" : "View-only";
+                identity.append(name, status);
+                const action = document.createElement("button");
+                action.type = "button";
+                action.className = "lhx-writer-access-button";
+                action.textContent = allowed ? "Remove access" : "Allow writing";
+                action.addEventListener("click", async () => {
+                  action.disabled = true;
+                  try {
+                    await requestJson("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/board", {
+                      method: "POST", headers: jsonHeaders(),
+                      body: JSON.stringify({ userId: student.user_id, action: allowed ? "revoke" : "grant" })
+                    });
+                    setNotice(allowed
+                      ? "Whiteboard writing access removed for " + (student.full_name || "the student") + "."
+                      : "Whiteboard writing access granted to " + (student.full_name || "the student") + ".");
+                    await refreshWriterAccess();
+                  } catch (error) {
+                    setMeetingError(error instanceof Error ? error.message : "Whiteboard access could not be updated.");
+                    action.disabled = false;
+                  }
+                });
+                row.append(identity, action);
+                writerList.append(row);
+              });
+            } catch (error) {
+              writerList.textContent = error instanceof Error ? error.message : "The student list could not be loaded.";
+            } finally {
+              writerRefreshBusy = false;
+            }
+          };
+          void refreshWriterAccess();
+          const refreshButton = document.createElement("button");
+          refreshButton.type = "button";
+          refreshButton.className = "lhx-more-secondary-action";
+          refreshButton.textContent = "Refresh student list";
+          refreshButton.addEventListener("click", () => void refreshWriterAccess());
+          writersSection.append(refreshButton);
+          moreMenu.addEventListener("clerkme:refresh-writers", () => void refreshWriterAccess());
+        }
+        const lectureSettings = addMoreSection("Lecture settings", "Your camera effects are local to this device. Class permissions can be changed at any time.");
+        lectureSettings.append(makeMoreAction("Open attendance and participants", iconInvite, () => {
+          closeMoreMenu();
+          setActiveTool("people");
+          void loadAttendance();
+        }));
+      }
+      const closeMoreMenu = () => {
+        if (!moreMenu || !moreButton) return;
+        moreMenu.hidden = true;
+        moreButton.setAttribute("aria-expanded", "false");
+      };
+      const onMoreToggle = () => {
+        if (!moreMenu || !moreButton) return;
+        moreMenu.hidden = !moreMenu.hidden;
+        moreButton.setAttribute("aria-expanded", String(!moreMenu.hidden));
+        if (!moreMenu.hidden) moreMenu.dispatchEvent(new Event("clerkme:refresh-writers"));
+      };
+      const onMoreOutside = (event: Event) => {
+        const target = event.target as Node | null;
+        if (!target || moreMenu?.contains(target) || moreButton?.contains(target)) return;
+        closeMoreMenu();
+      };
+      moreButton?.addEventListener("click", onMoreToggle);
+      document.addEventListener("pointerdown", onMoreOutside);
+
+      const invitationMessageHandler = (message: { type?: string; payload?: { action?: string; lecturerName?: string } }) => {
+        if (message.type !== "clerkme:lecture-invite") return;
+        const lecturer = message.payload?.lecturerName || "Your lecturer";
+        if (message.payload?.action === "camera") {
+          setNotice(lecturer + " is inviting students to turn on their cameras. Use the Camera control when you are ready.");
+        } else if (message.payload?.action === "speak") {
+          setNotice(lecturer + " is inviting students to speak. Use the Microphone control when you are ready.");
+        }
+      };
+      meeting.participants?.on?.("broadcastedMessage", invitationMessageHandler);
 
       providerContent.querySelector("[data-lhx-leave]")?.addEventListener("click", () => void leaveLecture());
       providerContent.querySelector("[data-lhx-end]")?.addEventListener("click", () => void endLecture());
@@ -1148,6 +1500,11 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         workspaceMenuButton?.removeEventListener("click", onWorkspaceNavigation);
         document.removeEventListener("fullscreenchange", updateFullscreen);
         recordButton?.removeEventListener("click", onRecord);
+        shareButton?.removeEventListener("click", onShareClick);
+        meeting?.self?.off?.("screenShareUpdate", onShareUpdate);
+        moreButton?.removeEventListener("click", onMoreToggle);
+        document.removeEventListener("pointerdown", onMoreOutside);
+        meeting?.participants?.off?.("broadcastedMessage", invitationMessageHandler);
         provider?.removeEventListener("rtkStatesUpdate", onProviderState);
       };
       setMeetingState("joined");
