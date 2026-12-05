@@ -60,9 +60,6 @@ export const onRequestPost = async ({ request, env }: AppContext) => {
   await env.DB.prepare(
     "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, unixepoch() + 604800, unixepoch())",
   ).bind(tokenHash, profile.id).run();
-  await env.DB.prepare("UPDATE student_profiles SET last_seen_at = unixepoch() WHERE id = ?")
-    .bind(profile.id).run();
-
   const role = hasAdminAccess(profile.email, env) ? "admin" : "student";
   const user = await env.DB.prepare(
     "SELECT id, email, full_name AS name, ? AS role FROM student_profiles WHERE id = ?",
