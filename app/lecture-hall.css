@@ -463,3 +463,60 @@
   .lhx-archive-attendance>article{padding:8px;gap:7px}
   .lhx-smartboard-toolbar{padding:9px}
 }
+
+
+/* Hide inactive Lecture Hall content from the Home flow. A live class remains
+   mounted in a small, restorable picture-in-picture tile when you navigate away. */
+.lecture-hall-workspace.is-inactive{display:none!important}
+.main-area .lecture-hall-persistent-content.is-active{
+  display:block!important;width:100%!important;max-width:1300px!important;margin:0 auto!important;
+}
+.main-area .lecture-hall-persistent-content.is-background{
+  display:block!important;position:static!important;width:0!important;max-width:0!important;
+  height:0!important;min-height:0!important;margin:0!important;padding:0!important;
+  overflow:visible!important;pointer-events:none!important;
+}
+.lecture-hall-workspace.is-detached{
+  display:block!important;position:static!important;width:0!important;max-width:0!important;
+  height:0!important;min-height:0!important;margin:0!important;padding:0!important;
+  overflow:visible!important;pointer-events:none!important;
+}
+.lecture-hall-workspace.is-detached .lhx-live-workspace{
+  display:block!important;position:static!important;width:0!important;max-width:0!important;
+  height:0!important;min-height:0!important;margin:0!important;padding:0!important;
+  overflow:visible!important;
+}
+.lecture-hall-workspace.is-detached .lhx-live-intro,
+.lecture-hall-workspace.is-detached .lhx-prejoin-panel,
+.lecture-hall-workspace.is-detached .lhx-alert,
+.lecture-hall-workspace.is-detached .lhx-class-tools{display:none!important}
+.lecture-hall-workspace.is-detached .lhx-provider-shell.is-minimized{
+  position:fixed!important;inset:auto 12px calc(90px + env(safe-area-inset-bottom)) auto!important;
+  z-index:10050!important;width:min(360px,calc(100vw - 24px))!important;
+  height:244px!important;min-height:0!important;max-height:none!important;
+  margin:0!important;padding:0!important;border:1px solid rgba(188,210,235,.34)!important;
+  border-radius:15px!important;overflow:hidden!important;background:#071626!important;
+  box-shadow:0 20px 65px rgba(0,0,0,.48)!important;pointer-events:auto!important;
+}
+.lecture-hall-workspace.is-detached .lhx-provider-shell.is-minimized .lhx-provider-mount{
+  position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;
+}
+.lecture-hall-workspace.is-detached .lhx-provider-shell.is-minimized .lhx-room-header,
+.lecture-hall-workspace.is-detached .lhx-provider-shell.is-minimized .lhx-controlbar{display:none!important}
+.lecture-hall-workspace.is-detached .lhx-provider-shell.is-minimized .lhx-video-stage{
+  padding:0!important;min-height:0!important;
+}
+.lhx-mini-restore{
+  position:absolute!important;right:9px!important;bottom:9px!important;z-index:80!important;
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-height:38px!important;padding:8px 13px!important;border:1px solid rgba(255,255,255,.28)!important;
+  border-radius:999px!important;background:rgba(11,35,72,.94)!important;color:#fff!important;
+  box-shadow:0 8px 24px rgba(0,0,0,.32)!important;font-size:12px!important;font-weight:750!important;
+  cursor:pointer!important;pointer-events:auto!important;touch-action:manipulation!important;
+}
+@media(max-width:760px){
+  .lecture-hall-workspace.is-detached .lhx-provider-shell.is-minimized{
+    right:9px!important;bottom:calc(90px + env(safe-area-inset-bottom))!important;
+    width:min(320px,calc(100vw - 18px))!important;height:220px!important;
+  }
+}

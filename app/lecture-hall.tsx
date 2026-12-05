@@ -247,7 +247,7 @@ function Icon({ name }: { name: "video" | "mic" | "people" | "chat" | "share" | 
   return <svg viewBox="0 0 24 24" aria-hidden="true" className="lhx-icon" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: paths[name] || "" }} />;
 }
 
-export default function LectureHall({ userName, isActive = true, onOpenWorkspaceNavigation }: { userName: string; isActive?: boolean; onOpenWorkspaceNavigation?: () => void }) {
+export default function LectureHall({ userName, isActive = true, onOpenWorkspaceNavigation, onReturnToWorkspace }: { userName: string; isActive?: boolean; onOpenWorkspaceNavigation?: () => void; onReturnToWorkspace?: () => void }) {
   const [sessions, setSessions] = useState<LectureSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [providerReady, setProviderReady] = useState(false);
@@ -268,6 +268,8 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
 
   const [joinBusyId, setJoinBusyId] = useState("");
   const [joinSession, setJoinSession] = useState<JoinSession | null>(null);
+  const [meetingMinimized, setMeetingMinimized] = useState(false);
+  const wasWorkspaceActiveRef = useRef(isActive);
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingError, setMeetingError] = useState("");
   const [meetingMessage, setMeetingMessage] = useState("Preparing your secure meeting…");
@@ -350,6 +352,18 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
     if (isActive && !joinSession) void loadSessions();
   }, [isActive, joinSession, loadSessions]);
 
+  // Retain a live lecture while the user visits other ClerkMe sections.
+  // The detached meeting stays restorable without covering the Home screen.
+  useEffect(() => {
+    const wasActive = wasWorkspaceActiveRef.current;
+    if (wasActive && !isActive && joinSession) {
+      setMeetingMinimized(true);
+    } else if (!wasActive && isActive && meetingMinimized) {
+      setMeetingMinimized(false);
+    }
+    wasWorkspaceActiveRef.current = isActive;
+  }, [isActive, joinSession, meetingMinimized]);
+
   useEffect(() => {
     if (!isActive || joinSession) return;
     const interval = window.setInterval(() => void loadSessions(true), 25_000);
@@ -418,6 +432,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
     }
     providerRef.current = null;
     setJoinSession(null);
+    setMeetingMinimized(false);
     setMeetingState("loading");
     setMeetingError("");
     setMeetingMessage("Preparing your secure meeting…");
@@ -1336,7 +1351,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
   const statusName = (item: LectureSession) => item.status === "live" ? "Live now" : item.status === "scheduled" ? "Upcoming" : item.status === "ended" ? "Ended" : "Cancelled";
 
   return (
-    <section className="lecture-hall-workspace lhx-workspace" aria-label="ClerkMe Lecture Hall">
+    <section className={"lecture-hall-workspace lhx-workspace" + (!isActive ? (meetingMinimized ? " is-detached" : " is-inactive") : "")} aria-label="ClerkMe Lecture Hall">
       {!joinSession ? selectedArchive ? <section className="lhx-archive-page">
         <div className="lhx-archive-header">
           <button type="button" className="lhx-back-button" onClick={() => { setSelectedArchive(null); setArchiveData(null); setArchiveError(""); }}>← Back to lectures</button>
@@ -1385,9 +1400,9 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       </section> : <>
         <div className="lhx-home-drawer-wrap">
           <button type="button" className="lhx-home-drawer-trigger" aria-expanded={desktopDrawerOpen} aria-controls="lhx-home-drawer" onClick={() => setDesktopDrawerOpen(value => !value)}>
-            <span aria-hidden="true">☰</span> Lecture Hall menu
+            <span aria-hidden="true">☰</span> Lecture filters
           </button>
-          {desktopDrawerOpen && <nav className="lhx-home-drawer" id="lhx-home-drawer" aria-label="Lecture Hall navigation">
+          {desktopDrawerOpen && <nav className="lhx-home-drawer" id="lhx-home-drawer" aria-label="Lecture filters">
             <button type="button" onClick={() => { setFilter("all"); setDesktopDrawerOpen(false); }}>All lectures</button>
             <button type="button" onClick={() => { setFilter("live"); setDesktopDrawerOpen(false); }}>Live lectures</button>
             <button type="button" onClick={() => { setFilter("upcoming"); setDesktopDrawerOpen(false); }}>Upcoming lectures</button>
@@ -1457,8 +1472,9 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           <button type="button" className="lhx-back-button" onClick={() => void leaveLecture()}><span>←</span> Lecture Hall</button>
           <div><span className="lhx-eyebrow lhx-eyebrow-light">{joinSession.role === "presenter" ? "LECTURER VIEW" : "STUDENT VIEW"}</span><h1>{joinSession.title}</h1><p>{joinSession.role === "presenter" ? "Your classroom is ready. Check your camera and start the lecture." : "Join the lecturer and participate in the live class."}</p></div>
         </div>
-        <div className={"lhx-provider-shell" + (meetingState === "joined" ? " is-joined" : " is-prejoin")}>
+        <div className={"lhx-provider-shell" + (meetingState === "joined" ? " is-joined" : " is-prejoin") + (meetingMinimized && !isActive ? " is-minimized" : "")}>
           <div ref={meetingMountRef} className="lhx-provider-mount"/>
+          {meetingMinimized && !isActive && <button type="button" className="lhx-mini-restore" onClick={() => { onReturnToWorkspace?.(); setMeetingMinimized(false); }} aria-label="Return to the live lecture">Return to lecture</button>}
         </div>
 
         {meetingState !== "joined" && <div className="lhx-prejoin-panel">

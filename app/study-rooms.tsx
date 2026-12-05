@@ -1826,6 +1826,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       workspaceNavigationAction.className = "study-rooms-extra-button";
       workspaceNavigationAction.textContent = "☷  Open ClerkMe workspaces";
       moreMenu.append(workspaceNavigationAction);
+      workspaceNavigationAction.addEventListener("click", () => {
+        closeMoreMenu();
+        onOpenWorkspaceNavigation?.();
+      });
       if (joinSession.role === "host") {
         const hostToolsHeading = document.createElement("div");
         hostToolsHeading.className = "study-rooms-menu-section-label";

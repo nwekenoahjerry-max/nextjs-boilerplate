@@ -7215,3 +7215,13 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     padding-bottom:5px!important;
   }
 }
+
+
+/* On short touch displays in landscape, reserve the same safe-area dock strip
+   that is used on portrait phones. */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:560px){
+  .study-rooms-live-shell:not(:fullscreen){
+    inset:0 0 calc(82px + env(safe-area-inset-bottom)) 0!important;
+    width:100vw!important;height:auto!important;min-height:0!important;
+  }
+}

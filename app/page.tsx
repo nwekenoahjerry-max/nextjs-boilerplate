@@ -1335,6 +1335,26 @@ export default function Home() {
   // first session check is pending, keep the page visually still; returning
   // users with a verified display cache see Home immediately while the
   // HttpOnly cookie is revalidated in the background.
+  const mobileDock = (
+    <nav className="mobile-dock" aria-label="Main navigation">
+      <button type="button" className={active==="overview"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("overview")} aria-current={active==="overview"?"page":undefined}>
+        <span><WorkspaceIcon name="home"/></span><small>Home</small>
+      </button>
+      <button type="button" className={active==="clerking"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("clerking")} aria-current={active==="clerking"?"page":undefined}>
+        <span><WorkspaceIcon name="file-plus"/></span><small>Clerk</small>
+      </button>
+      <button type="button" className={["study","materials","flashcards","videos","osce","qbank","game","rooms","lecture-hall"].includes(active)?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("study")} aria-current={["study","materials","flashcards","videos","osce","qbank","game","rooms","lecture-hall"].includes(active)?"page":undefined}>
+        <span><WorkspaceIcon name="book-open"/></span><small>Study</small>
+      </button>
+      <button type="button" className={active==="messages"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("messages")} aria-current={active==="messages"?"page":undefined} aria-label={unreadMessageCount > 0 ? "Messages, " + unreadMessageCount + " unread" : "Messages"}>
+        <span className="message-dock-icon-wrap"><WorkspaceIcon name="messages-square"/>{unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><small>Messages</small>
+      </button>
+      <button type="button" className={moreOpen||active==="you"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>setMoreOpen(true)} aria-expanded={moreOpen} aria-controls="mobile-account-sheet">
+        <span className="mobile-dock-avatar">{authUser?.name?.[0] || "C"}</span><small>You</small>
+      </button>
+    </nav>
+  );
+
   if (authLoading) return null;
   if (authError) return <SessionCheckOverlay error={authError} onRetry={checkAuthSession} signInRequired={authSessionExpired}/>;
   if (!authUser) return <PublicLanding/>;
@@ -1419,23 +1439,9 @@ export default function Home() {
         {meetingWorkspaceActive && <button ref={workspaceDrawerCloseRef} type="button" className="workspace-drawer-close" onClick={() => setWorkspaceDrawerOpen(false)} aria-label="Close workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button>}
       </aside>}
 
-      <nav className="mobile-dock" aria-label="Main navigation">
-        <button type="button" className={active==="overview"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("overview")} aria-current={active==="overview"?"page":undefined}>
-          <span><WorkspaceIcon name="home"/></span><small>Home</small>
-        </button>
-        <button type="button" className={active==="clerking"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("clerking")} aria-current={active==="clerking"?"page":undefined}>
-          <span><WorkspaceIcon name="file-plus"/></span><small>Clerk</small>
-        </button>
-        <button type="button" className={["study","materials","flashcards","videos","osce","qbank","game","rooms","lecture-hall"].includes(active)?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("study")} aria-current={["study","materials","flashcards","videos","osce","qbank","game","rooms","lecture-hall"].includes(active)?"page":undefined}>
-          <span><WorkspaceIcon name="book-open"/></span><small>Study</small>
-        </button>
-        <button type="button" className={active==="messages"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>selectSection("messages")} aria-current={active==="messages"?"page":undefined} aria-label={unreadMessageCount > 0 ? "Messages, " + unreadMessageCount + " unread" : "Messages"}>
-          <span className="message-dock-icon-wrap"><WorkspaceIcon name="messages-square"/>{unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><small>Messages</small>
-        </button>
-        <button type="button" className={moreOpen||active==="you"?"mobile-dock-item active":"mobile-dock-item"} onClick={()=>setMoreOpen(true)} aria-expanded={moreOpen} aria-controls="mobile-account-sheet">
-          <span className="mobile-dock-avatar">{authUser?.name?.[0] || "C"}</span><small>You</small>
-        </button>
-      </nav>
+      {meetingWorkspaceActive && workspaceDrawerPortalReady && typeof document !== "undefined"
+        ? createPortal(mobileDock, document.body)
+        : mobileDock}
       {moreOpen && <div className="mobile-more-scrim" onClick={()=>setMoreOpen(false)}>
         <section id="mobile-account-sheet" className="mobile-more-panel mobile-account-sheet" role="dialog" aria-modal="true" aria-label="Your ClerkME account and tools" onClick={event=>event.stopPropagation()}>
           <div className="mobile-account-sheet-topline"><span>YOUR CLERKME</span><button ref={mobileAccountCloseRef} type="button" onClick={()=>setMoreOpen(false)} aria-label="Close account menu">×</button></div>
@@ -1467,7 +1473,7 @@ export default function Home() {
 
       <section className={active === "overview" ? "main-area home-dashboard-active" : "main-area"}>
         <header className="topbar">
-          {meetingWorkspaceActive && <button ref={workspaceDrawerTriggerRef} type="button" className="workspace-drawer-trigger" onClick={openWorkspaceNavigation} aria-label="Open ClerkMe workspace navigation" aria-expanded={workspaceDrawerOpen} aria-controls="clerkme-workspace-drawer" title="Open workspace navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>}
+          {meetingWorkspaceActive && <button ref={workspaceDrawerTriggerRef} type="button" className="workspace-drawer-trigger" onClick={openWorkspaceNavigation} aria-label="Open ClerkMe main navigation" aria-expanded={workspaceDrawerOpen} aria-controls="clerkme-workspace-drawer" title="Open ClerkMe Home and tools"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>ClerkMe menu</span></button>}
           {active === "ask" ? (
             <button
               type="button"
@@ -1826,6 +1832,7 @@ export default function Home() {
               userName={authUser?.name || "Medical student"}
               isActive={active === "lecture-hall"}
               onOpenWorkspaceNavigation={openWorkspaceNavigation}
+              onReturnToWorkspace={() => selectSection("lecture-hall")}
             />
           </div>
         )}
