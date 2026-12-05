@@ -1861,7 +1861,24 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         </div>
 
         {loading ? <div className="lhx-empty"><span className="lhx-spinner"/><strong>Loading your lectures…</strong></div>
-          : filteredSessions.length === 0 ? <div className="lhx-empty"><span className="lhx-empty-icon"><Icon name="calendar"/></span><h3>{sessions.length ? "No matching lectures" : "Your lecture hall is ready"}</h3><p>{sessions.length ? "Try another search or filter." : "Create a lecture and invite your class to join you."}</p>{!sessions.length && <button type="button" className="lhx-button lhx-button-primary" onClick={() => setCreateOpen(true)} disabled={!providerReady}>Create your first lecture</button>}</div>
+          : filter === "past" ? <section className="lhx-past-picker" aria-label="Past lecture selector">
+            <header className="lhx-past-picker-header">
+              <div><span className="lhx-eyebrow lhx-eyebrow-light">LECTURE HISTORY</span><h3>Select a past lecture</h3><p>Choose a session to open its attendance register and available recording.</p></div>
+              <span className="lhx-past-picker-count">{filteredSessions.length} of {pastCount} sessions</span>
+            </header>
+            {filteredSessions.length ? <label className="lhx-past-picker-select">
+              <span>Choose a lecture</span>
+              <select defaultValue="" aria-label="Choose a past lecture" onChange={event => {
+                const selected = filteredSessions.find(item => item.id === event.target.value);
+                if (selected) void openArchive(selected);
+                event.currentTarget.value = "";
+              }}>
+                <option value="" disabled>Select a lecture to view…</option>
+                {filteredSessions.map(item => <option key={item.id} value={item.id}>{item.title} · {lectureDate(item.starts_at, item.timezone)} · {item.lecturer_name || "Lecturer"} · {statusName(item)}</option>)}
+              </select>
+            </label> : <div className="lhx-past-picker-empty"><strong>{pastCount ? "No matching past lectures" : "No past lectures yet"}</strong><span>{pastCount ? "Try another search term to find the lecture." : "Completed and cancelled sessions will appear here."}</span></div>}
+          </section>
+        : filteredSessions.length === 0 ? <div className="lhx-empty"><span className="lhx-empty-icon"><Icon name="calendar"/></span><h3>{sessions.length ? "No matching lectures" : "Your lecture hall is ready"}</h3><p>{sessions.length ? "Try another search or filter." : "Create a lecture and invite your class to join you."}</p>{!sessions.length && <button type="button" className="lhx-button lhx-button-primary" onClick={() => setCreateOpen(true)} disabled={!providerReady}>Create your first lecture</button>}</div>
           : <div className="lhx-session-grid">
             {filteredSessions.map(item => <article className="lhx-session-card" key={item.id}>
               <div className="lhx-card-topline"><span className={"lhx-status-pill is-" + item.status}><i/>{statusName(item)}</span><span className="lhx-card-visibility">{item.visibility === "public" ? "Public" : "Invitation only"}</span></div>
