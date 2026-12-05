@@ -1,0 +1,112 @@
+name: ClerkMe Android build and beta release
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "functions/_lib/auth.ts"
+      - "functions/api/mobile/**"
+      - "tsconfig.json"
+      - ".github/workflows/clerkme-android-validation.yml"
+  push:
+    branches:
+      - "feat/clerkme-android-native-foundation"
+      - "main"
+    paths:
+      - "mobile/**"
+      - "functions/_lib/auth.ts"
+      - "functions/api/mobile/**"
+      - "tsconfig.json"
+      - ".github/workflows/clerkme-android-validation.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  validate:
+    name: Expo configuration and TypeScript
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+
+      - name: Install mobile dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check Expo package compatibility
+        run: npx expo install --check
+
+      - name: Run Expo diagnostics
+        run: npx expo-doctor
+
+      - name: Type-check mobile application
+        run: npx tsc --noEmit
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Install Android SDK 37
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --channel=3 "platform-tools" "platforms;android-37.0" "build-tools;37.0.0"
+
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install
+
+      - name: Build private debug APK
+        env:
+          EXPO_PUBLIC_API_URL: ${{ github.ref == 'refs/heads/main' && 'https://clerkme.com.ng' || 'https://feat-clerkme-android-native.clerkmd.pages.dev' }}
+        run: |
+          # Main builds target production; feature branch and PR builds target the isolated preview backend.
+          # GitHub Actions already provides Java 17. React Native's Foojay
+          # settings plugin only downloads a JDK when no matching local JDK
+          # exists; omit that optional resolver in this CI workspace.
+          RN_GRADLE_SETTINGS="node_modules/@react-native/gradle-plugin/settings.gradle.kts"
+          if [ -f "$RN_GRADLE_SETTINGS" ]; then
+            sed -i '/org.gradle.toolchains.foojay-resolver-convention/d' "$RN_GRADLE_SETTINGS"
+          fi
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
+
+      - name: Upload Android APK for build verification
+        uses: actions/upload-artifact@v4
+        with:
+          name: clerkme-android-arm64-apk
+          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish public Android beta download
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          cp "$APK_PATH" ClerkMe-Android-Beta.apk
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<'EOF'
+          ClerkMe Android public beta.
+
+          - Android APK for ARM64 phones and tablets.
+          - Sign in with an existing ClerkMe email-and-password account.
+          - Google sign-in is not yet supported in the native app.
+          - This is a direct-install beta, not a Google Play Store release.
+          EOF
+          if gh release view clerkme-android-beta >/dev/null 2>&1; then
+            gh release upload clerkme-android-beta ClerkMe-Android-Beta.apk --clobber
+          else
+            gh release create clerkme-android-beta ClerkMe-Android-Beta.apk --title "ClerkMe Android Beta" --notes-file "$NOTES_FILE" --prerelease
+          fi

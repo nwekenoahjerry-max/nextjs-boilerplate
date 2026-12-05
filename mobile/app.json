@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "name": "ClerkMe",
+    "slug": "clerkme",
+    "version": "0.1.0",
+    "orientation": "default",
+    "scheme": "clerkme",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.clerkme.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "ClerkMe uses your camera when you join a Study Room or Lecture Hall.",
+        "NSMicrophoneUsageDescription": "ClerkMe uses your microphone so you can speak during live learning sessions.",
+        "NSPhotoLibraryUsageDescription": "ClerkMe can access photos when you choose to share an image in a session."
+      }
+    },
+    "android": {
+      "package": "com.clerkme.app",
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.INTERNET",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_CAMERA",
+        "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.BLUETOOTH_CONNECT"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1F46"
+      },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "clerkme"
+            }
+          ]
+        }
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      "@cloudflare/realtimekit-react-native",
+      "@cloudflare/react-native-webrtc",
+      "./plugins/withRealtimeKitAndroidRelease"
+    ],
+    "extra": {
+      "apiUrl": "https://clerkme.com.ng"
+    }
+  }
+}

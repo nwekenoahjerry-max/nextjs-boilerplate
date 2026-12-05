@@ -1,0 +1,52 @@
+{
+  "name": "clerkme-android",
+  "version": "0.1.0",
+  "private": true,
+  "main": "index.ts",
+  "scripts": {
+    "start": "expo start --dev-client",
+    "android": "expo run:android",
+    "prebuild:android": "expo prebuild --platform android",
+    "typecheck": "tsc --noEmit",
+    "doctor": "npx expo-doctor",
+    "build:preview": "npx eas-cli build --platform android --profile preview",
+    "build:production": "npx eas-cli build --platform android --profile production"
+  },
+  "dependencies": {
+    "@cloudflare/react-native-webrtc": "^137.0.1",
+    "@cloudflare/realtimekit-react-native": "^2.0.0",
+    "@cloudflare/realtimekit-react-native-ui": "^2.0.0",
+    "expo": "~58.1.1",
+    "expo-dev-client": "~58.0.22",
+    "expo-secure-store": "~58.0.3",
+    "expo-status-bar": "~58.0.5",
+    "react": "19.3.0",
+    "react-native": "0.88.1",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-svg": "15.16.0",
+    "react-native-webview": "14.0.1",
+    "@react-native-documents/picker": "^12.1.0",
+    "react-native-file-viewer": "^2.1.5",
+    "react-native-fs": "^2.20.0",
+    "react-native-sound-player": "^0.14.5"
+  },
+  "devDependencies": {
+    "@types/react": "~19.3.0",
+    "typescript": "~6.0.3"
+  },
+  "expo": {
+    "doctor": {
+      "reactNativeDirectoryCheck": {
+        "exclude": [
+          "@cloudflare/react-native-webrtc",
+          "@cloudflare/realtimekit-react-native",
+          "@cloudflare/realtimekit-react-native-ui",
+          "react-native-file-viewer",
+          "react-native-fs",
+          "react-native-sound-player"
+        ],
+        "listUnknownPackages": false
+      }
+    }
+  }
+}
