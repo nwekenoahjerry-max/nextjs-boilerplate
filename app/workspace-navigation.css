@@ -25,7 +25,18 @@
 .workspace-drawer-trigger:hover{border-color:#bdcce0!important;background:#f7f9fc!important}
 .workspace-drawer-trigger svg{display:block!important;flex:0 0 19px!important;width:19px!important;height:19px!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important}
 .workspace-drawer-trigger:focus-visible,.workspace-drawer-close:focus-visible,.workspace-drawer-scrim:focus-visible{outline:3px solid rgba(62,125,194,.42)!important;outline-offset:3px!important}
+/* Keep the standard ClerkMe five-item mobile dock available inside both meeting workspaces.
+   Desktop/tablet continue to use the shared icon drawer. */
 .meeting-workspace-shell .mobile-dock{display:none!important}
+@media(max-width:760px){
+  .meeting-workspace-shell{padding-bottom:calc(82px + env(safe-area-inset-bottom))!important}
+  .meeting-workspace-shell .mobile-dock{
+    display:grid!important;
+    position:fixed!important;
+    right:0!important;bottom:0!important;left:0!important;
+    z-index:10020!important;
+  }
+}
 .study-rooms-workspace-menu,.lecture-hall-workspace-menu{display:grid!important;flex:0 0 42px!important;place-items:center!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;padding:0!important;border:1px solid rgba(221,235,250,.25)!important;border-radius:11px!important;background:rgba(255,255,255,.075)!important;color:#f5f9ff!important;box-shadow:0 3px 10px rgba(0,0,0,.12)!important;cursor:pointer!important}
 .study-rooms-workspace-menu svg,.lecture-hall-workspace-menu svg{display:block!important;width:20px!important;height:20px!important;fill:none!important;stroke:currentColor!important;stroke-width:2!important;stroke-linecap:round!important}
 .study-rooms-workspace-menu:hover,.lecture-hall-workspace-menu:hover{border-color:rgba(255,255,255,.52)!important;background:rgba(255,255,255,.15)!important}
