@@ -23,7 +23,7 @@ export const onRequestGet = async (context: AppContext) => {
 
   const own = await context.env.DB.prepare(
     "SELECT a.user_id, p.full_name, a.participant_role, a.first_joined_at, a.last_joined_at, " +
-    "a.attended_seconds AS attended_seconds, a.join_count, NULL AS active_since " +
+    "a.attended_seconds + CASE WHEN a.active_since IS NULL THEN 0 ELSE MAX(0, unixepoch() - a.active_since) END AS attended_seconds, a.join_count, NULL AS active_since " +
     "FROM lecture_attendance a JOIN student_profiles p ON p.id = a.user_id " +
     "WHERE a.lecture_id = ? AND a.user_id = ? AND a.first_joined_at IS NOT NULL LIMIT 1"
   ).bind(id, user.id).first<Record<string, unknown>>();
