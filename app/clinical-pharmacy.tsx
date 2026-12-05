@@ -20,7 +20,10 @@ type ParsedMedicineCode = {
   expiry?: string;
   serial?: string;
   registrationNumber?: string;
+  packCode12?: string;
   isGs1Resolver: boolean;
+  isGs1DigitalLink: boolean;
+  isVerifyNg: boolean;
 };
 
 function extractNafdacRegistration(value: string): string {
@@ -29,7 +32,7 @@ function extractNafdacRegistration(value: string): string {
 }
 
 function parseMedicineCode(raw: string): ParsedMedicineCode {
-  const parsed: ParsedMedicineCode = { isGs1Resolver: false };
+  const parsed: ParsedMedicineCode = { isGs1Resolver: false, isGs1DigitalLink: false, isVerifyNg: false };
   const source = raw.trim();
   if (!source) return parsed;
 
@@ -40,21 +43,29 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
       if (url.protocol === "https:" || url.protocol === "http:") {
         parsed.url = url.toString();
         parsed.domain = url.hostname;
-        parsed.isGs1Resolver = url.hostname === "id.gs1.org" || url.hostname.endsWith(".gs1.org");
+        const hostname = url.hostname.toLowerCase().replace(/^www\\./, "");
+        parsed.isGs1Resolver = hostname === "id.gs1.org" || hostname.endsWith(".gs1.org");
+        parsed.isVerifyNg = hostname === "verifyng.org" || hostname.endsWith(".verifyng.org");
         const path = url.pathname.split("/").filter(Boolean);
         for (let i = 0; i + 1 < path.length; i += 1) {
-          const ai = path[i];
+          const ai = path[i].toLowerCase();
           const value = decodeURIComponent(path[i + 1]);
-          if (ai === "01") parsed.gtin = value;
-          if (ai === "10") parsed.lot = value;
-          if (ai === "17") parsed.expiry = value;
-          if (ai === "21") parsed.serial = value;
+          if (ai === "01" || ai === "gtin") parsed.gtin = value;
+          if (ai === "10" || ai === "lot" || ai === "batch") parsed.lot = value;
+          if (ai === "17" || ai === "exp" || ai === "expiry") parsed.expiry = value;
+          if (ai === "21" || ai === "ser" || ai === "serial") parsed.serial = value;
+        }
+        parsed.isGs1DigitalLink = parsed.isGs1Resolver && Boolean(parsed.gtin);
+        if (parsed.isVerifyNg) {
+          const tokenInPath = path.find(segment => /^\\d{12}$/.test(segment));
+          const tokenInQuery = ["code", "token", "id", "serial"].map(key => url.searchParams.get(key)).find(value => value && /^\\d{12}$/.test(value));
+          parsed.packCode12 = tokenInPath || tokenInQuery || undefined;
         }
         const aliases: Record<string, keyof Pick<ParsedMedicineCode, "gtin" | "lot" | "expiry" | "serial">> = {
           "01": "gtin", gtin: "gtin", gtin14: "gtin",
           "10": "lot", lot: "lot", batch: "lot", batchno: "lot",
           "17": "expiry", exp: "expiry", expiry: "expiry", expiration: "expiry",
-          "21": "serial", serial: "serial", sn: "serial", serialnumber: "serial"
+          "21": "serial", ser: "serial", serial: "serial", sn: "serial", serialnumber: "serial"
         };
         url.searchParams.forEach((value, key) => {
           const target = aliases[key.toLowerCase().replace(/[-_]/g, "")];
@@ -102,6 +113,12 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
 
   const labelledNafdac = extractNafdacRegistration(source);
   if (labelledNafdac) parsed.registrationNumber = labelledNafdac;
+  const packedDigits = source.replace(/[\\s-]/g, "");
+  const labelledPackCode = source.match(/(?:verifyng|verification\\s*code|authentication\\s*code|pack\\s*code|unique\\s*code)[^0-9]*(\\d{12})/i)?.[1];
+  const urlPackCode = source.match(/(?:[?&/]|^)(?:code|token|id)[=/:](\\d{12})(?:[&#/]|$)/i)?.[1];
+  if (labelledPackCode || urlPackCode || /^\\d{12}$/.test(packedDigits)) {
+    parsed.packCode12 = labelledPackCode || urlPackCode || packedDigits;
+  }
 
   if (parsed.expiry && /^\d{6}$/.test(parsed.expiry)) {
     const value = parsed.expiry;
@@ -216,6 +233,8 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
   const [learningError, setLearningError] = useState("");
   const [registrationNumber, setRegistrationNumber] = useState("");
   const [productName, setProductName] = useState("");
+  const [masPin, setMasPin] = useState("");
+  const [masProvider, setMasProvider] = useState("");
   const [scannedValue, setScannedValue] = useState("");
   const [scannerOpen, setScannerOpen] = useState(false);
   const [scannerMessage, setScannerMessage] = useState("");
@@ -507,12 +526,13 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
               <textarea id="cp-qr-contents" value={scannedValue} onChange={event => setScannedValue(event.target.value)} placeholder="Scanned text, product URL or code…" rows={3}/>
               {scannedValue && <div className="cp-scanned-actions"><span>Code captured — review before using it</span><button type="button" onClick={() => {setScannedValue("");setCopyNotice("");}}>Clear</button><button type="button" onClick={() => void copyScannedValue()}>Copy contents</button></div>}
               {scannedValue && <div className="cp-qr-result">
-                <strong>{parsedMedicineCode.url ? "QR destination detected" : parsedMedicineCode.gtin ? "Medicine identifier detected" : "Scanned code"}</strong>
+                <div className="cp-auth-status cp-auth-status-pending"><span>AUTHENTICITY NOT YET CONFIRMED</span><small>ClerkMe has read the code. A pack-level verdict must come from the code issuer or manufacturer's verification service.</small></div>
+                <strong>{parsedMedicineCode.isVerifyNg ? "VerifyNG pack-check route detected" : parsedMedicineCode.isGs1DigitalLink ? "GS1 medicine product link detected" : parsedMedicineCode.url ? "QR destination detected" : parsedMedicineCode.gtin ? "Medicine identifier detected" : "Scanned code"}</strong>
                 <p>{scannedValue}</p>
                 {parsedMedicineCode.url && <div className="cp-qr-link-review">
                   <span>Destination domain</span><b>{parsedMedicineCode.domain}</b>
-                  <a className="cp-qr-open-link" href={parsedMedicineCode.url} target="_blank" rel="noopener noreferrer nofollow">Open QR destination <PharmacyIcon name="arrow" size={15}/></a>
-                  <small>{parsedMedicineCode.isGs1Resolver ? "This is a GS1 product-identity resolver. It identifies product information; it does not by itself authenticate this individual pack." : "Check that this domain belongs to the medicine manufacturer or its named verification provider before relying on the result. ClerkMe does not certify the destination website."}</small>
+                  <a className="cp-qr-open-link" href={parsedMedicineCode.url} target="_blank" rel="noopener noreferrer nofollow">{parsedMedicineCode.isVerifyNg ? "Open VerifyNG pack result" : "Open QR destination"} <PharmacyIcon name="arrow" size={15}/></a>
+                  <small>{parsedMedicineCode.isVerifyNg ? "VerifyNG is a third-party pack-code service. Use the result shown on its site and match the product, batch and expiry against the physical pack. VerifyNG is not a NAFDAC endorsement and does not replace NAFDAC MAS." : parsedMedicineCode.isGs1Resolver ? "A GS1 Digital Link can identify a product and route to a brand-owner service. This link alone is not an authenticity response; ClerkMe has not received a verification result from the brand owner." : "Check that this domain belongs to the medicine manufacturer or its named verification provider before relying on the result. A familiar-looking web address is not proof that a pack is genuine."}</small>
                 </div>}
                 {(parsedMedicineCode.gtin || parsedMedicineCode.lot || parsedMedicineCode.expiry || parsedMedicineCode.serial) && <div className="cp-qr-identifiers">
                   <span>Pack data recognised</span>
@@ -520,10 +540,16 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
                   {parsedMedicineCode.lot && <div><b>Batch / lot</b><span>{parsedMedicineCode.lot}</span></div>}
                   {parsedMedicineCode.expiry && <div><b>Expiry (encoded)</b><span>{parsedMedicineCode.expiry}</span></div>}
                   {parsedMedicineCode.serial && <div><b>Serial</b><span>{parsedMedicineCode.serial}</span></div>}
-                  <small>These identifiers can help a manufacturer's verification service locate a pack record. They do not prove that the pack is genuine on their own.</small>
+                  <small>{parsedMedicineCode.serial && parsedMedicineCode.lot ? "A serialised code can identify an individual pack, but it still needs a brand-owner verification lookup. A copied serial can appear on a falsified pack." : "This identifies product data but not necessarily an individual pack. A product barcode or GTIN alone cannot authenticate the pack."}</small>
+                </div>}
+                {parsedMedicineCode.packCode12 && <div className="cp-qr-provider-action">
+                  <strong>12-digit pack code detected</strong>
+                  <p>VerifyNG accepts 12-digit product codes for brands enrolled by their manufacturers. Confirm that this code is printed as the pack's verification code before using it.</p>
+                  <button type="button" onClick={() => {void navigator.clipboard.writeText(parsedMedicineCode.packCode12 || "").then(() => setCopyNotice("12-digit code copied. Paste it into VerifyNG.")).catch(() => setCopyNotice("Select the code in the scanned data and copy it manually."));}}>Copy 12-digit code</button>
+                  <a href="https://verifyng.org/" target="_blank" rel="noopener noreferrer">Open VerifyNG and enter this code <PharmacyIcon name="arrow" size={15}/></a>
                 </div>}
                 {extractedRegistration && <button type="button" onClick={() => setRegistrationNumber(extractedRegistration)}>Use detected NAFDAC number: {extractedRegistration}</button>}
-                {!parsedMedicineCode.url && !parsedMedicineCode.gtin && !parsedMedicineCode.registrationNumber && <small>ClerkMe read the code but could not identify a standard verification link or medicine identifier. Use the manufacturer's instructions printed on the pack or check its NAFDAC registration details.</small>}
+                {!parsedMedicineCode.url && !parsedMedicineCode.gtin && !parsedMedicineCode.registrationNumber && !parsedMedicineCode.packCode12 && <small>ClerkMe read the code but could not identify a standard verification link or medicine identifier. Use the verification instructions printed on the pack, or check its NAFDAC registration details.</small>}
               </div>}
               {copyNotice && <p className="cp-inline-message" role="status">{copyNotice}</p>}
             </section>
@@ -538,7 +564,26 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
             </section>
           </div>
           <section className="cp-auth-warning"><span className="cp-safety-icon"><PharmacyIcon name="alert" size={21}/></span><div><strong>Registration is not the same as pack authentication</strong><p>A copied NAFDAC number or QR code can appear on a falsified pack. Registration lookup confirms a product record, not that the individual pack is genuine. Where the pack carries a NAFDAC-approved Mobile Authentication Service (MAS) scratch code, follow the provider and instructions printed on that pack and check the one-time response.</p></div></section>
-          <section className="cp-mas-panel"><div><span className="cp-eyebrow">NAFDAC MOBILE AUTHENTICATION SERVICE</span><h3>Check the individual pack</h3><p>Use the scratch-off PIN and the service provider/short code printed on the medicine pack. Do not guess the provider or reuse a one-time code.</p><div className="cp-mas-providers"><span>PharmaSecure <b>38351</b></span><span>Sproxil <b>38353</b></span><span>Savanté <b>38120</b></span><span>UBQ-t / Kezzler <b>20966</b></span><span>M-Pedigree <b>1393</b></span></div></div><a href="https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/" target="_blank" rel="noreferrer">Read NAFDAC MAS guidance <PharmacyIcon name="arrow" size={16}/></a></section>
+          <section className="cp-mas-panel"><div><span className="cp-eyebrow">NAFDAC MOBILE AUTHENTICATION SERVICE</span><h3>Check the individual pack</h3><p>Use the scratch-off PIN and the service provider/short code printed on the medicine pack. Do not guess the provider or reuse a one-time code.</p><div className="cp-mas-providers"><span>PharmaSecure <b>38351</b></span><span>Sproxil <b>38353</b></span><span>Savanté <b>38120</b></span><span>UBQ-t / Kezzler <b>20966</b></span><span>M-Pedigree <b>1393</b></span></div>
+              <div className="cp-mas-entry">
+                <label htmlFor="cp-mas-provider">Provider printed on your medicine pack</label>
+                <select id="cp-mas-provider" value={masProvider} onChange={event => setMasProvider(event.target.value)}>
+                  <option value="">Select the provider printed on the pack</option>
+                  <option value="38351">PharmaSecure · 38351</option><option value="38353">Sproxil · 38353</option><option value="38120">Savanté · 38120</option><option value="20966">UBQ-t / Kezzler · 20966</option><option value="1393">M-Pedigree · 1393</option>
+                </select>
+                <label htmlFor="cp-mas-pin">One-time scratch-off PIN</label>
+                <input id="cp-mas-pin" value={masPin} onChange={event => setMasPin(event.target.value.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24))} placeholder="Enter the PIN revealed on the pack" autoComplete="off"/>
+                {masPin.trim() && masProvider && <a href={`sms:${masProvider}?body=${encodeURIComponent(masPin.trim())}`} className="cp-mas-sms-link">Open SMS app to send the PIN to {masProvider} <PharmacyIcon name="arrow" size={15}/></a>}
+                <small>ClerkMe will not send the SMS. Check that the selected provider and short code exactly match the pack. Send a one-time PIN only once and wait for the provider's reply.</small>
+              </div>
+            </div><a href="https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/" target="_blank" rel="noreferrer">Read NAFDAC MAS guidance <PharmacyIcon name="arrow" size={16}/></a></section>
+          <section className="cp-verifyng-panel">
+            <div><span className="cp-eyebrow">THIRD-PARTY PACK-CODE CHECK</span><h3>VerifyNG</h3>
+              <p>Some Nigerian manufacturers use a unique 12-digit code beside a QR code. When a pack is enrolled on VerifyNG, its own code can return a GENUINE, WARNING or DO NOT USE result. Scan the pack's QR link or copy its 12-digit code above and enter it on the service.</p>
+              <a href="https://verifyng.org/" target="_blank" rel="noopener noreferrer">Open VerifyNG <PharmacyIcon name="arrow" size={16}/></a>
+              <small>VerifyNG is an independent commercial verification service, not a NAFDAC website or endorsement. It checks an issued code; a copied code, refilled pack or poor storage can still mislead. Follow NAFDAC MAS where required and compare the displayed product, batch and expiry with the pack.</small>
+            </div>
+          </section>
           <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC product verification <span>Verify a product or certificate number ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC iRIMS <span>Product and certificate verification ↗</span></a></div>
         </>
       )}
