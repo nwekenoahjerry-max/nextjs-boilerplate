@@ -55,7 +55,7 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
           if (ai === "17" || ai === "exp" || ai === "expiry") parsed.expiry = value;
           if (ai === "21" || ai === "ser" || ai === "serial") parsed.serial = value;
         }
-        parsed.isGs1DigitalLink = parsed.isGs1Resolver && Boolean(parsed.gtin);
+        parsed.isGs1DigitalLink = Boolean(parsed.gtin && (parsed.isGs1Resolver || path.some(segment => segment.toLowerCase() === "gtin")));
         if (parsed.isVerifyNg) {
           const tokenInPath = path.find(segment => /^\d{12}$/.test(segment));
           const tokenInQuery = ["code", "token", "id", "serial"].map(key => url.searchParams.get(key)).find(value => value && /^\d{12}$/.test(value));
@@ -579,12 +579,12 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
             </div><a href="https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/" target="_blank" rel="noreferrer">Read NAFDAC MAS guidance <PharmacyIcon name="arrow" size={16}/></a></section>
           <section className="cp-verifyng-panel">
             <div><span className="cp-eyebrow">THIRD-PARTY PACK-CODE CHECK</span><h3>VerifyNG</h3>
-              <p>Some Nigerian manufacturers use a unique 12-digit code beside a QR code. When a pack is enrolled on VerifyNG, its own code can return a GENUINE, WARNING or DO NOT USE result. Scan the pack's QR link or copy its 12-digit code above and enter it on the service.</p>
+              <p>VerifyNG supports unique 12-digit codes and QR codes for products enrolled by their manufacturers. For an enrolled medicine pack, its own code can return a GENUINE, WARNING or DO NOT USE result. Scan the pack's QR link or copy its 12-digit code above and enter it on the service.</p>
               <a href="https://verifyng.org/" target="_blank" rel="noopener noreferrer">Open VerifyNG <PharmacyIcon name="arrow" size={16}/></a>
               <small>VerifyNG is an independent commercial verification service, not a NAFDAC website or endorsement. It checks an issued code; a copied code, refilled pack or poor storage can still mislead. Follow NAFDAC MAS where required and compare the displayed product, batch and expiry with the pack.</small>
             </div>
           </section>
-          <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC product verification <span>Verify a product or certificate number ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC iRIMS <span>Product and certificate verification ↗</span></a></div>
+          <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC product verification <span>Verify a product or certificate number ↗</span></a></div>
         </>
       )}
 
