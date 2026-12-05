@@ -1,5 +1,5 @@
 import { json, requireUser, isResponse, validSameOrigin, sha256, type AppContext } from "../../../_lib/auth";
-import { createRealtimeKitWebinarParticipantToken } from "../../../_lib/realtimekit";
+import { createRealtimeKitParticipantToken } from "../../../_lib/realtimekit";
 
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
@@ -48,10 +48,10 @@ export const onRequestPost = async (context: AppContext) => {
   const role = isPresenter ? "presenter" : "viewer";
   let token: string;
   try {
-    token = await createRealtimeKitWebinarParticipantToken(context.env, session.realtimekit_meeting_id, {
+    token = await createRealtimeKitParticipantToken(context.env, session.realtimekit_meeting_id, {
       userId: user.id,
       name: user.name || "ClerkME student",
-      isPresenter,
+      isHost: isPresenter,
       expiresAt: Math.min(session.ends_at + 1800, now + 4 * 60 * 60)
     });
   } catch (error) {
