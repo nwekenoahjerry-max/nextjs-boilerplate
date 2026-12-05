@@ -727,30 +727,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || activeTool !== "board") return;
-    const draw = () => {
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-      canvas.width = Math.round(rect.width * ratio);
-      canvas.height = Math.round(rect.height * ratio);
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, rect.width, rect.height);
-      const page = board.pages.find(item => item.id === board.activePageId) || board.pages[0];
-      page?.strokes.forEach(stroke => {
-        if (!stroke.points.length) return;
-        context.beginPath();
-        context.lineCap = "round";
-        context.lineJoin = "round";
-        context.lineWidth = stroke.width;
-        context.strokeStyle = stroke.color;
-        context.moveTo(stroke.points[0][0] * rect.width, stroke.points[0][1] * rect.height);
-        stroke.points.slice(1).forEach(point => context.lineTo(point[0] * rect.width, point[1] * rect.height));
-        context.stroke();
-      });
-    };
+    const draw = () => drawSmartboardCanvas(canvas, board, activeStrokeRef.current);
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     draw();
@@ -775,46 +752,94 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     return () => window.clearTimeout(timer);
   }, [board, boardCanEdit, joinSession]);
 
+  const markBoardChanged = () => {
+    boardRevisionRef.current += 1;
+    setBoardStatus("Unsaved changes");
+  };
   const startStroke = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!boardCanEdit) return;
     const rect = event.currentTarget.getBoundingClientRect();
+    const point: [number, number] = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
+    if (boardTool === "text") {
+      const text = window.prompt("Enter a note for the smartboard:");
+      if (text?.trim()) {
+        setBoard(current => ({
+          ...current,
+          pages: current.pages.map(page => page.id === current.activePageId
+            ? { ...page, texts: [...(page.texts || []), { id: crypto.randomUUID(), text: text.trim().slice(0, 250), x: point[0], y: point[1], color: boardColor, fontSize: Math.max(14, boardWidth * 5) }] }
+            : page)
+        }));
+        markBoardChanged();
+      }
+      return;
+    }
     activeStrokeRef.current = {
-      id: crypto.randomUUID(), color: "#173b70", width: 3,
-      points: [[(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]]
+      id: crypto.randomUUID(),
+      color: boardColor,
+      width: boardWidth,
+      tool: boardTool,
+      points: [point]
     };
     event.currentTarget.setPointerCapture(event.pointerId);
+    drawSmartboardCanvas(event.currentTarget, board, activeStrokeRef.current);
   };
   const moveStroke = (event: PointerEvent<HTMLCanvasElement>) => {
     const stroke = activeStrokeRef.current;
     if (!stroke) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const next: [number, number] = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
-    const last = stroke.points[stroke.points.length - 1];
-    stroke.points.push(next);
-    const context = event.currentTarget.getContext("2d");
-    if (context) {
-      context.beginPath();
-      context.strokeStyle = stroke.color;
-      context.lineWidth = stroke.width;
-      context.lineCap = "round";
-      context.moveTo(last[0] * rect.width, last[1] * rect.height);
-      context.lineTo(next[0] * rect.width, next[1] * rect.height);
-      context.stroke();
-    }
+    stroke.points.push([(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]);
+    drawSmartboardCanvas(event.currentTarget, board, stroke);
   };
   const finishStroke = () => {
     if (!activeStrokeRef.current) return;
     const stroke = activeStrokeRef.current;
     activeStrokeRef.current = null;
+    setBoard(current => ({
+      ...current,
+      pages: current.pages.map(page => page.id === current.activePageId
+        ? { ...page, strokes: [...(page.strokes || []), stroke] }
+        : page)
+    }));
+    markBoardChanged();
+  };
+  const addBoardPage = () => {
+    if (!boardCanEdit) return;
     setBoard(current => {
-      const page = current.pages.find(item => item.id === current.activePageId) || current.pages[0];
-      return {
-        ...current,
-        pages: current.pages.map(item => item.id === page.id ? { ...item, strokes: [...item.strokes, stroke] } : item)
-      };
+      const page = { id: crypto.randomUUID(), title: "Page " + (current.pages.length + 1), strokes: [], texts: [] };
+      return { ...current, pages: [...current.pages, page], activePageId: page.id };
     });
-    boardRevisionRef.current += 1;
-    setBoardStatus("Unsaved changes");
+    markBoardChanged();
+  };
+  const undoBoard = () => {
+    if (!boardCanEdit) return;
+    setBoard(current => {
+      const page = current.pages.find(item => item.id === current.activePageId);
+      if (!page) return current;
+      if ((page.strokes || []).length) {
+        return { ...current, pages: current.pages.map(item => item.id === page.id ? { ...item, strokes: item.strokes.slice(0, -1) } : item) };
+      }
+      if ((page.texts || []).length) {
+        return { ...current, pages: current.pages.map(item => item.id === page.id ? { ...item, texts: (item.texts || []).slice(0, -1) } : item) };
+      }
+      return current;
+    });
+    markBoardChanged();
+  };
+  const clearBoardPage = () => {
+    if (!boardCanEdit) return;
+    setBoard(current => ({
+      ...current,
+      pages: current.pages.map(page => page.id === current.activePageId ? { ...page, strokes: [], texts: [] } : page)
+    }));
+    markBoardChanged();
+  };
+  const exportBoardImage = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.href = canvas.toDataURL("image/png");
+    link.download = "clerkme-smartboard.png";
+    link.click();
   };
 
   useEffect(() => {
