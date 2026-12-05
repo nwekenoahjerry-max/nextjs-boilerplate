@@ -4823,3 +4823,87 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-main-column {
     min-height: 240px !important;
   }
 }
+
+
+/* True full-width Lecture Hall canvas.
+   This workspace intentionally does not use the generic .content container;
+   keep every live-video ancestor at the full width of the main workspace. */
+.main-area > .lecture-hall-persistent-content.is-active {
+  display:block!important;
+  position:relative!important;
+  float:none!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:10px clamp(4px,0.8vw,12px) 30px!important;
+  box-sizing:border-box!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-workspace,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-live-workspace,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-live-topbar,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-live-grid,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-main-column,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-meeting-card,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-meeting-mount,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-rtk-provider,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-rtk-content,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-stage,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-grid {
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  box-sizing:border-box!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-live-grid,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-main-column {
+  align-self:stretch!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-meeting-card,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-meeting-mount,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-rtk-provider,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-rtk-content,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-stage,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-grid {
+  margin-left:0!important;
+  margin-right:0!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap {
+  flex:1 1 auto!important;
+  align-self:stretch!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-stage,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-grid {
+  display:flex!important;
+  flex:1 1 auto!important;
+  align-items:stretch!important;
+  justify-content:stretch!important;
+  height:100%!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-participant-tile,
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap rtk-video-peer {
+  flex:1 1 0!important;
+  width:100%!important;
+  min-width:0!important;
+  max-width:none!important;
+  align-self:stretch!important;
+}
+.main-area > .lecture-hall-persistent-content.is-active .lecture-hall-stage-wrap video {
+  width:100%!important;
+  max-width:100%!important;
+  height:100%!important;
+  object-fit:contain!important;
+  object-position:center center!important;
+}
+@media(max-width:760px) {
+  .main-area > .lecture-hall-persistent-content.is-active {
+    padding:8px 4px 24px!important;
+  }
+}
+@media(max-width:430px) {
+  .main-area > .lecture-hall-persistent-content.is-active {
+    padding:6px 2px 22px!important;
+  }
+}
