@@ -72,8 +72,13 @@ export function hasAdminAccess(email: string, env: Pick<Env, "CLERKME_ADMIN_EMAI
   return allowed.includes(normalizedEmail);
 }
 export async function requireUser(context: AppContext): Promise<AppUser | Response> {
+  const authorization = context.request.headers.get("Authorization") || "";
+  const bearerMatch = authorization.match(/^Bearer\\s+(.+)$/i);
   const cookie = context.request.headers.get("Cookie") || "";
-  const token = cookie.split(";").map(v => v.trim()).find(v => v.startsWith(SESSION_COOKIE + "="))?.slice(SESSION_COOKIE.length + 1);
+  const cookieToken = cookie.split(";").map(v => v.trim()).find(v => v.startsWith(SESSION_COOKIE + "="))?.slice(SESSION_COOKIE.length + 1);
+  // Native clients use a random bearer session in secure device storage.
+  // Browser sessions continue to use the existing HttpOnly __Host- cookie.
+  const token = bearerMatch?.[1] || cookieToken;
   if (!token) return json({ error: "Authentication required." }, 401);
   let decoded: string; try { decoded = decodeURIComponent(token); } catch { return json({ error: "Invalid session." }, 401); }
   const tokenHash = await sha256(decoded);
