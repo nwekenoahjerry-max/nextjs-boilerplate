@@ -49,7 +49,7 @@ type MeetingLike = {
     on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
-  meta?: { on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
+  meta?: { socketState?: string | { state?: string }; socketConnectionState?: string | { state?: string }; on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
   stage?: {
     status?: string; stageStatus?: string;
     join?: () => Promise<unknown> | unknown; leave?: () => Promise<unknown> | unknown;
@@ -991,6 +991,21 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       if (status) status.textContent = message ? friendlyMeetingError(message, "join") : "";
     };
 
+    // Keep the setup screen responsive even when RealtimeKit's optional
+    // display-name update is slow. The Study Room deliberately treats this
+    // as best-effort so it cannot prevent meeting.join() from running.
+    const getSocketConnectionState = () => {
+      const meta = meeting?.meta;
+      const socketState = meta?.socketState;
+      const currentState = typeof socketState === "string" ? socketState : socketState?.state;
+      const alternateState = meta?.socketConnectionState;
+      return String(
+        currentState
+        || (typeof alternateState === "string" ? alternateState : alternateState?.state)
+        || "connecting"
+      ).toLowerCase();
+    };
+
     // Webinar presenters join the meeting first, then explicitly join the
     // speaking stage. Without this second step they can appear connected while
     // publishing no camera or microphone feed to the audience.
@@ -1073,26 +1088,66 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setupButton.addEventListener("click", async () => {
         if (!meeting || setupBusy || meeting.self?.roomJoined) return;
         setupBusy = true;
-        if (setupButton) { setupButton.disabled = true; setupButton.textContent = "Connecting…"; }
+        setupButton.disabled = true;
+        setupButton.textContent = "Connecting…";
         updateSetupError("");
+        const requestedName = setup.shadowRoot?.querySelector<HTMLInputElement>("input")?.value?.trim();
+        const displayName = requestedName || meeting.self?.name || userName.trim() || "ClerkME student";
+
         try {
-          const requestedName = setup.shadowRoot?.querySelector<HTMLInputElement>("input")?.value?.trim();
-          const displayName = requestedName || meeting.self?.name || userName.trim() || "ClerkME student";
-          try { await Promise.resolve(meeting.self?.setName?.(displayName)); } catch {}
-          if (!meeting.join) throw new Error("The meeting service did not provide a join action.");
-          await withTimeout(Promise.resolve(meeting.join()), 30_000, "The lecture service did not confirm your entry within 30 seconds.");
+          // setName is useful before joining, but must never hold up the
+          // actual join request. A stalled name update used to leave the
+          // button on "Connecting…" forever without starting a media session.
+          try {
+            const nameUpdate = meeting.self?.setName?.(displayName);
+            if (nameUpdate && typeof (nameUpdate as Promise<unknown>).then === "function") {
+              void Promise.resolve(nameUpdate).catch(nameError => {
+                console.warn("[ClerkME Lecture Hall] Display name could not be updated before joining.", nameError);
+              });
+            }
+          } catch (nameError) {
+            console.warn("[ClerkME Lecture Hall] Display name could not be updated before joining.", nameError);
+          }
+
+          if (typeof meeting.join !== "function") {
+            throw new Error("The meeting service did not provide a join action.");
+          }
+          await withTimeout(
+            Promise.resolve(meeting.join()),
+            30_000,
+            "RealtimeKit did not confirm entry within 30 seconds. Connection state: " + getSocketConnectionState() + "."
+          );
+
           const state = String(meeting.self?.roomState || "").toLowerCase();
           if (meeting.self?.roomJoined || state === "joined") {
             renderJoined(); setMeetingState("joined"); setMeetingBusy(false); setMeetingError("");
           } else if (state === "waitlisted" || state === "waiting") {
             renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false);
           } else {
-            throw new Error("The join request returned, but the lecture service has not confirmed entry. Please retry.");
+            throw new Error(
+              "The join request returned, but RealtimeKit has not confirmed entry. Room state: "
+              + (state || "not reported") + "; connection state: " + getSocketConnectionState() + "."
+            );
           }
         } catch (error) {
-          updateSetupError(friendlyMeetingError(error, "join"));
-          if (setupButton) { setupButton.disabled = false; setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Join lecture"; setupButton.setAttribute("aria-label", joinSession.role === "presenter" ? "Start lecture" : "Join lecture"); }
-        } finally { setupBusy = false; }
+          const info = error && typeof error === "object" ? error as Record<string, unknown> : {};
+          const code = String(info.code || info.errorCode || "");
+          const raw = error instanceof Error ? error.message : String(info.message || info.reason || error || "Unknown join error.");
+          const safeMessage = friendlyMeetingError(raw + (code ? " (code " + code + ")" : ""), "join");
+          console.error("[ClerkME Lecture Hall] Explicit join request failed.", {
+            roomState: meeting.self?.roomState || "unknown",
+            socketState: getSocketConnectionState(),
+            detail: safeMessage
+          });
+          updateSetupError("Could not join the lecture: " + safeMessage);
+          if (setupButton?.isConnected) {
+            setupButton.disabled = false;
+            setupButton.textContent = "Try joining again";
+            setupButton.setAttribute("aria-label", "Try joining the lecture again");
+          }
+        } finally {
+          setupBusy = false;
+        }
       });
       const setupActions = document.createElement("div");
       setupActions.className = "lecture-hall-setup-actions";
@@ -1604,7 +1659,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         meetingRef.current = meeting;
         providerRef.current = provider;
         socketHandler = payload => {
-          if (payload?.state === "failed") setMeetingError("The connection to the lecture room failed. Check your network and try again.");
+          if (payload?.state !== "failed") return;
+          const message = "The connection to the lecture room failed (socket state: " + getSocketConnectionState() + "). Check your network and try again.";
+          if (renderedState === "setup") updateSetupError(message);
+          else setMeetingError(message);
         };
         meeting.meta?.on?.("socketConnectionUpdate", socketHandler);
         clientErrorHandler = event => {
