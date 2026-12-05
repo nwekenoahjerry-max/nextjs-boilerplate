@@ -6,13 +6,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { WebView } from "react-native-webview";
 import * as SecureStore from "expo-secure-store";
 import LiveMeeting from "./src/LiveMeeting";
@@ -296,7 +296,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.bootScreen}>
-          <StatusBar barStyle="light-content" backgroundColor={NAVY} />
+          <StatusBar style="light" backgroundColor={NAVY} />
           <BrandMark />
           <ActivityIndicator color="#FFFFFF" style={{ marginTop: 20 }} />
           <Text style={styles.bootCopy}>Opening ClerkMe…</Text>
@@ -308,7 +308,7 @@ export default function App() {
   if (!accessToken || !user) {
     return (
       <SafeAreaProvider>
-        <StatusBar barStyle="light-content" backgroundColor={NAVY} />
+        <StatusBar style="light" backgroundColor={NAVY} />
         <LoginScreen onLogin={signIn} />
       </SafeAreaProvider>
     );
@@ -318,7 +318,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.learningScreen} edges={["top"]}>
-          <StatusBar barStyle="dark-content" backgroundColor="#FFFFFF" />
+          <StatusBar style="dark" backgroundColor="#FFFFFF" />
           <View style={styles.subHeader}>
             <Pressable onPress={() => setScreen("home")}><Text style={styles.backText}>‹  ClerkMe</Text></Pressable>
             <Text style={styles.subHeaderTitle}>Learning workspace</Text>
@@ -349,7 +349,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.meetingScreen} edges={["top", "bottom"]}>
-          <StatusBar barStyle="light-content" backgroundColor="#07152F" />
+          <StatusBar style="light" backgroundColor="#07152F" />
           <View style={styles.meetingTopbar}>
             <View style={{ flex: 1 }}>
               <Text style={styles.meetingEyebrow}>
@@ -386,7 +386,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeRoot} edges={["top"]}>
-        <StatusBar barStyle="light-content" backgroundColor={NAVY} />
+        <StatusBar style="light" backgroundColor={NAVY} />
         <View style={styles.appHeader}>
           <View style={styles.headerBrand}>
             <BrandMark small />
@@ -444,7 +444,7 @@ export default function App() {
                 The website and Android app share your ClerkMe account and live-room data.
               </Text>
             </>
-          ) : screen === "learning" ? null : (
+          ) : (
             <>
               <View style={styles.listHeading}>
                 <Pressable onPress={() => setScreen("home")}><Text style={styles.backText}>‹  Back</Text></Pressable>
