@@ -10,6 +10,7 @@ import { STUDY_FILE_ACCEPT, STUDY_FILE_TYPES } from "../lib/file-text-constants"
 // Once the dashboard is ready, common workspaces are already in the browser cache
 // before a student selects them, so section changes feel immediate.
 const loadClinicalGuides = () => import("./clinical-guides");
+const loadClinicalPharmacy = () => import("./clinical-pharmacy");
 const loadMaterialsPanel = () => import("./materials-panel");
 const loadVideoLibraryPanel = () => import("./video-library-panel");
 const loadFocusMusicPlayer = () => import("./focus-music-player");
@@ -25,6 +26,7 @@ const loadMessagingHub = () => import("./messaging-hub");
 // after authentication so normal navigation does not show a rolling loader.
 const deferredPanel = () => <div className="cmh-panel-loading" role="status" aria-live="polite"><span>Opening workspace…</span></div>;
 const ClinicalGuides = dynamic(loadClinicalGuides, { ssr: false, loading: deferredPanel });
+const ClinicalPharmacy = dynamic(loadClinicalPharmacy, { ssr: false, loading: deferredPanel });
 const MaterialsPanel = dynamic(loadMaterialsPanel, { ssr: false, loading: deferredPanel });
 const VideoLibraryPanel = dynamic(loadVideoLibraryPanel, { ssr: false, loading: deferredPanel });
 const FocusMusicPlayer = dynamic(loadFocusMusicPlayer, { ssr: false, loading: deferredPanel });
@@ -67,6 +69,7 @@ const navItems = [
   ["My patients", "patients", "users"],
   ["Clinical guides", "guides", "book-check"],
   ["Clinical simulation", "simulation", "stethoscope"],
+  ["Clinical Pharmacy", "clinical-pharmacy", "pill"],
   ["Study", "study", "book-open"],
   ["My materials", "materials", "folder-open"],
   ["Flashcards", "flashcards", "layers"],
@@ -86,6 +89,7 @@ const workspaceIconShapes: Record<string, ReactNode> = {
   users: <><path d="M16 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="9.5" cy="7" r="4"/><path d="M20 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></>,
   "book-check": <><path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13"/><path d="M3 18h6a3 3 0 0 1 3 3"/><path d="M21 18h-6a3 3 0 0 0-3 3"/><path d="m15 10 1.5 1.5L19 9"/></>,
   stethoscope: <><path d="M6 3v5a5 5 0 0 0 10 0V3"/><path d="M4 3h4M14 3h4"/><path d="M11 13v2a5 5 0 0 0 10 0v-1"/><circle cx="20" cy="12" r="2"/><path d="M11 18v2a3 3 0 0 0 6 0v-1"/></>,
+  pill: <><path d="m4.9 19.1-.1-.1a5.7 5.7 0 0 1 0-8l6.2-6.2a5.7 5.7 0 0 1 8.1 8.1l-6.2 6.2a5.7 5.7 0 0 1-8 0Z"/><path d="m8.3 8.3 7.4 7.4"/></>,
   "book-open": <><path d="M12 7v14"/><path d="M3 18V5a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13"/><path d="M3 18h6a3 3 0 0 1 3 3"/><path d="M21 18h-6a3 3 0 0 0-3 3"/></>,
   "folder-open": <><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v1"/><path d="M3 17V7"/><path d="M2 17l2-6a2 2 0 0 1 2-1h15a1 1 0 0 1 1 1l-2 7a2 2 0 0 1-2 1H4a2 2 0 0 1-2-2Z"/></>,
   layers: <><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 16 9 5 9-5"/></>,
@@ -1368,14 +1372,14 @@ export default function Home() {
         <ClerkMeBrand caption="CLINICAL COMPANION" href="#overview" className="workspace-brand" onClick={() => selectSection("overview")}/>
         <nav className="nav-list" aria-label="Workspace navigation">
           <div className="nav-section-label">CLINICAL WORK</div>
-          {navItems.slice(0,5).map(([label, id, icon]) => (
+          {navItems.slice(0,6).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={id === "messages" && unreadMessageCount > 0 ? "Messages, " + unreadMessageCount + " unread" : label} title={id === "messages" && unreadMessageCount > 0 ? "Messages · " + unreadMessageCount + " unread" : label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
               {id === "clerking" && <span className="nav-plus">+</span>}
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">STUDY & PRACTISE</div>
-          {navItems.slice(5, 14).map(([label, id, icon]) => (
+          {navItems.slice(6, 15).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1384,13 +1388,13 @@ export default function Home() {
             <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
           </button>
           <div className="nav-section-label nav-section-spaced">MESSAGES</div>
-          {navItems.slice(14, 15).map(([label, id, icon]) => (
+          {navItems.slice(15, 16).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/>{id === "messages" && unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><span className="nav-label">{label}</span>
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">ACCOUNT</div>
-          {navItems.slice(15).map(([label, id, icon]) => (
+          {navItems.slice(16).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1405,14 +1409,14 @@ export default function Home() {
         <ClerkMeBrand caption="CLINICAL COMPANION" href="#overview" className="workspace-brand" onClick={() => selectSection("overview")}/>
         <nav className="nav-list" aria-label="Workspace navigation">
           <div className="nav-section-label">CLINICAL WORK</div>
-          {navItems.slice(0,5).map(([label, id, icon]) => (
+          {navItems.slice(0,6).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={id === "messages" && unreadMessageCount > 0 ? "Messages, " + unreadMessageCount + " unread" : label} title={id === "messages" && unreadMessageCount > 0 ? "Messages · " + unreadMessageCount + " unread" : label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
               {id === "clerking" && <span className="nav-plus">+</span>}
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">STUDY & PRACTISE</div>
-          {navItems.slice(5, 14).map(([label, id, icon]) => (
+          {navItems.slice(6, 15).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1421,13 +1425,13 @@ export default function Home() {
             <span className="nav-icon"><img className="ask-nav-brand-icon" src="/clerkme-mark-navy.svg" alt="" width={21} height={21} decoding="async"/></span><span className="nav-label">Ask ClerkME</span>
           </button>
           <div className="nav-section-label nav-section-spaced">MESSAGES</div>
-          {navItems.slice(14, 15).map(([label, id, icon]) => (
+          {navItems.slice(15, 16).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/>{id === "messages" && unreadMessageCount > 0 && <span className="unread-message-badge" aria-hidden="true">{unreadMessageCount > 9 ? "9+" : unreadMessageCount}</span>}</span><span className="nav-label">{label}</span>
             </button>
           ))}
           <div className="nav-section-label nav-section-spaced">ACCOUNT</div>
-          {navItems.slice(15).map(([label, id, icon]) => (
+          {navItems.slice(16).map(([label, id, icon]) => (
             <button type="button" key={id} className={active === id ? "nav-item active" : "nav-item"} onClick={() => selectSection(id)} aria-label={label} title={label} aria-current={active === id ? "page" : undefined}>
               <span className="nav-icon"><WorkspaceIcon name={icon}/></span><span className="nav-label">{label}</span>
             </button>
@@ -1455,6 +1459,7 @@ export default function Home() {
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("guides")}><span className="mobile-account-tool-icon clinical"><WorkspaceIcon name="book-check"/></span><strong>Clinical guides</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("patients")}><span className="mobile-account-tool-icon cases"><WorkspaceIcon name="users"/></span><strong>My cases</strong></button>
             <button type="button" className="mobile-account-tool" onClick={()=>selectSection("simulation")}><span className="mobile-account-tool-icon clinical"><WorkspaceIcon name="stethoscope"/></span><strong>Clinical simulation</strong></button>
+            <button type="button" className="mobile-account-tool" onClick={()=>selectSection("clinical-pharmacy")}><span className="mobile-account-tool-icon clinical"><WorkspaceIcon name="pill"/></span><strong>Clinical Pharmacy</strong></button>
           </div>
           <div className="mobile-account-section-heading"><strong>Study & practise</strong><span>Resources built for your learning</span></div>
           <div className="mobile-account-tool-grid">
@@ -1799,6 +1804,7 @@ export default function Home() {
 
           {active === "patients" && <><div className="page-intro"><div className="eyebrow">PRIVATE CASE LIBRARY</div><h1>My cases</h1><p>Cases are visible only to the account that created them.</p></div><button className="primary-button" onClick={loadCases}>Refresh cases</button>{!authUser ? <div className="empty-state"><p>Sign in to view your saved cases.</p><a className="sign-in-link" href="/login">Sign in with Google</a></div> : <div className="panel case-library">{caseList.length ? caseList.map(c=><div className="template-row" key={c.id}><span className="template-icon">▤</span><span className="template-info"><strong>{c.title} · {c.case_reference}</strong><small>{c.specialty} · {c.presenting_complaint}</small></span><span className="template-tag">{c.status}</span></div>) : <div className="empty-state"><p>No saved cases yet. Start your first clerking.</p><button className="primary-button" onClick={() => startClerking()}>Start a clerking →</button></div>}</div>}</> }
           {(active === "guides" || visitedSections.has("guides")) && <div className="workspace-preserved-panel" hidden={active !== "guides"}><ClinicalGuides/></div>}
+          {(active === "clinical-pharmacy" || visitedSections.has("clinical-pharmacy")) && <div className="workspace-preserved-panel" hidden={active !== "clinical-pharmacy"}><ClinicalPharmacy/></div>}
           {(active === "materials" || visitedSections.has("materials")) && <div className="workspace-preserved-panel" hidden={active !== "materials"}><MaterialsPanel userKey={authUser.id}/></div>}
           {(active === "flashcards" || visitedSections.has("flashcards")) && <div className="workspace-preserved-panel" hidden={active !== "flashcards"}><FlashcardsPanel userKey={authUser.id}/></div>}
           {(active === "videos" || visitedSections.has("videos")) && <div className="workspace-preserved-panel" hidden={active !== "videos"}><VideoLibraryPanel/></div>}
