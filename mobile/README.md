@@ -39,7 +39,7 @@ For a signed private APK:
 npx eas-cli build --platform android --profile preview
 ```
 
-The CI test APK is built for 64-bit ARM Android devices (arm64-v8a) and points to the ClerkMe branch-preview backend, not the production website. It is intended for private device testing, not Google Play production. After the mobile endpoints are merged and deployed, rebuild the app without the preview API override for production use.
+The public beta APK produced from the `main` branch is a standalone Android **release** build for 64-bit ARM devices (`arm64-v8a`) and is configured to use the production API at `https://clerkme.com.ng`. The app currently supports email-and-password sign-in; native Google sign-in is not yet available. This is a direct-install beta APK, not a Google Play production release. A Play Store release still requires a stable production signing key, store listing, and device testing.
 
 ## API authentication
 
