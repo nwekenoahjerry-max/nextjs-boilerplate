@@ -114,7 +114,7 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
   const labelledNafdac = extractNafdacRegistration(source);
   if (labelledNafdac) parsed.registrationNumber = labelledNafdac;
   const packedDigits = source.replace(/[\s-]/g, "");
-  const labelledPackCode = source.match(/(?:verifyng|verification\\s*code|authentication\\s*code|pack\\s*code|unique\\s*code)[^0-9]*(\d{12})/i)?.[1];
+  const labelledPackCode = source.match(/(?:verifyng|verification\s*code|authentication\s*code|pack\s*code|unique\s*code)[^0-9]*(\d{12})/i)?.[1];
   const urlPackCode = source.match(/(?:[?&/]|^)(?:code|token|id)[=/:](\d{12})(?:[&#/]|$)/i)?.[1];
   if (labelledPackCode || urlPackCode || /^\d{12}$/.test(packedDigits)) {
     parsed.packCode12 = labelledPackCode || urlPackCode || packedDigits;
@@ -543,8 +543,8 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
                   <small>{parsedMedicineCode.serial && parsedMedicineCode.lot ? "A serialised code can identify an individual pack, but it still needs a brand-owner verification lookup. A copied serial can appear on a falsified pack." : "This identifies product data but not necessarily an individual pack. A product barcode or GTIN alone cannot authenticate the pack."}</small>
                 </div>}
                 {parsedMedicineCode.packCode12 && <div className="cp-qr-provider-action">
-                  <strong>12-digit pack code detected</strong>
-                  <p>VerifyNG accepts 12-digit product codes for brands enrolled by their manufacturers. Confirm that this code is printed as the pack's verification code before using it.</p>
+                  <strong>12-digit code candidate detected</strong>
+                  <p>VerifyNG accepts a 12-digit pack code for products enrolled by their manufacturer. Confirm that the pack labels this as an authentication code; a 12-digit UPC-A barcode is only a product identifier.</p>
                   <button type="button" onClick={() => {void navigator.clipboard.writeText(parsedMedicineCode.packCode12 || "").then(() => setCopyNotice("12-digit code copied. Paste it into VerifyNG.")).catch(() => setCopyNotice("Select the code in the scanned data and copy it manually."));}}>Copy 12-digit code</button>
                   <a href="https://verifyng.org/" target="_blank" rel="noopener noreferrer">Open VerifyNG and enter this code <PharmacyIcon name="arrow" size={15}/></a>
                 </div>}
