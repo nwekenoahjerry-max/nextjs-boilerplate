@@ -200,9 +200,21 @@ function SessionCheckOverlay({ error, onRetry, signInRequired = false, returning
 }
 
 
+const ANDROID_APP_DOWNLOAD_READY = false;
 const ANDROID_APP_DOWNLOAD_URL = "https://github.com/nwekenoahjerry-max/nextjs-boilerplate/releases/download/clerkme-android-v0.4.0/ClerkMe-Android-v0.4.0.apk";
 
 function AndroidAppDownloadButton({ variant }: { variant: "hero" | "settings" }) {
+  if (!ANDROID_APP_DOWNLOAD_READY) {
+    return (
+      <div className={`android-app-download android-app-download-${variant} android-app-download-pending`} role="status" aria-live="polite">
+        <span className="android-app-download-icon" aria-hidden="true">…</span>
+        <span className="android-app-download-copy">
+          <strong>Android app coming soon</strong>
+          <small>We are completing the standalone release checks.</small>
+        </span>
+      </div>
+    );
+  }
   return (
     <a
       className={`android-app-download android-app-download-${variant}`}
@@ -501,6 +513,10 @@ function AndroidAppDownloadPrompt({ active, userId }: { active: string; userId: 
   }, [userId]);
 
   useEffect(() => {
+    if (!ANDROID_APP_DOWNLOAD_READY) {
+      setVisible(false);
+      return;
+    }
     if (active !== "overview") {
       setVisible(false);
       return;
