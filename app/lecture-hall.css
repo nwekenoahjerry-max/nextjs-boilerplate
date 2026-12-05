@@ -5111,7 +5111,6 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar :is(
 
 
 /* Lecture Hall home: a compact landing panel with clear session navigation. */
-.lecture-hall-workspace { gap: 18px !important; }
 .lecture-hall-hero {
   display: block !important; min-height: 0 !important; padding: 24px 28px !important;
   border: 1px solid #e1e9f3 !important; border-radius: 16px !important;
