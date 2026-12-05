@@ -6377,3 +6377,91 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wra
   body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
   body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {flex-basis:46px!important; width:46px!important; min-width:46px!important; max-width:46px!important; height:46px!important; min-height:46px!important}
 }
+
+
+/* Full-width participant canvas — Study Room.
+   Expand the active workspace beyond the old 1,300px content cap and let
+   participant tiles share the complete video grid width on every viewport. */
+.main-area .study-rooms-persistent-content.is-active {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding-left: clamp(8px, 1vw, 18px) !important;
+  padding-right: clamp(8px, 1vw, 18px) !important;
+  box-sizing: border-box !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell {
+  left: 0 !important;
+  right: 0 !important;
+  width: 100vw !important;
+  max-width: none !important;
+  box-sizing: border-box !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-meeting-frame,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-meeting-mount,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-provider,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-content,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap > rtk-stage.study-rooms-rtk-stage,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+  align-self: stretch !important;
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap > rtk-stage.study-rooms-rtk-stage,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid {
+  display: flex !important;
+  flex: 1 1 0 !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  height: 100% !important;
+  min-height: 0 !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-participant-tile,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-video-peer {
+  display: flex !important;
+  flex: 1 1 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  align-self: stretch !important;
+  overflow: hidden !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-participant-tile video,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-video-peer video {
+  display: block !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  max-width: 100% !important;
+  max-height: 100% !important;
+  object-fit: contain !important;
+  object-position: center center !important;
+}
+@media (max-width: 760px) {
+  .main-area .study-rooms-persistent-content.is-active {
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+  body .meeting-workspace-shell .study-rooms-live-shell {
+    padding-left: max(4px, env(safe-area-inset-left)) !important;
+    padding-right: max(4px, env(safe-area-inset-right)) !important;
+  }
+}
+@media (orientation: landscape) and (max-height: 600px) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+    min-height: 0 !important;
+  }
+}
