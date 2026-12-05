@@ -5108,3 +5108,42 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar :is(
     display: none !important;
   }
 }
+
+
+/* Lecture Hall home: a compact landing panel with clear session navigation. */
+.lecture-hall-workspace { gap: 18px !important; }
+.lecture-hall-hero {
+  display: block !important; min-height: 0 !important; padding: 24px 28px !important;
+  border: 1px solid #e1e9f3 !important; border-radius: 16px !important;
+  background: #f7faff !important; box-shadow: none !important; color: #102d5a !important;
+}
+.lecture-hall-hero-copy { max-width: 100% !important; }
+.lecture-hall-hero .lecture-hall-eyebrow { color: #647b98 !important; }
+.lecture-hall-hero h1 { margin: 5px 0 4px !important; color: #102d5a !important; font-size: clamp(25px, 2.7vw, 32px) !important; letter-spacing: -1px !important; }
+.lecture-hall-hero p { margin: 0 !important; color: #60738b !important; font-size: 13px !important; line-height: 1.5 !important; }
+.lecture-hall-hero-actions { margin-top: 14px !important; gap: 12px !important; }
+.lecture-hall-hero-art { display: none !important; }
+.lecture-hall-capacity { color: #60738b !important; font-size: 11px !important; }
+.lecture-hall-stat-grid { gap: 10px !important; }
+.lecture-hall-stat-grid article { min-height: 64px !important; padding: 12px 15px !important; border-radius: 12px !important; box-shadow: none !important; }
+.lecture-hall-stat-grid strong { font-size: 22px !important; }
+.lecture-hall-section-heading { align-items: center !important; margin-top: 0 !important; }
+.lecture-hall-section-heading h2 { margin: 0 !important; font-size: 20px !important; }
+.lecture-hall-footnote { margin-top: 0 !important; font-size: 10px !important; }
+@media (max-width: 760px) {
+  .lecture-hall-hero { padding: 19px 17px !important; }
+  .lecture-hall-hero h1 { font-size: 27px !important; }
+  .lecture-hall-hero-actions { margin-top: 12px !important; }
+  .lecture-hall-stat-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .lecture-hall-stat-grid article { min-height: 62px !important; padding: 10px 8px !important; }
+  .lecture-hall-stat-grid article div { justify-items: start !important; }
+  .lecture-hall-stat-grid strong { font-size: 20px !important; }
+  .lecture-hall-stat-grid article div span { font-size: 9px !important; }
+  .lecture-hall-section-heading { align-items: center !important; flex-direction: row !important; }
+  .lecture-hall-section-heading h2 { font-size: 18px !important; }
+  .lecture-hall-capacity { font-size: 10px !important; }
+}
+@media (max-width: 380px) { .lecture-hall-hero { padding: 17px 14px !important; } .lecture-hall-stat-grid { gap: 6px !important; } .lecture-hall-stat-grid article { padding: 9px 6px !important; } }
+html[data-theme="dark"] .lecture-hall-hero { background: #17283e !important; border-color: #30455f !important; }
+html[data-theme="dark"] .lecture-hall-hero .lecture-hall-eyebrow, html[data-theme="dark"] .lecture-hall-hero p, html[data-theme="dark"] .lecture-hall-capacity { color: #b7c8dc !important; }
+html[data-theme="dark"] .lecture-hall-hero h1 { color: #edf4fb !important; }
