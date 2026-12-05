@@ -6791,3 +6791,42 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     display: none !important;
   }
 }
+
+
+/* Study Rooms home: compact and consistent with the main ClerkMe dashboard. */
+.study-rooms-workspace { gap: 18px !important; }
+.study-rooms-hero {
+  display: block !important; min-height: 0 !important; padding: 24px 28px !important;
+  border: 1px solid #e1e9f3 !important; border-radius: 16px !important;
+  background: #f7faff !important; box-shadow: none !important; color: #102d5a !important;
+}
+.study-rooms-hero-copy { max-width: 100% !important; }
+.study-rooms-hero .study-rooms-eyebrow { color: #647b98 !important; }
+.study-rooms-hero h1 { margin: 5px 0 4px !important; color: #102d5a !important; font-size: clamp(25px, 2.7vw, 32px) !important; letter-spacing: -1px !important; }
+.study-rooms-hero p { margin: 0 !important; color: #60738b !important; font-size: 13px !important; line-height: 1.5 !important; }
+.study-rooms-hero-actions { margin-top: 14px !important; gap: 10px !important; }
+.study-rooms-hero-visual { display: none !important; }
+.study-rooms-stat-row { gap: 10px !important; }
+.study-rooms-stat-row > div { min-height: 64px !important; padding: 12px 16px !important; border: 1px solid #e1e8f1 !important; border-radius: 12px !important; box-shadow: none !important; }
+.study-rooms-stat-row strong { font-size: 22px !important; }
+.study-rooms-section-heading { align-items: center !important; }
+.study-rooms-section-heading h2 { margin: 0 !important; font-size: 20px !important; }
+.study-rooms-list-section { gap: 12px !important; }
+.study-rooms-footnote { margin-top: 0 !important; font-size: 10px !important; }
+@media (max-width: 760px) {
+  .study-rooms-hero { padding: 19px 17px !important; }
+  .study-rooms-hero h1 { font-size: 27px !important; }
+  .study-rooms-hero-actions { margin-top: 12px !important; }
+  .study-rooms-hero-actions .study-rooms-primary { width: auto !important; }
+  .study-rooms-stat-row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .study-rooms-stat-row > div { min-height: 62px !important; padding: 10px 9px !important; }
+  .study-rooms-stat-row strong { font-size: 20px !important; }
+  .study-rooms-stat-row span { font-size: 9px !important; }
+  .study-rooms-section-heading { align-items: center !important; flex-direction: row !important; }
+  .study-rooms-section-heading h2 { font-size: 18px !important; }
+}
+@media (max-width: 380px) { .study-rooms-hero { padding: 17px 14px !important; } .study-rooms-stat-row { gap: 6px !important; } .study-rooms-stat-row > div { padding: 9px 7px !important; } }
+html[data-theme="dark"] .study-rooms-hero { background: #17283e !important; border-color: #30455f !important; }
+html[data-theme="dark"] .study-rooms-hero .study-rooms-eyebrow, html[data-theme="dark"] .study-rooms-hero p { color: #b7c8dc !important; }
+html[data-theme="dark"] .study-rooms-hero h1 { color: #edf4fb !important; }
+html[data-theme="dark"] .study-rooms-stat-row > div { background: #162941 !important; border-color: #30455f !important; }
