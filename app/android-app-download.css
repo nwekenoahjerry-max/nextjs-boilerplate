@@ -1,0 +1,89 @@
+/* ClerkMe Android app download action — welcome page and signed-in dashboard */
+.android-app-download {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 49px;
+  max-width: 100%;
+  padding: 9px 14px;
+  border: 1px solid #D5E1EF;
+  border-radius: 12px;
+  background: #FFFFFF;
+  color: #102D5A;
+  text-decoration: none;
+  box-shadow: 0 8px 22px rgba(11, 31, 70, .08);
+  transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease;
+}
+.android-app-download:hover {
+  transform: translateY(-2px);
+  border-color: #AFC3DC;
+  box-shadow: 0 12px 26px rgba(11, 31, 70, .13);
+}
+.android-app-download:focus-visible {
+  outline: 3px solid #77A9E1;
+  outline-offset: 3px;
+}
+.android-app-download-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #EAF1FA;
+  color: #102D5A;
+}
+.android-app-download-copy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-align: left;
+}
+.android-app-download-copy strong {
+  color: #102D5A;
+  font-size: 12px;
+  font-weight: 850;
+  line-height: 1.2;
+}
+.android-app-download-copy small {
+  color: #66778E;
+  font-size: 10px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.android-app-download-arrow {
+  margin-left: 4px;
+  color: #315D8D;
+  font-size: 18px;
+  font-weight: 850;
+}
+.android-app-download-dashboard {
+  margin-top: 14px;
+  border-color: rgba(222, 237, 255, .28);
+  background: #F8FBFF;
+  box-shadow: 0 7px 20px rgba(3, 17, 36, .12);
+}
+.android-app-download-dashboard .android-app-download-copy strong {
+  color: #102D5A;
+}
+.android-app-download-hero {
+  border-color: #D8E4F1;
+}
+@media (max-width: 760px) {
+  .android-app-download {
+    min-height: 45px;
+    padding: 8px 11px;
+    gap: 9px;
+  }
+  .android-app-download-icon {
+    flex-basis: 33px;
+    width: 33px;
+    height: 33px;
+  }
+  .android-app-download-copy strong { font-size: 11px; }
+  .android-app-download-copy small { font-size: 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .android-app-download { transition: none; }
+  .android-app-download:hover { transform: none; }
+}
