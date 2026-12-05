@@ -261,6 +261,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"stage" | "quiz" | "questions" | "people">("stage");
+  const [lectureToolsOpen, setLectureToolsOpen] = useState(false);
   const [presentationMode, setPresentationMode] = useState<"screen" | "whiteboard">("screen");
   const [canEditBoard, setCanEditBoard] = useState(false);
   const [boardWriterIds, setBoardWriterIds] = useState<string[]>([]);
@@ -767,7 +768,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         authToken: data.authToken, meetingId: data.meetingId, title: data.title || "ClerkME Lecture",
         role: data.role === "presenter" ? "presenter" : "viewer", lectureId, expiresAt: Number(data.expiresAt) || Date.now() + 60 * 60_000
       });
-      setMeetingState("loading"); setActiveTab("stage"); setMeetingBusy(true);
+      setMeetingState("loading"); setActiveTab("stage"); setLectureToolsOpen(false); setMeetingBusy(true);
       await loadSessions();
     } catch (error) { setPageError(error instanceof Error ? error.message : "ClerkME could not join this lecture."); }
     finally { setJoinBusyId(""); }
@@ -794,7 +795,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         });
       } catch {}
     }
-    setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false);
+    setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false); setLectureToolsOpen(false);
     setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false); setStageInvitedIds([]); setStageActionBusyId("");
     providerRef.current = null;
     meetingMountRef.current?.replaceChildren();
@@ -838,9 +839,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let meeting: MeetingLike | null = null;
     let provider: ProviderElement | null = null;
     let content: HTMLDivElement | null = null;
-    let setupButton: HTMLButtonElement | null = null;
-    let setupBusy = false;
-    let renderedState: "setup" | "waiting" | "joined" | "ended" | "" = "";
+    let renderedState: "waiting" | "joined" | "ended" | "" = "";
     let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
     let roomLeftHandler: ((payload?: { state?: string }) => void) | null = null;
     let stateHandler: ((event: Event) => void) | null = null;
@@ -851,73 +850,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
     let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
 
-    const updateSetupError = (message: string) => {
-      const status = content?.querySelector("[data-lecture-setup-status]");
-      if (status) status.textContent = message ? friendlyMeetingError(message, "join") : "";
-    };
-    const renderSetup = () => {
-      if (!content || !meeting) return;
-      if (renderedState === "setup" && content.querySelector(".lecture-hall-device-setup")) return;
-      renderedState = "setup";
-      content.replaceChildren();
-      const wrap = document.createElement("section");
-      wrap.className = "lecture-hall-device-setup";
-      const copy = document.createElement("div");
-      copy.className = "lecture-hall-setup-copy";
-      copy.innerHTML = '<span>BEFORE YOU ENTER</span><h2>Check your audio and video</h2><p>After entering, you can join the speaking stage yourself and control your microphone and camera. Lecturer approval is not required.</p>';
-      const setup = document.createElement("rtk-setup-screen") as HTMLElement & { meeting?: MeetingLike };
-      setup.className = "lecture-hall-rtk-setup";
-      setup.meeting = meeting;
-      const status = document.createElement("div");
-      status.dataset.lectureSetupStatus = "true";
-      status.className = "lecture-hall-setup-status";
-      status.setAttribute("role", "status");
-      status.setAttribute("aria-live", "polite");
-      setupButton = document.createElement("button");
-      setupButton.type = "button";
-      setupButton.className = "lecture-hall-join-button";
-      setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Enter lecture";
-      setupButton.addEventListener("click", async () => {
-        if (!meeting || setupBusy || meeting.self?.roomJoined) return;
-        setupBusy = true;
-        if (setupButton) { setupButton.disabled = true; setupButton.textContent = "Connecting…"; }
-        updateSetupError("");
-        try {
-          const requestedName = setup.shadowRoot?.querySelector<HTMLInputElement>("input")?.value?.trim();
-          const displayName = requestedName || meeting.self?.name || userName.trim() || "ClerkME student";
-          try { await Promise.resolve(meeting.self?.setName?.(displayName)); } catch {}
-          if (!meeting.join) throw new Error("The meeting service did not provide a join action.");
-          await withTimeout(Promise.resolve(meeting.join()), 30_000, "The lecture service did not confirm your entry within 30 seconds.");
-          const state = String(meeting.self?.roomState || "").toLowerCase();
-          if (meeting.self?.roomJoined || state === "joined") {
-            renderJoined(); setMeetingState("joined"); setMeetingBusy(false); setMeetingError("");
-          } else if (state === "waitlisted" || state === "waiting") {
-            renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false);
-          } else {
-            throw new Error("The join request returned, but the lecture service has not confirmed entry. Please retry.");
-          }
-        } catch (error) {
-          updateSetupError(friendlyMeetingError(error, "join"));
-          if (setupButton) { setupButton.disabled = false; setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Enter lecture"; }
-        } finally { setupBusy = false; }
-      });
-      wrap.append(copy, setup, status, setupButton);
-      content.append(wrap);
-      const hideNative = () => {
-        const shadow = setup.shadowRoot;
-        if (!shadow) return;
-        let style = shadow.querySelector<HTMLStyleElement>("#clerkme-hide-native-lecture-join");
-        if (!style) {
-          style = document.createElement("style");
-          style.id = "clerkme-hide-native-lecture-join";
-          style.textContent = "rtk-button { display:none !important; }";
-          shadow.append(style);
-        }
-      };
-      hideNative();
-      window.setTimeout(hideNative, 100);
-      window.setTimeout(hideNative, 500);
-    };
     const renderWaiting = () => {
       if (!content || renderedState === "waiting") return;
       renderedState = "waiting";
@@ -1226,8 +1158,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           });
           appendMenuButton("Manage participants", () => {
             closeMoreMenu();
+            setLectureToolsOpen(true);
             setActiveTab("people");
             void loadAttendance();
+            window.requestAnimationFrame(() => {
+              document.querySelector<HTMLElement>(".lecture-hall-learning-tools")?.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
           });
           raisedHandsButton = appendMenuButton("Raised hands", () => {
             if (!raisedHandsPanel) return;
@@ -1247,6 +1183,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const stageWrap = content.querySelector(".lecture-hall-stage-wrap");
         stageWrap?.append(reactionOverlay);
         appendMenuSection("INTERACTION");
+        appendMenuButton("Classroom tools", () => {
+          setLectureToolsOpen(true);
+          closeMoreMenu();
+          window.requestAnimationFrame(() => {
+            document.querySelector<HTMLElement>(".lecture-hall-learning-tools")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          });
+        });
         const reactionControl = document.createElement("div");
         reactionControl.className = "lecture-hall-reaction-control";
         const reactionPicker = document.createElement("div");
@@ -1346,20 +1289,20 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       try {
         const sdk = await loadRealtimeKit();
         if (cancelled) return;
-        meeting = await withTimeout(sdk.init({ authToken: joinSession.authToken }) as Promise<MeetingLike>, 25_000, "The lecture room did not finish initialising.");
+        meeting = await withTimeout(sdk.init({ authToken: joinSession.authToken, defaults: { audio: false, video: false } }) as Promise<MeetingLike>, 25_000, "The lecture room did not finish initialising.");
         if (cancelled) { try { await meeting.leave?.(); } catch {} return; }
         provider = document.createElement("rtk-ui-provider") as ProviderElement;
         provider.className = "lecture-hall-rtk-provider";
         provider.setAttribute("mode", "fill");
         provider.style.width = "100%"; provider.style.height = "100%"; provider.style.minHeight = "0";
         provider.style.display = "flex"; provider.style.flexDirection = "column"; provider.style.overflow = "hidden";
-        // Keep provider internals covered until the ClerkME pre-join screen is ready.
+        // Keep provider internals covered until the ClerkME live room is ready.
         provider.style.visibility = "hidden";
         content = document.createElement("div");
         content.className = "lecture-hall-rtk-content";
         content.style.flex = "1 1 auto"; content.style.minHeight = "0"; content.style.display = "flex"; content.style.flexDirection = "column";
         provider.append(content, document.createElement("rtk-participants-audio"), document.createElement("rtk-dialog-manager"), document.createElement("rtk-notifications"));
-        provider.showSetupScreen = true;
+        provider.showSetupScreen = false;
         provider.mode = "fill";
         provider.meeting = meeting;
         meetingRef.current = meeting;
@@ -1376,8 +1319,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             sidebar.setAttribute("aria-hidden", String(!states.activeSidebar));
           }
           const state = states?.meeting;
-          if (state === "setup") { renderSetup(); setMeetingState("setup"); }
-          if (state === "waiting") { renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false); }
+          if (state === "waiting" || state === "waitlisted") { renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false); }
           if (state === "joined") { renderJoined(); setMeetingState("joined"); setMeetingBusy(false); setMeetingError(""); }
           if (state === "ended") { renderEnded(); setMeetingState("ended"); setMeetingBusy(false); }
         };
@@ -1410,15 +1352,25 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           meeting.self?.on?.("roomLeft", roomLeftHandler);
         }
         meetingMountRef.current?.replaceChildren(provider);
-        renderSetup();
         provider.style.visibility = "visible";
-        setMeetingState("setup"); setMeetingBusy(false);
+        const displayName = meeting.self?.name?.trim() || userName.trim() || "ClerkME student";
+        try { await Promise.resolve(meeting.self?.setName?.(displayName)); } catch {}
+        if (cancelled) return;
+        if (!meeting.join) throw new Error("The meeting service did not provide a join action.");
+        await withTimeout(Promise.resolve(meeting.join()), 30_000, "The lecture service did not confirm your entry within 30 seconds.");
+        if (cancelled) return;
+        const state = String(meeting.self?.roomState || "").toLowerCase();
+        if (meeting.self?.roomJoined || state === "joined") {
+          renderJoined(); setMeetingState("joined"); setMeetingBusy(false); setMeetingError("");
+        } else if (state === "waitlisted" || state === "waiting") {
+          renderWaiting(); setMeetingState("waiting"); setMeetingBusy(false);
+        } else {
+          throw new Error("The join request returned, but the lecture service has not confirmed entry. Please retry.");
+        }
       } catch (error) {
         const message = error instanceof Error ? error.message : "The lecture room could not be opened.";
         console.error("[ClerkME Lecture Hall] Meeting initialisation failed.", message);
-        setMeetingError(/NotAllowedError|NotFoundError|NotReadableError|Permission|camera|microphone|getUserMedia|device/i.test(message)
-          ? "ClerkME could not access your camera or microphone. Check the site permissions in your browser and retry."
-          : "The live classroom could not finish loading. Check your connection, then select Retry to reopen the room.");
+        setMeetingError(friendlyMeetingError(error, "join") || "The live classroom could not finish loading. Check your connection, then select Retry to reopen the room.");
         setMeetingState("error"); setMeetingBusy(false);
       }
     };
@@ -1932,7 +1884,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 {recordingDriveCopyError && <small className="lecture-hall-recording-error">{recordingDriveCopyError}</small>}
               </div>
             </section>}
-            <section className="lecture-hall-learning-tools">
+            {lectureToolsOpen && <section className="lecture-hall-learning-tools">
+              <header className="lecture-hall-board-heading lecture-hall-tools-heading">
+                <div><span className="lecture-hall-eyebrow">CLASSROOM TOOLS</span><p>Quizzes, questions and the class register</p></div>
+                <button type="button" className="lecture-hall-outline" onClick={() => setLectureToolsOpen(false)}>Close tools</button>
+              </header>
               <div className="lecture-hall-tool-tabs" role="tablist" aria-label="Lecture tools">
                 <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Overview</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
@@ -1976,7 +1932,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                   <p className="lecture-hall-inline-notice">Use Invite to speak to bring a student onto the stage, or grant whiteboard writing separately. Students can still mute or turn off their camera themselves.</p>
                 </> : <div className="lecture-hall-tool-empty"><span>♧</span><strong>Participant register</strong><p>You control your microphone and camera. The lecturer may invite you to speak or give you access to write on the shared whiteboard.</p></div>}
               </section>}
-            </section>
+            </section>}
           </div>
           <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
         </div>
