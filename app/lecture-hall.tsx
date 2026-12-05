@@ -962,7 +962,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
     // Lecture Hall now uses the same group-call media model as Study Rooms.
     // Presenters join the room directly; camera publication is a local device
-    // action, not a second webinar-stage admission handshake.
+    // action, not a separate presenter-stage admission step.
     const ensurePresenterCamera = (): Promise<void> => {
       if (joinSession.role !== "presenter") return Promise.resolve();
       if (!meeting?.self?.enableVideo) {
