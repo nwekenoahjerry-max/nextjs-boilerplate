@@ -98,7 +98,7 @@ type BoardText = { id: string; text: string; x: number; y: number; color: string
 type BoardPage = { id: string; title: string; strokes: BoardStroke[]; texts?: BoardText[] };
 type BoardData = { pages: BoardPage[]; activePageId: string; writers?: string[]; background?: "plain" | "grid" | "lined" };
 type ArchiveRecording = {
-  status: string; fileName?: string; watchUrl?: string | null; downloadUrl?: string | null; driveCopyUrl?: string | null;
+  status: string; fileName?: string; watchUrl?: string | null; downloadUrl?: string | null; driveCopyUrl?: string | null; expiresAt?: number | null;
   segments?: Array<{ recordingId: string; segmentNumber: number; status: string; fileName: string; durationSeconds: number | null; watchUrl: string; downloadUrl: string; expiresAt: number | null }>;
 };
 type ArchiveData = { attendees: Attendee[]; isLecturer: boolean; recording: ArchiveRecording | null };
@@ -1442,7 +1442,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <span className="lhx-lecturer-avatar">{(item.lecturer_name || "L").trim().slice(0, 1).toUpperCase()}</span>
                 <span className="lhx-lecturer-name">{item.lecturer_name || "Lecturer"}<small>{item.member_role === "presenter" ? "You are the lecturer" : "Classroom host"}</small></span>
                 {(item.status === "live" || item.status === "scheduled") && <button type="button" className="lhx-card-join" onClick={() => void joinLecture(item.id)} disabled={!providerReady || joinBusyId === item.id}>{joinBusyId === item.id ? "Opening…" : item.member_role === "presenter" ? "Start lecture" : "Join"} <Icon name="arrow"/></button>}
-                {(item.status === "ended" || item.status === "cancelled") && <button type="button" className="lhx-card-join" onClick={() => void openArchive(item)} disabled={archiveLoading && selectedArchive?.id === item.id}>{archiveLoading && selectedArchive?.id === item.id ? "Opening…" : "View lecture history"} <Icon name="arrow"/></button>}
+                {(item.status === "ended" || item.status === "cancelled") && <button type="button" className="lhx-card-join" onClick={() => void openArchive(item)} disabled={archiveLoading}>{archiveLoading ? "Opening…" : "View lecture history"} <Icon name="arrow"/></button>}
               </div>
               {item.member_role === "presenter" && item.visibility === "invite" && item.status !== "ended" && item.status !== "cancelled" && <button type="button" className="lhx-card-invite" onClick={() => void createInvite(item)}><Icon name="copy"/> Generate invitation link</button>}
             </article>)}
