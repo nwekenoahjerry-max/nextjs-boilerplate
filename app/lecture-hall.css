@@ -9,7 +9,7 @@
 .lhx-icon{width:17px;height:17px;flex:0 0 auto;display:block}
 .lhx-eyebrow{display:block;font-size:10px;line-height:1.3;font-weight:850;letter-spacing:1.65px;color:#8293a9;text-transform:uppercase}
 .lhx-eyebrow-light{color:#7890ad}
-.lhx-button{appearance:none;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 16px;border:1px solid transparent;border-radius:10px;font:750 12px/1.1 inherit;cursor:pointer;text-decoration:none;transition:background .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease}
+.lhx-button{appearance:none;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:0 16px;border:1px solid transparent;border-radius:10px;font-family:inherit;font-size:12px;line-height:1.1;font-weight:750;cursor:pointer;text-decoration:none;transition:background .16s ease,border-color .16s ease,transform .16s ease,box-shadow .16s ease}
 .lhx-button:active:not(:disabled){transform:translateY(1px)}
 .lhx-button:disabled{opacity:.48;cursor:not-allowed}
 .lhx-button-primary{background:#e5bf71;border-color:#e5bf71;color:#122642;box-shadow:0 5px 16px #07182e20}
@@ -56,7 +56,7 @@
 .lhx-library-heading p{margin:0;color:var(--lhx-muted);font-size:11px;line-height:1.6}
 .lhx-library-tools{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
 .lhx-search{height:43px;flex:1 1 250px;max-width:440px;display:flex;align-items:center;gap:10px;padding:0 13px;border:1px solid var(--lhx-line);border-radius:10px;background:#fff;color:#7990aa}
-.lhx-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#183452;font:500 12px inherit}
+.lhx-search input{width:100%;min-width:0;border:0;outline:0;background:transparent;color:#183452;font-family:inherit;font-size:12px;font-weight:500}
 .lhx-search input::placeholder{color:#93a1b2}
 .lhx-filter-tabs{display:flex;align-items:center;gap:4px;padding:4px;border:1px solid var(--lhx-line);border-radius:11px;background:#f6f8fb}
 .lhx-filter-tabs button{min-height:31px;padding:0 14px;border:0;border-radius:8px;background:transparent;color:#6c7e94;font-size:10px;font-weight:750;cursor:pointer;text-transform:capitalize}
@@ -179,7 +179,7 @@
 .lhx-overview-cards span{color:#8291a3;font-size:9px;line-height:1.55}
 .lhx-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:15px;margin-bottom:16px}
 .lhx-autosave{flex:0 0 auto;padding:6px 9px;border-radius:20px;background:#eef8f3;color:#418060;font-size:8px;font-weight:750}
-.lhx-notes-panel textarea{display:block;width:100%;min-height:250px;padding:15px;border:1px solid #dce5ef;border-radius:11px;outline:0;background:#fbfcfe;color:#213c5b;font:12px/1.8 inherit;resize:vertical}
+.lhx-notes-panel textarea{display:block;width:100%;min-height:250px;padding:15px;border:1px solid #dce5ef;border-radius:11px;outline:0;background:#fbfcfe;color:#213c5b;font-family:inherit;font-size:12px;line-height:1.8;resize:vertical}
 .lhx-notes-panel textarea:focus{border-color:#8aa8cc;box-shadow:0 0 0 3px #2a60920e}
 .lhx-notes-panel textarea::placeholder{color:#a2afbd}
 .lhx-board-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;color:#8391a2;font-size:9px;font-weight:700}
@@ -188,7 +188,7 @@
 .lhx-quiz-create{display:grid;gap:12px;padding:15px;border:1px solid #e4ebf2;border-radius:12px;background:#fafbfd}
 .lhx-quiz-create h4{margin:0;color:#1d3d60;font:800 13px Manrope,Arial,sans-serif}
 .lhx-quiz-create label,.lhx-modal form label{display:grid;gap:6px;color:#536b84;font-size:9px;font-weight:750}
-.lhx-quiz-create input,.lhx-quiz-create textarea,.lhx-quiz-create select,.lhx-modal input,.lhx-modal textarea,.lhx-modal select{width:100%;min-width:0;min-height:39px;padding:9px 11px;border:1px solid #dce5ef;border-radius:8px;outline:0;background:#fff;color:#173657;font:11px inherit}
+.lhx-quiz-create input,.lhx-quiz-create textarea,.lhx-quiz-create select,.lhx-modal input,.lhx-modal textarea,.lhx-modal select{width:100%;min-width:0;min-height:39px;padding:9px 11px;border:1px solid #dce5ef;border-radius:8px;outline:0;background:#fff;color:#173657;font-family:inherit;font-size:11px}
 .lhx-quiz-create textarea{min-height:76px;resize:vertical}
 .lhx-quiz-create input:focus,.lhx-quiz-create textarea:focus,.lhx-quiz-create select:focus,.lhx-modal input:focus,.lhx-modal textarea:focus,.lhx-modal select:focus{border-color:#87a6cc;box-shadow:0 0 0 3px #2a609210}
 .lhx-options-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
