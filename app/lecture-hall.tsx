@@ -584,25 +584,58 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     event.preventDefault();
     if (!joinSession || joinSession.role !== "presenter" || quizBusy) return;
     setQuizBusy(true);
+    setMeetingError("");
     try {
-      const data = await requestJson<{ quiz?: LectureQuiz }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/quizzes", {
-        method: "POST", headers: jsonHeaders(),
-        body: JSON.stringify({
-          title: quizTitle,
-          prompt: quizPrompt,
-          options: quizOptions,
-          correctIndex: Number(quizCorrect),
-          durationMinutes: Number(quizDuration)
-        })
-      });
-      setQuiz(data.quiz || null);
-      setQuizAnswers({});
-      setQuizPrompt("");
-      setNotice("The live quiz is now available to students.");
+      if (quizCreatorMode === "ai") {
+        setQuizSourceBusy(Boolean(quizSourceFile));
+        let sourceText = quizSourceText.trim();
+        let sourceName = "";
+        if (quizSourceFile) {
+          const extracted = await extractStudyFile(quizSourceFile);
+          sourceText = extracted.text;
+          sourceName = extracted.name;
+        }
+        if (sourceText.length < 20) throw new Error("Type some lecture content or choose a source file before generating the quiz.");
+        const topic = quizTopic.trim() || sourceName.replace(/\.[^.]+$/, "") || "Lecture knowledge check";
+        const data = await requestJson<{ quiz?: LectureQuiz }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/quizzes", {
+          method: "POST", headers: jsonHeaders(),
+          body: JSON.stringify({
+            mode: "generate",
+            title: quizTitle || topic,
+            topic,
+            sourceText: sourceText.slice(0, 65000),
+            questionCount: Number(quizQuestionCount),
+            difficulty: quizDifficulty,
+            durationMinutes: Number(quizDuration)
+          })
+        }, 125_000);
+        setQuiz(data.quiz || null);
+        setQuizAnswers({});
+        setNotice("Your AI-generated quiz is live. Students can now answer and see their score.");
+        setQuizSourceText("");
+        setQuizTopic("");
+        setQuizSourceFile(null);
+      } else {
+        const data = await requestJson<{ quiz?: LectureQuiz }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/quizzes", {
+          method: "POST", headers: jsonHeaders(),
+          body: JSON.stringify({
+            title: quizTitle,
+            prompt: quizPrompt,
+            options: quizOptions,
+            correctIndex: Number(quizCorrect),
+            durationMinutes: Number(quizDuration)
+          })
+        });
+        setQuiz(data.quiz || null);
+        setQuizAnswers({});
+        setQuizPrompt("");
+        setNotice("The manual quiz is now available to students.");
+      }
       await loadQuiz();
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The quiz could not be launched.");
     } finally {
+      setQuizSourceBusy(false);
       setQuizBusy(false);
     }
   };
