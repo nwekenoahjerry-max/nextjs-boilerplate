@@ -296,7 +296,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.bootScreen}>
-          <StatusBar style="light" backgroundColor={NAVY} />
+          <StatusBar style="light" />
           <BrandMark />
           <ActivityIndicator color="#FFFFFF" style={{ marginTop: 20 }} />
           <Text style={styles.bootCopy}>Opening ClerkMe…</Text>
@@ -308,7 +308,7 @@ export default function App() {
   if (!accessToken || !user) {
     return (
       <SafeAreaProvider>
-        <StatusBar style="light" backgroundColor={NAVY} />
+        <StatusBar style="light" />
         <LoginScreen onLogin={signIn} />
       </SafeAreaProvider>
     );
@@ -318,7 +318,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.learningScreen} edges={["top"]}>
-          <StatusBar style="dark" backgroundColor="#FFFFFF" />
+          <StatusBar style="dark" />
           <View style={styles.subHeader}>
             <Pressable onPress={() => setScreen("home")}><Text style={styles.backText}>‹  ClerkMe</Text></Pressable>
             <Text style={styles.subHeaderTitle}>Learning workspace</Text>
@@ -349,7 +349,7 @@ export default function App() {
     return (
       <SafeAreaProvider>
         <SafeAreaView style={styles.meetingScreen} edges={["top", "bottom"]}>
-          <StatusBar style="light" backgroundColor="#07152F" />
+          <StatusBar style="light" />
           <View style={styles.meetingTopbar}>
             <View style={{ flex: 1 }}>
               <Text style={styles.meetingEyebrow}>
@@ -386,7 +386,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.safeRoot} edges={["top"]}>
-        <StatusBar style="light" backgroundColor={NAVY} />
+        <StatusBar style="light" />
         <View style={styles.appHeader}>
           <View style={styles.headerBrand}>
             <BrandMark small />
