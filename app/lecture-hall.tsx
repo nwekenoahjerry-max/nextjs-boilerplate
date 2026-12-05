@@ -320,7 +320,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
-  const [activeTab, setActiveTab] = useState<"stage" | "quiz" | "questions" | "people">("stage");
+  const [activeTab, setActiveTab] = useState<"stage" | "notes" | "quiz" | "questions" | "people">("notes");
+  const [lectureNotes, setLectureNotes] = useState("");
+  const [notesSaved, setNotesSaved] = useState(true);
+  const [toolsOpen, setToolsOpen] = useState(true);
   const [presentationMode, setPresentationMode] = useState<"screen" | "whiteboard">("screen");
   const [canEditBoard, setCanEditBoard] = useState(false);
   const [boardWriterIds, setBoardWriterIds] = useState<string[]>([]);
@@ -330,6 +333,35 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [presenterVideoReady, setPresenterVideoReady] = useState(false);
   const [stageInvitedIds, setStageInvitedIds] = useState<string[]>([]);
   const [stageActionBusyId, setStageActionBusyId] = useState("");
+
+  useEffect(() => {
+    if (!joinSession?.lectureId) {
+      setLectureNotes("");
+      setNotesSaved(true);
+      return;
+    }
+    const key = "clerkme:lecture-hall:notes:" + joinSession.lectureId;
+    try {
+      setLectureNotes(window.localStorage.getItem(key) || "");
+      setNotesSaved(true);
+    } catch {
+      setNotesSaved(false);
+    }
+  }, [joinSession?.lectureId]);
+
+  useEffect(() => {
+    if (!joinSession?.lectureId) return;
+    const key = "clerkme:lecture-hall:notes:" + joinSession.lectureId;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(key, lectureNotes);
+        setNotesSaved(true);
+      } catch {
+        setNotesSaved(false);
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [joinSession?.lectureId, lectureNotes]);
   const [board, setBoard] = useState<BoardState>(DEFAULT_BOARD);
   const [boardVersion, setBoardVersion] = useState(0);
   const [boardRevision, setBoardRevision] = useState(0);
@@ -881,6 +913,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     const selected = sessions.find(item => item.id === lectureId);
     const role = selected?.member_role === "presenter" ? "presenter" : "viewer";
     setJoinBusyId(lectureId);
+    setToolsOpen(true);
+    setActiveTab("notes");
     setPendingJoin({ id: lectureId, title: selected?.title || "ClerkME Lecture", role });
     setPageError(""); setMeetingError(""); setNotice("");
     setMeetingBusy(true); setMeetingState("loading");
@@ -1234,6 +1268,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       }
       content.innerHTML = [
         '<header class="lecture-hall-live-header">',
+          '<button type="button" class="lecture-hall-live-back" data-live-back aria-label="Back to Lecture Hall" title="Back to Lecture Hall">←</button>',
           '<div class="lecture-hall-live-brand"><img class="lecture-hall-live-brand-mark" src="/clerkme-mark-navy.svg" alt="ClerkMe"/><div><span>CLERKME VIRTUAL LECTURE HALL</span><strong data-live-title></strong></div></div>',
           '<div class="lecture-hall-live-header-actions"><span class="lecture-hall-live-badge"><i></i> LIVE</span><button type="button" data-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg><span>Full screen</span></button></div>',
         '</header>',
@@ -1299,6 +1334,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       } else {
         recordingToolbarButtonRef.current = null;
       }
+      content.querySelector("[data-live-back]")?.addEventListener("click", () => backToLectureHall());
       const fullscreenButton = content.querySelector("[data-fullscreen]") as HTMLButtonElement | null;
       const fullscreenTarget = meetingMountRef.current;
       const syncFullscreenButton = () => {
@@ -1339,7 +1375,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const responsiveControlMedia = window.matchMedia("(max-width: 900px)");
         const syncResponsiveControls = () => {
           const compact = responsiveControlMedia.matches;
-          const mobileMore = new Set(["polls", "pip", "record"]);
+          const mobileMore = new Set(["people", "share", "polls", "pip", "record"]);
           for (const item of controlItems) {
             const name = item.dataset.lectureControl || "";
             const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
@@ -2179,7 +2215,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
 
                 <p className="lecture-hall-footnote">Use fictional or de-identified cases only.</p>
-      </> : <div className="lecture-hall-live-workspace">
+      </> : <div className={"lecture-hall-live-workspace" + (meetingState === "joined" ? " is-live" : "")}>
         <div className="lecture-hall-live-topbar">
           <button type="button" className="lecture-hall-back" onClick={() => backToLectureHall()}><LectureHallIcon name="back"/> <span>Back to Lecture Hall</span></button>
           <div><span className="lecture-hall-eyebrow">VIRTUAL LECTURE HALL</span><strong>{joinSession.title}</strong></div>
@@ -2225,8 +2261,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             </div>
             {meetingState === "ended" && <div className="lecture-hall-empty-state"><h3>Lecture ended</h3><p>{meetingError || "This live session is now closed."}</p><button type="button" className="lecture-hall-primary" onClick={() => void leaveLecture()}>Return to Lecture Hall</button></div>}
           </div>
-          <aside className="lecture-hall-side-column" aria-label="Lecture tools and recording">
-            {(joinSession.role === "presenter" || recordingStatus !== "not_recorded") && <section className="lecture-hall-recording-panel" aria-label="Lecture recording">
+          <aside className={"lecture-hall-side-column" + (toolsOpen ? "" : " is-hidden")} aria-label="Lecture tools and recording">
+            <header className="lecture-hall-tools-header">
+              <div><span>CLERKME VIRTUAL CLASSROOM</span><strong>Learning workspace</strong></div>
+              <button type="button" onClick={() => setToolsOpen(false)} aria-label="Hide learning workspace" title="Hide tools">×</button>
+            </header>
+            {(joinSession.role === "presenter" || recordingStatus !== "not_recorded") && <details className="lecture-hall-recording-details">
+              <summary><span>Recording &amp; storage</span><small>{recordingStatus === "recording" ? "Recording live" : recordingStatus === "ready" ? "Recording ready" : "Recording settings"}</small></summary>
+              <section className="lecture-hall-recording-panel" aria-label="Lecture recording">
               <div className="lecture-hall-recording-copy">
                 <span className="lecture-hall-eyebrow">LECTURE RECORDING</span>
                 <strong>{recordingStatus === "recording" ? "Recording in progress" : recordingStatus === "uploading" ? "Transferring recording" : recordingStatus === "sharing" ? "Preparing student access" : recordingStatus === "ready" ? "Recording ready" : recordingStatus === "error" ? "Recording needs attention" : "Record this lecture"}</strong>
@@ -2267,15 +2309,22 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 {recordingExpiresAt && !hostDriveSaved && <small className="lecture-hall-recording-expiry">Temporary video expires {new Date(recordingExpiresAt * 1000).toLocaleString("en-GB")}</small>}
                 {recordingDriveCopyError && <small className="lecture-hall-recording-error">{recordingDriveCopyError}</small>}
               </div>
-            </section>}
+              </section>
+            </details>}
             <section className="lecture-hall-learning-tools">
               <div className="lecture-hall-tool-tabs" role="tablist" aria-label="Lecture tools">
+                <button type="button" role="tab" aria-selected={activeTab === "notes"} className={activeTab === "notes" ? "is-active" : ""} onClick={() => setActiveTab("notes")}><span className="lecture-hall-tool-tab-symbol" aria-hidden="true">✎</span><span>Notes</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "stage"} className={activeTab === "stage" ? "is-active" : ""} onClick={() => setActiveTab("stage")}><LectureHallIcon name="stage"/><span>Overview</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "quiz"} className={activeTab === "quiz" ? "is-active" : ""} onClick={() => setActiveTab("quiz")}><LectureHallIcon name="quiz"/><span>Quiz</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "questions"} className={activeTab === "questions" ? "is-active" : ""} onClick={() => setActiveTab("questions")}><LectureHallIcon name="questions"/><span>Q&amp;A</span></button>
                 <button type="button" role="tab" aria-selected={activeTab === "people"} className={activeTab === "people" ? "is-active" : ""} onClick={() => { setActiveTab("people"); if (joinSession.role === "presenter") { void loadAttendance(); } }}><LectureHallIcon name="people"/><span>People</span></button>
               </div>
               <div className="lecture-hall-tool-content">
+              {activeTab === "notes" && <section className="lecture-hall-notes-panel">
+                <header className="lecture-hall-notes-heading"><div><span className="lecture-hall-eyebrow">YOUR PRIVATE WORKSPACE</span><h2>Lecture notes</h2><p>Capture key points, questions and follow-up tasks while you listen.</p></div><span className={"lecture-hall-notes-save" + (notesSaved ? " is-saved" : "")}>{notesSaved ? "Saved on this device" : "Saving…"}</span></header>
+                <textarea className="lecture-hall-notes-editor" value={lectureNotes} onChange={event => { setLectureNotes(event.target.value); setNotesSaved(false); }} maxLength={12000} placeholder={"Start taking notes…\n\n• Key concepts\n• Important examples\n• Questions to revisit"} aria-label="Private lecture notes"/>
+                <footer className="lecture-hall-notes-footer"><span>Private to you · Automatically saved on this device</span><button type="button" onClick={() => { setLectureNotes(""); setNotesSaved(false); }}>Clear notes</button></footer>
+              </section>}
               {activeTab === "stage" && <div className="lecture-hall-stage-info"><div><span className="lecture-hall-eyebrow">LIVE CLASSROOM</span><h2>Welcome to the lecture</h2><p>{joinSession.role === "presenter" ? "Switch the main presentation between Screen and Whiteboard above. Use Quiz, Q&A and People to engage your class." : "Follow the lecturer's screen or whiteboard, answer live quizzes and send questions to the lecturer. Join the speaking stage yourself whenever you want to use your microphone or camera; no approval is required."}</p></div><span className="lecture-hall-viewer-note">{joinSession.role === "presenter" ? "LECTURER MODE" : "VIEWER MODE"}</span></div>}
 
               {activeTab === "quiz" && <section className="lecture-hall-quiz-panel">
@@ -2317,6 +2366,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             </section>
           </aside>
         </div>
+        {meetingState === "joined" && !toolsOpen && <button type="button" className="lecture-hall-tools-reopen" onClick={() => setToolsOpen(true)}><span aria-hidden="true">☷</span> Class tools</button>}
         <p className="lecture-hall-privacy-note">For privacy, use fictional or de-identified clinical cases only. Keep patient-identifiable information out of the live stage, screen share and chat.</p>
       </div>}
 
