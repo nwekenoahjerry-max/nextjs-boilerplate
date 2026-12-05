@@ -1027,8 +1027,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       if (status) status.textContent = message;
     };
     const updateSetupError = (message: string) => {
-      const status = content?.querySelector("[data-lecture-setup-status]");
-      if (status) status.textContent = message ? friendlyMeetingError(message, "join") : "";
+      updateSetupStatus(message ? friendlyMeetingError(message, "join") : "");
     };
 
     // Keep the setup screen responsive even when RealtimeKit's optional
@@ -1224,14 +1223,14 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       );
     };
     const renderWaiting = () => {
-      if (!content || renderedState === "waiting") return;
       meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
+      if (!content || renderedState === "waiting") return;
       renderedState = "waiting";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">◷</span><h2>Waiting for the lecturer</h2><p>Your request has been received. The lecturer will admit you when the stage is ready.</p></section>';
     };
     const renderEnded = () => {
-      if (!content || renderedState === "ended") return;
       meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
+      if (!content || renderedState === "ended") return;
       renderedState = "ended";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">✓</span><h2>This lecture has ended</h2><p>You can return to the Lecture Hall to review other sessions.</p></section>';
     };
