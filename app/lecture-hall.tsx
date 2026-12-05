@@ -1375,7 +1375,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         const responsiveControlMedia = window.matchMedia("(max-width: 900px)");
         const syncResponsiveControls = () => {
           const compact = responsiveControlMedia.matches;
-          const mobileMore = new Set(["polls", "pip", "record"]);
+          const mobileMore = new Set(["people", "share", "polls", "pip", "record"]);
           for (const item of controlItems) {
             const name = item.dataset.lectureControl || "";
             const moveToMore = (compact && mobileMore.has(name)) || (!compact && name === "pip");
