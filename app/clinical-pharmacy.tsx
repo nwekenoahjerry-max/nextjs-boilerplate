@@ -185,7 +185,7 @@ export default function ClinicalPharmacy() {
     }
   };
 
-  const askClinicalAssistant = async (message: string, purpose: "reference" | "interaction" | "learning") => {
+  const askClinicalAssistant = async (message: string) => {
     const response = await fetch("/api/learning/assistant", {
       method: "POST",
       credentials: "same-origin",
@@ -232,7 +232,7 @@ export default function ClinicalPharmacy() {
           "Use clear headings and a compact table where useful. Label doses as educational reference information, not patient-specific prescribing."
         ].join("\n\n");
     try {
-      const answer = await askClinicalAssistant(prompt, "reference");
+      const answer = await askClinicalAssistant(prompt);
       setReferenceResult(answer);
     } catch (error) {
       setReferenceError(error instanceof Error ? error.message : "The medicine reference could not be prepared.");
@@ -257,7 +257,7 @@ export default function ClinicalPharmacy() {
       "Finish with a compact summary table and a short list of what to monitor. This is an educational screen, not a patient-specific medication clearance."
     ].filter(Boolean).join("\n\n");
     try {
-      const answer = await askClinicalAssistant(prompt, "interaction");
+      const answer = await askClinicalAssistant(prompt);
       setInteractionResult(answer);
     } catch (error) {
       setInteractionError(error instanceof Error ? error.message : "The interaction review could not be completed.");
@@ -280,7 +280,7 @@ export default function ClinicalPharmacy() {
       "Do not invent clinical doses, references or guidelines. If calculations require patient-specific inputs, state the formula and show a clearly labelled hypothetical worked example rather than assuming real patient details. Use British English."
     ].join("\n\n");
     try {
-      const answer = await askClinicalAssistant(prompt, "learning");
+      const answer = await askClinicalAssistant(prompt);
       setLearningResult(answer);
     } catch (error) {
       setLearningError(error instanceof Error ? error.message : "The learning session could not be prepared.");
