@@ -605,31 +605,57 @@
 }
 
 
-/* ClerkMe brand mark sits on the actual camera/share stage, not only in the outer header. */
+/* Standalone ClerkMe mark: no pill, banner or long label card. */
 .lhx-video-watermark{
-  position:absolute;top:16px;left:16px;z-index:24;
-  display:inline-flex;align-items:center;gap:9px;
-  max-width:calc(100% - 32px);padding:7px 12px 7px 7px;
-  border:1px solid rgba(229,238,249,.22);border-radius:12px;
-  background:rgba(4,14,27,.78);box-shadow:0 8px 24px rgba(0,0,0,.28);
-  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-  color:#f7faff;pointer-events:none;user-select:none;
+  position:absolute;top:14px;left:14px;z-index:24;
+  display:block;width:52px;height:52px;max-width:none;
+  margin:0;padding:0;border:0;border-radius:0;
+  background:transparent;box-shadow:none;
+  -webkit-backdrop-filter:none;backdrop-filter:none;
+  object-fit:contain;filter:drop-shadow(0 4px 9px rgba(0,0,0,.48));
+  pointer-events:none;user-select:none;
 }
-.lhx-video-watermark img{
-  display:block;width:32px;height:32px;flex:0 0 32px;
-  border:1px solid #dce6f4;border-radius:8px;
-  background:#f5f8fc;object-fit:contain;
-}
-.lhx-video-watermark span{min-width:0;display:flex;flex-direction:column;gap:3px}
-.lhx-video-watermark strong{color:#fff;font-size:12px;font-weight:850;line-height:1.1;letter-spacing:.1px}
-.lhx-video-watermark small{color:#bdcce0;font-size:8px;font-weight:800;line-height:1.1;letter-spacing:1.05px}
+.lhx-control-row{display:contents}
+
 @media(max-width:760px){
-  .lhx-video-watermark{top:9px;left:9px;gap:7px;padding:5px 9px 5px 5px;border-radius:10px}
-  .lhx-video-watermark img{width:27px;height:27px;flex-basis:27px}
-  .lhx-video-watermark strong{font-size:10px}
-  .lhx-video-watermark small{font-size:7px;letter-spacing:.8px}
+  .lhx-video-watermark{top:9px;left:9px;width:39px;height:39px}
+  .lhx-controlbar{
+    display:flex;flex-direction:column;align-items:stretch;justify-content:center;
+    gap:11px;min-height:132px;
+    padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));
+  }
+  .lhx-control-group{min-width:0;gap:clamp(10px,3.5vw,18px)}
+  .lhx-device-controls{
+    display:flex;flex:0 0 auto;width:100%;
+    align-items:center;justify-content:center;
+    gap:clamp(12px,4vw,22px);
+  }
+  .lhx-control-item{min-width:52px;flex:0 0 52px;gap:4px}
+  .lhx-control-item>span{font-size:9px}
+  .lhx-control-item rtk-mic-toggle,.lhx-control-item rtk-camera-toggle,
+  .lhx-control-item rtk-participants-toggle,.lhx-control-item rtk-chat-toggle,
+  .lhx-control-item rtk-screen-share-toggle{transform:none!important;transform-origin:center}
+  .lhx-control-item rtk-mic-toggle::part(button),.lhx-control-item rtk-camera-toggle::part(button),
+  .lhx-control-item rtk-participants-toggle::part(button),.lhx-control-item rtk-chat-toggle::part(button),
+  .lhx-control-item rtk-screen-share-toggle::part(button){min-width:42px;min-height:42px}
+  .lhx-control-row{
+    display:flex;align-items:center;justify-content:center;
+    gap:clamp(12px,4vw,22px);width:100%;min-width:0;
+  }
+  .lhx-action-controls{display:flex;flex:0 1 auto;align-items:center;justify-content:center;gap:clamp(12px,4vw,22px)}
+  .lhx-exit-controls{display:flex;flex:0 0 auto;align-items:center;justify-content:center}
+  .lhx-end-control,.lhx-leave-control{min-width:56px;min-height:42px;padding:0 10px;font-size:10px}
+  .lhx-record-control{min-width:58px;min-height:42px;padding:0 9px;font-size:9px}
+  .lhx-record-dot{width:8px;height:8px}
 }
-@media(orientation:landscape) and (max-height:560px){
-  .lhx-video-watermark{top:7px;left:9px;padding:4px 8px 4px 4px}
-  .lhx-video-watermark img{width:25px;height:25px;flex-basis:25px}
+@media(orientation:landscape) and (max-height:560px) and (max-width:950px){
+  .lhx-video-watermark{top:7px;left:9px;width:34px;height:34px}
+  .lhx-controlbar{
+    gap:7px;min-height:112px;
+    padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px));
+  }
+  .lhx-device-controls,.lhx-control-row{gap:clamp(10px,3vw,18px)}
+  .lhx-control-item{min-width:48px;flex-basis:48px;gap:3px}
+  .lhx-control-item>span{font-size:8px}
+  .lhx-end-control,.lhx-leave-control,.lhx-record-control{min-height:38px}
 }
