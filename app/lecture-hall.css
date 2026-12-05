@@ -755,3 +755,49 @@
   .lhx-more-trigger{min-height:37px}
   .lhx-more-menu{max-height:56vh}
 }
+
+
+/* Compact searchable-by-keyboard selector for Lecture Hall history. */
+.lhx-past-picker{
+  width:100%;max-width:900px;margin:0 auto;display:grid;gap:18px;
+  padding:clamp(16px,2.2vw,24px);
+  border:1px solid var(--lhx-line,#e2eaf2);border-radius:16px;
+  background:#fff;box-shadow:0 8px 26px #102b5208;
+}
+.lhx-past-picker-header{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+}
+.lhx-past-picker-header>div{min-width:0}
+.lhx-past-picker-header h3{
+  margin:6px 0;color:#173657;font:800 clamp(18px,2vw,22px)/1.2 Manrope,Arial,sans-serif;
+}
+.lhx-past-picker-header p{
+  margin:0;color:#78889b;font-size:11px;line-height:1.65;
+}
+.lhx-past-picker-count{
+  flex:0 0 auto;padding:7px 10px;border:1px solid #e2eaf2;border-radius:999px;
+  background:#f6f8fb;color:#45617e;font-size:10px;font-weight:800;white-space:nowrap;
+}
+.lhx-past-picker-select{display:grid;gap:8px;color:#536b84;font-size:11px;font-weight:800}
+.lhx-past-picker-select select{
+  width:100%;min-width:0;min-height:50px;padding:0 14px;
+  border:1px solid #d8e3ee;border-radius:11px;outline:0;
+  background:#fbfcfe;color:#193b60;font-family:inherit;font-size:12px;font-weight:650;
+  cursor:pointer;
+}
+.lhx-past-picker-select select:focus{
+  border-color:#6d91ba;box-shadow:0 0 0 3px #315f9218;
+}
+.lhx-past-picker-select select:disabled{opacity:.6;cursor:wait}
+.lhx-past-picker-empty{
+  display:grid;gap:5px;padding:15px;border:1px dashed #d5e0eb;
+  border-radius:11px;background:#fafbfd;
+}
+.lhx-past-picker-empty strong{color:#294a6b;font-size:12px}
+.lhx-past-picker-empty span{color:#78889b;font-size:10px;line-height:1.6}
+@media(max-width:520px){
+  .lhx-past-picker{gap:14px;padding:14px;border-radius:13px}
+  .lhx-past-picker-header{display:grid;gap:9px}
+  .lhx-past-picker-count{justify-self:start}
+  .lhx-past-picker-select select{min-height:48px;font-size:11px}
+}
