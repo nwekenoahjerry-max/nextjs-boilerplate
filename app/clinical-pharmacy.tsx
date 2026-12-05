@@ -96,7 +96,7 @@ function ResultPanel({ title, result, loading, error }: { title: string; result:
   return <section className="cp-result-panel" aria-live="polite"><div className="cp-result-heading"><span className="cp-result-mark"><PharmacyIcon name="book" size={18}/></span><div><span className="cp-eyebrow">CLERKME CLINICAL REFERENCE</span><h3>{title}</h3></div></div><div className="cp-result-content">{result}</div><p className="cp-result-footnote">Educational reference generated with AI. Confirm every medicine, dose, duration and interaction against a current authoritative reference and local protocol before clinical use.</p></section>;
 }
 
-export default function ClinicalPharmacy() {
+export default function ClinicalPharmacy({ isActive = true }: { isActive?: boolean }) {
   const [activeTool, setActiveTool] = useState<Tool>("home");
   const [referenceMode, setReferenceMode] = useState<ReferenceMode>("disease");
   const [referenceQuery, setReferenceQuery] = useState("");
@@ -134,6 +134,10 @@ export default function ClinicalPharmacy() {
     setScannerOpen(false);
   };
 
+  useEffect(() => {
+    if (!isActive) stopScanner();
+  }, [isActive]);
+
   useEffect(() => () => {
     scanActiveRef.current = false;
     if (scanTimerRef.current !== null) window.clearTimeout(scanTimerRef.current);
@@ -152,7 +156,9 @@ export default function ClinicalPharmacy() {
       return;
     }
     try {
-      const detector = new BarcodeDetector({ formats: ["qr_code", "ean_13", "ean_8", "code_128", "upc_a", "upc_e"] });
+      let detector: BarcodeDetectorLike;
+      try { detector = new BarcodeDetector({ formats: ["qr_code", "ean_13", "ean_8", "code_128", "upc_a", "upc_e"] }); }
+      catch { detector = new BarcodeDetector({ formats: ["qr_code"] }); }
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       streamRef.current = stream;
       setScannerOpen(true);
@@ -389,7 +395,7 @@ export default function ClinicalPharmacy() {
             </section>
             <section className="cp-work-card cp-registration-card">
               <div className="cp-card-title"><span className="cp-mini-icon"><PharmacyIcon name="shield" size={20}/></span><div><h3>Check NAFDAC registration</h3><p>Compare the official product record with the pack.</p></div></div>
-              <form className="cp-form" onSubmit={event => {event.preventDefault();window.open("https://services.nafdac.gov.ng/","_blank","noopener,noreferrer");setCopyNotice("NAFDAC's official portal opened. Enter the registration number there and compare the product details carefully.");}}>
+              <form className="cp-form" onSubmit={event => {event.preventDefault();window.open("https://registration.nafdac.gov.ng/","_blank","noopener,noreferrer");setCopyNotice("NAFDAC's official NAPAMS verification portal opened. Enter the registration number there and compare the product details carefully.");}}>
                 <label htmlFor="cp-product-name">Product name (as printed)</label><input id="cp-product-name" value={productName} onChange={event => setProductName(event.target.value)} placeholder="e.g. brand or generic name"/>
                 <label htmlFor="cp-reg-no">NAFDAC registration number</label><input id="cp-reg-no" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)} placeholder="Enter the number on the pack or certificate" required/>
                 <button className="cp-primary-button" type="submit" disabled={!registrationNumber.trim()}>Open official NAFDAC verification <PharmacyIcon name="arrow" size={17}/></button>
@@ -398,8 +404,8 @@ export default function ClinicalPharmacy() {
             </section>
           </div>
           <section className="cp-auth-warning"><span className="cp-safety-icon"><PharmacyIcon name="alert" size={21}/></span><div><strong>Registration is not the same as pack authentication</strong><p>A copied NAFDAC number or QR code can appear on a falsified pack. Registration lookup confirms a product record, not that the individual pack is genuine. Where the pack carries a NAFDAC-approved Mobile Authentication Service (MAS) scratch code, follow the provider and instructions printed on that pack and check the one-time response.</p></div></section>
-          <section className="cp-mas-panel"><div><span className="cp-eyebrow">NAFDAC MOBILE AUTHENTICATION SERVICE</span><h3>Check the individual pack</h3><p>Use the scratch-off PIN and the service provider/short code printed on the medicine pack. Do not guess the provider or reuse a one-time code.</p></div><a href="https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/" target="_blank" rel="noreferrer">Read NAFDAC MAS guidance <PharmacyIcon name="arrow" size={16}/></a></section>
-          <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC iRIMS <span>Product and certificate verification ↗</span></a></div>
+          <section className="cp-mas-panel"><div><span className="cp-eyebrow">NAFDAC MOBILE AUTHENTICATION SERVICE</span><h3>Check the individual pack</h3><p>Use the scratch-off PIN and the service provider/short code printed on the medicine pack. Do not guess the provider or reuse a one-time code.</p><div className="cp-mas-providers"><span>PharmaSecure <b>38351</b></span><span>Sproxil <b>38353</b></span><span>Savanté <b>38120</b></span><span>UBQ-t / Kezzler <b>20966</b></span><span>M-Pedigree <b>1393</b></span></div></div><a href="https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/" target="_blank" rel="noreferrer">Read NAFDAC MAS guidance <PharmacyIcon name="arrow" size={16}/></a></section>
+          <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://registration.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC NAPAMS <span>Verify a product by NAFDAC number ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC iRIMS <span>Product and certificate verification ↗</span></a></div>
         </>
       )}
 
