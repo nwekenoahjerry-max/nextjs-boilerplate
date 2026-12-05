@@ -76,9 +76,7 @@ export const onRequestPost = async (context: AppContext) => {
     }
   }
 
-  await context.env.DB.prepare(
-    "UPDATE lecture_sessions SET status = CASE WHEN status = 'scheduled' THEN 'live' ELSE status END, updated_at = unixepoch() WHERE id = ?"
-  ).bind(id).run();
+  // Do not mark a lecture live until the presenter confirms room entry via /presence.
 
   return json({
     authToken: token,
