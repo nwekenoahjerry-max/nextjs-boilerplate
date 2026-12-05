@@ -104,6 +104,81 @@ type ArchiveRecording = {
 type ArchiveData = { attendees: Attendee[]; isLecturer: boolean; recording: ArchiveRecording | null };
 const EMPTY_BOARD: BoardData = { pages: [{ id: "page-1", title: "Page 1", strokes: [], texts: [] }], activePageId: "page-1", background: "grid" };
 
+function drawSmartboardCanvas(canvas: HTMLCanvasElement, board: BoardData, activeStroke?: BoardStroke | null) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const width = Math.round(rect.width * ratio);
+  const height = Math.round(rect.height * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 1;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, rect.width, rect.height);
+
+  const background = board.background || "plain";
+  if (background === "grid" || background === "lined") {
+    context.save();
+    context.strokeStyle = background === "grid" ? "#eaf0f6" : "#e3edf7";
+    context.lineWidth = 1;
+    const spacing = 28;
+    for (let x = 0; x <= rect.width; x += spacing) {
+      if (background === "grid") {
+        context.beginPath(); context.moveTo(x, 0); context.lineTo(x, rect.height); context.stroke();
+      }
+    }
+    for (let y = 0; y <= rect.height; y += spacing) {
+      context.beginPath(); context.moveTo(0, y); context.lineTo(rect.width, y); context.stroke();
+    }
+    context.restore();
+  }
+
+  const page = board.pages.find(item => item.id === board.activePageId) || board.pages[0];
+  const paint = (stroke: BoardStroke) => {
+    if (!stroke.points?.length) return;
+    const first = stroke.points[0];
+    const last = stroke.points[stroke.points.length - 1];
+    context.save();
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.lineWidth = stroke.tool === "highlighter" ? Math.max(8, stroke.width * 3.2) : stroke.width;
+    context.strokeStyle = stroke.color;
+    if (stroke.tool === "eraser") context.globalCompositeOperation = "destination-out";
+    if (stroke.tool === "highlighter") context.globalAlpha = 0.28;
+    const x1 = first[0] * rect.width, y1 = first[1] * rect.height;
+    const x2 = last[0] * rect.width, y2 = last[1] * rect.height;
+    context.beginPath();
+    if (stroke.tool === "line") {
+      context.moveTo(x1, y1); context.lineTo(x2, y2);
+    } else if (stroke.tool === "rectangle") {
+      context.rect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+    } else if (stroke.tool === "circle") {
+      context.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.max(1, Math.abs(x2 - x1) / 2), Math.max(1, Math.abs(y2 - y1) / 2), 0, 0, Math.PI * 2);
+    } else {
+      context.moveTo(x1, y1);
+      stroke.points.slice(1).forEach(point => context.lineTo(point[0] * rect.width, point[1] * rect.height));
+    }
+    context.stroke();
+    context.restore();
+  };
+  page?.strokes.forEach(paint);
+  if (activeStroke) paint(activeStroke);
+  page?.texts?.forEach(item => {
+    context.save();
+    context.fillStyle = item.color || "#173b70";
+    context.font = "600 " + Math.max(12, item.fontSize || 18) + "px Arial, sans-serif";
+    context.textBaseline = "top";
+    context.fillText(item.text, item.x * rect.width, item.y * rect.height, rect.width * 0.8);
+    context.restore();
+  });
+}
+
 function jsonHeaders() {
   return { Accept: "application/json", "Content-Type": "application/json" };
 }
