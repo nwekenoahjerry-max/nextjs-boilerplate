@@ -200,14 +200,14 @@ function SessionCheckOverlay({ error, onRetry, signInRequired = false, returning
 }
 
 
-const ANDROID_APP_DOWNLOAD_URL = "https://github.com/nwekenoahjerry-max/nextjs-boilerplate/releases/download/clerkme-android-beta/ClerkMe-Android-Beta.apk";
+const ANDROID_APP_DOWNLOAD_URL = "https://github.com/nwekenoahjerry-max/nextjs-boilerplate/releases/download/clerkme-android-v0.4.0/ClerkMe-Android-v0.4.0.apk";
 
 function AndroidAppDownloadButton({ variant }: { variant: "hero" | "settings" }) {
   return (
     <a
       className={`android-app-download android-app-download-${variant}`}
       href={ANDROID_APP_DOWNLOAD_URL}
-      download="ClerkMe-Android-Beta.apk"
+      download="ClerkMe-Android-v0.4.0.apk"
       aria-label="Download the ClerkMe Android app"
     >
       <span className="android-app-download-icon" aria-hidden="true">
