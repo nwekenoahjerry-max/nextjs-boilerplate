@@ -321,249 +321,459 @@ function PublicLanding() {
     "Ovarian torsion",
   ];
 
+  const studyCards = [
+    {
+      number: "01",
+      icon: "folder-open",
+      title: "Your lecture materials",
+      description: "Upload PDF, PowerPoint, Word, text or CSV resources. Keep your source material organised by clinical unit and return to it as you revise.",
+      detail: "PDF · PPTX · DOCX · TXT · MD · CSV",
+      tag: "START WITH YOUR SOURCE",
+    },
+    {
+      number: "02",
+      icon: "book-open",
+      title: "Detailed study guides",
+      description: "Turn a lecture into a structured guide with explanations, learning objectives, clinical tables, red flags, mnemonics and exam-focused summaries.",
+      detail: "Understand the topic, not just the notes",
+      tag: "LEARN",
+    },
+    {
+      number: "03",
+      icon: "bot",
+      title: "Ask ClerkMe",
+      description: "Ask questions about a selected study resource. ClerkMe separates what your source supports from additional explanation, so you can see where an answer comes from.",
+      detail: "A tutor that can work with your material",
+      tag: "ASK & UNDERSTAND",
+    },
+    {
+      number: "04",
+      icon: "list-checks",
+      title: "Question bank & SBA practice",
+      description: "Practise core questions and generate fresh single-best-answer questions from your own lecture materials, with answer explanations and feedback.",
+      detail: "Test recall and clinical reasoning",
+      tag: "PRACTISE",
+    },
+    {
+      number: "05",
+      icon: "layers",
+      title: "Flashcards & active recall",
+      description: "Build a repeatable revision habit with flashcard review, key facts and memory prompts designed to help you retrieve what you have learned.",
+      detail: "Return to important concepts",
+      tag: "REMEMBER",
+    },
+    {
+      number: "06",
+      icon: "play-square",
+      title: "YouTube video library",
+      description: "Discover topic-related medical lectures, search by subject and clinical unit, watch supported videos inside ClerkMe and save useful resources to collections.",
+      detail: "Discover · Watch · Save",
+      tag: "WATCH",
+    },
+    {
+      number: "07",
+      icon: "plane",
+      title: "Flight Academy",
+      description: "Turn questions from your units and uploaded materials into a game-based revision session. Correct answers move you through the flight missions.",
+      detail: "Make question practice more engaging",
+      tag: "PLAY & REVISE",
+    },
+  ];
+
+  const clinicalCards = [
+    {
+      number: "01",
+      icon: "file-plus",
+      title: "Structured clinical clerking",
+      description: "Work through history, examination, summary, differential diagnoses, investigations and management with specialty-aware clerking templates.",
+      detail: "A more organised route from history to presentation",
+    },
+    {
+      number: "02",
+      icon: "book-check",
+      title: "Clinical guides",
+      description: "Explore presentation-based guides across eight clinical units, with focused questions, red flags, examination priorities, differentials and investigations.",
+      detail: "Medicine · Surgery · Paediatrics · O&G and more",
+    },
+    {
+      number: "03",
+      icon: "stethoscope",
+      title: "Clinical simulation",
+      description: "Practise with fictional patients through interactive text or voice scenarios. Review your performance, missed clues, corrections and clinical reasoning.",
+      detail: "Practise the consultation, then review your approach",
+    },
+    {
+      number: "04",
+      icon: "clipboard-list",
+      title: "OSCE & Viva practice",
+      description: "Prepare for clinical examinations with practical and oral prompts, examiner-style teaching points and structured feedback for revision.",
+      detail: "History · Examination · Communication · Viva",
+    },
+    {
+      number: "05",
+      icon: "pill",
+      title: "Clinical Pharmacy",
+      description: "Explore disease-to-treatment references, medicine monographs, adverse effects, dosage considerations, interaction reviews and medicine-pack verification routes.",
+      detail: "Drug reference · Interactions · Authenticity · Learning",
+    },
+    {
+      number: "06",
+      icon: "users",
+      title: "Your case workspace",
+      description: "Keep learning cases and clerking work organised in your account. Use non-identifying information for educational practice and revision.",
+      detail: "Keep your learning work together",
+    },
+  ];
+
+  const collaborationCards = [
+    {
+      icon: "video",
+      title: "Study Room",
+      description: "Meet classmates in a shared online study space. Use camera and microphone tools, screen sharing, whiteboard collaboration and in-call communication to work through difficult topics together.",
+      features: ["Peer study sessions", "Shared whiteboard", "Screen sharing & in-call chat"],
+      tag: "LEARN TOGETHER",
+    },
+    {
+      icon: "presentation",
+      title: "Virtual Lecture Hall",
+      description: "A teaching space where lecturers can host a live class, present material, use the smartboard, run quizzes and polls, review attendance and make recorded sessions available for later learning.",
+      features: ["Lecturer and student controls", "Live quizzes & attendance", "Host-controlled recording"],
+      tag: "TEACH & REVISIT",
+    },
+  ];
+
+  const pharmacyTools = [
+    { icon: "capsule", title: "Drug & disease reference", text: "Explore treatment options, reference doses, precautions and adverse effects." },
+    { icon: "scan", title: "Medicine authenticity", text: "Read pack QR/barcodes and follow manufacturer or official verification routes." },
+    { icon: "interactions", title: "Drug interaction review", text: "Review potential interactions, mechanisms, precautions and monitoring." },
+    { icon: "book", title: "Clinical Pharmacy learning", text: "Study drug classes, prescription principles and practical pharmacology." },
+  ];
+
   return (
-    <main className="public-landing clerkme-public-home">
-      <header className="public-header">
-        <ClerkMeBrand caption="AI CLINICAL LEARNING & EXAM PREP" className="public-brand"/>
-        <nav aria-label="Public navigation">
-          <a href="#study-tools">Study tools</a>
-          <a href="#youtube-library">YouTube library</a>
-          <a href="#clinical-practice">Clinical practice</a>
-          <a href="#how-it-works">How it works</a>
+    <main className="public-landing clerkme-public-home cm2-landing">
+      <header className="cm2-header">
+        <ClerkMeBrand caption="MEDICAL STUDY & CLINICAL PRACTICE" className="public-brand"/>
+        <nav className="cm2-desktop-nav" aria-label="Main navigation">
+          <a href="#study-tools">Study</a>
+          <a href="#clinical-skills">Clinical skills</a>
+          <a href="#live-learning">Live learning</a>
+          <a href="#clinical-pharmacy">Clinical Pharmacy</a>
         </nav>
-        <div className="public-header-actions">
-          <a className="public-header-signin" href="/login/?mode=signin&v=email-auth-2">Sign in <span>→</span></a>
-          <a className="public-header-start" href="/login/?mode=signup&v=email-auth-2">Get started</a>
+        <div className="cm2-header-actions">
+          <a className="cm2-signin" href="/login/?mode=signin&v=email-auth-2">Sign in</a>
+          <a className="cm2-get-started" href="/login/?mode=signup&v=email-auth-2">Get started <span>↗</span></a>
         </div>
+        <details className="cm2-mobile-menu">
+          <summary aria-label="Open navigation menu"><span/><span/><span/></summary>
+          <nav aria-label="Mobile navigation">
+            <a href="#study-tools">Study & revise</a>
+            <a href="#clinical-skills">Clinical skills</a>
+            <a href="#live-learning">Study Room & Lecture Hall</a>
+            <a href="#clinical-pharmacy">Clinical Pharmacy</a>
+            <a href="#how-it-works">How ClerkMe works</a>
+            <a href="/login/?mode=signin&v=email-auth-2">Sign in</a>
+            <a href="/login/?mode=signup&v=email-auth-2">Create an account</a>
+          </nav>
+        </details>
       </header>
 
-      <section className="public-hero">
-        <div className="public-hero-copy">
-          <span className="public-eyebrow"><i/> AI-POWERED STUDY & CLINICAL PRACTICE</span>
-          <h1>Learn with purpose.<br/><em>Practise with confidence.</em></h1>
+      <section className="cm2-hero">
+        <div className="cm2-hero-copy">
+          <span className="cm2-eyebrow"><i/> BUILT FOR MEDICAL STUDENTS & CLINICAL TRAINEES</span>
+          <h1>Your lectures.<br/><em>Your clinical skills.</em><br/>One connected workspace.</h1>
           <p>
-            ClerkME brings detailed lecture-based study guides and SBAs together with structured clinical clerking, fictional-patient simulation and OSCE/Viva practice.
-            Discover related YouTube lectures, watch supported videos inside the app, and keep your clinical learning in one connected workspace.
+            ClerkMe brings your study materials, AI-supported revision, question practice, clinical clerking,
+            OSCE and Viva preparation, patient simulation and live teaching tools into one place.
+            Learn the science, practise the skills and keep moving forward.
           </p>
-          <div className="public-hero-actions">
-            <a className="public-primary-cta" href="/login/?mode=signup&v=email-auth-2">Get started with ClerkME <span>→</span></a>
-            <a className="public-secondary-cta" href="#study-tools">Explore the study tools</a>
+          <div className="cm2-hero-actions">
+            <a className="cm2-primary-cta" href="/login/?mode=signup&v=email-auth-2">Start learning with ClerkMe <span>↗</span></a>
+            <a className="cm2-secondary-cta" href="#platform-overview">Explore the platform <span>↓</span></a>
           </div>
-          <div className="public-hero-proof" aria-label="ClerkME highlights">
-            <div><strong>8</strong><span>clinical units</span></div>
-            <div><strong>AI</strong><span>source-based study support</span></div>
-            <div><strong>1</strong><span>connected learning space</span></div>
+          <div className="cm2-hero-assurance">
+            <span><i/> Free student access</span>
+            <span><i/> Designed for phone & laptop</span>
+            <span><i/> Study and clinical practice</span>
+          </div>
+          <div className="cm2-hero-stats">
+            <div><strong>08</strong><span>clinical learning units</span></div>
+            <div><strong>01</strong><span>connected workspace</span></div>
+            <div><strong>24/7</strong><span>learn at your pace</span></div>
           </div>
         </div>
 
-        <div className="public-hero-demo-wrap">
-          <div className="public-demo-heading">
-            <span>CLERKME QUICK PRACTICE</span>
-            <strong>Try a sample SBA</strong>
+        <div className="cm2-hero-visual">
+          <div className="cm2-visual-orbit cm2-orbit-one"/>
+          <div className="cm2-visual-orbit cm2-orbit-two"/>
+          <div className="cm2-workspace-preview">
+            <div className="cm2-preview-topbar">
+              <span className="cm2-window-controls"><i/><i/><i/></span>
+              <span>CLERKME WORKSPACE</span>
+              <b><i/> READY TO LEARN</b>
+            </div>
+            <div className="cm2-preview-welcome">
+              <div><span>YOUR LEARNING DASHBOARD</span><strong>Make every study session count.</strong></div>
+              <span className="cm2-preview-avatar">C</span>
+            </div>
+            <div className="cm2-preview-progress">
+              <div className="cm2-preview-progress-head"><span>THIS WEEK</span><b>Keep building your streak</b></div>
+              <div className="cm2-preview-progress-track"><i/></div>
+              <div className="cm2-preview-progress-meta"><span>Study time</span><strong>Learn · Practise · Review</strong></div>
+            </div>
+            <div className="cm2-preview-grid">
+              <div className="cm2-preview-tile cm2-tile-study"><span><WorkspaceIcon name="book-open"/></span><div><b>Study materials</b><small>Guides & source-based learning</small></div><i>↗</i></div>
+              <div className="cm2-preview-tile cm2-tile-clinical"><span><WorkspaceIcon name="stethoscope"/></span><div><b>Clinical practice</b><small>Clerking, OSCE & simulation</small></div><i>↗</i></div>
+              <div className="cm2-preview-tile cm2-tile-live"><span><WorkspaceIcon name="presentation"/></span><div><b>Live learning</b><small>Study Room & Lecture Hall</small></div><i>↗</i></div>
+              <div className="cm2-preview-tile cm2-tile-pharmacy"><span><WorkspaceIcon name="pill"/></span><div><b>Clinical Pharmacy</b><small>Medicines & safety learning</small></div><i>↗</i></div>
+            </div>
+            <div className="cm2-preview-bottom"><span><i/> YOUR LEARNING, IN ONE PLACE</span><b>CLERKME</b></div>
           </div>
-          <article className="public-demo-card" aria-label="Sample single-best-answer question">
-            <div className="public-demo-top">
-              <span className="public-demo-live"><i/> INTERACTIVE QUESTION</span>
-              <span className="public-demo-no-login">No sign-in needed</span>
-            </div>
-            <div className="public-demo-meta">OBSTETRICS & GYNAECOLOGY <span>·</span> SINGLE BEST ANSWER</div>
-            <h2>
-              A 26-year-old woman presents with 7 weeks of amenorrhoea, lower abdominal pain and vaginal bleeding.
-              She is dizzy and hypotensive. What is the most likely diagnosis?
-            </h2>
-            <div className="public-demo-options">
-              {sampleOptions.map((option, index) => (
-                <button
-                  type="button"
-                  key={option}
-                  className={[
-                    "public-demo-option",
-                    sampleAnswer === index ? "is-selected" : "",
-                    sampleAnswer !== null && index === 0 ? "is-correct" : "",
-                    sampleAnswer !== null && sampleAnswer === index && index !== 0 ? "is-incorrect" : "",
-                  ].filter(Boolean).join(" ")}
-                  aria-pressed={sampleAnswer === index}
-                  disabled={sampleAnswer !== null}
-                  onClick={() => setSampleAnswer(index)}
-                >
-                  <span>{String.fromCharCode(65 + index)}</span>
-                  <strong>{option}</strong>
-                  <b>{sampleAnswer !== null && index === 0 ? "✓" : sampleAnswer === index && index !== 0 ? "×" : ""}</b>
-                </button>
-              ))}
-            </div>
-            {sampleAnswer !== null && (
-              <div className={sampleAnswer === 0 ? "public-demo-feedback is-correct" : "public-demo-feedback is-review"} role="status">
-                <strong>{sampleAnswer === 0 ? "Correct — well done." : "Not quite. Review the key clues."}</strong>
-                <p>
-                  Amenorrhoea, abdominal pain, vaginal bleeding and haemodynamic instability are red flags for a
-                  ruptured ectopic pregnancy. This is a time-critical emergency requiring immediate resuscitation
-                  and urgent senior/obstetric assessment.
-                </p>
-                <button type="button" onClick={() => setSampleAnswer(null)}>Try again <span>↻</span></button>
-              </div>
-            )}
-            <div className="public-demo-footer">
-              <span>ACTIVE RECALL</span>
-              <span>LEARN · TEST · IMPROVE</span>
-            </div>
-          </article>
-          <p className="public-demo-disclaimer">Example revision question for learning. ClerkME does not replace clinical judgement or supervision.</p>
+          <div className="cm2-floating-card">
+            <span className="cm2-floating-icon"><WorkspaceIcon name="sparkles"/></span>
+            <div><b>From lecture to practice</b><small>Learn it. Test it. Apply it.</small></div>
+          </div>
         </div>
       </section>
 
-      <section className="public-feature-section public-study-section" id="study-tools">
-        <div className="public-section-heading">
-          <div>
-            <span className="public-eyebrow">YOUR LECTURES, TURNED INTO A STUDY SYSTEM</span>
-            <h2>Go beyond reading. Understand, revise and test what you have learned.</h2>
-          </div>
-          <p>ClerkME connects your original learning resources to detailed explanations, question practice and video support.</p>
-        </div>
-        <div className="public-spotlight-grid">
-          <article className="public-spotlight-card public-spotlight-study">
-            <div className="public-spotlight-copy">
-              <span className="public-spotlight-kicker">01 / LECTURE-TO-REVISION</span>
-              <h3>One upload. A structured, exam-focused study guide.</h3>
-              <p>Upload a PDF, PowerPoint, Word document or other supported study resource. ClerkME builds a detailed study guide from the material instead of giving you a wall of unstructured text.</p>
-              <ul>
-                <li>Topic-by-topic explanations and learning objectives</li>
-                <li>Diagnosis patterns, red flags, investigations and management tables</li>
-                <li>Comparison tables, mnemonics, memory hooks and recall prompts</li>
-                <li>Distinct SBA questions generated from the uploaded source</li>
-              </ul>
-              <a href="/login" className="public-spotlight-link">Explore My Study Materials <span>→</span></a>
-            </div>
-            <div className="public-spotlight-visual public-study-visual" aria-label="Illustrative study guide preview">
-              <div className="public-visual-window">
-                <div className="public-visual-window-top"><span className="public-window-dots"><i/><i/><i/></span><span>CLERKME · STUDY GUIDE</span><b>READY</b></div>
-                <div className="public-visual-document">
-                  <span className="public-visual-label">HIGH-YIELD POINTS</span>
-                  <strong>Understand the pattern. Know the next step.</strong>
-                  <div className="public-visual-row"><span>01</span><div><b>Clinical presentation</b><small>Key symptoms · History clues · Red flags</small></div><i>✓</i></div>
-                  <div className="public-visual-row"><span>02</span><div><b>Investigations & interpretation</b><small>Expected findings · What they mean</small></div><i>✓</i></div>
-                  <div className="public-visual-row"><span>03</span><div><b>Management approach</b><small>Priorities · Rationale · Monitoring</small></div><i>✓</i></div>
-                  <div className="public-visual-pills"><span>COMPARISON TABLES</span><span>MEMORY HOOKS</span><span>SBA PRACTICE</span></div>
-                </div>
-              </div>
-              <span className="public-visual-caption">Illustrative preview of the study workflow</span>
-            </div>
-          </article>
+      <section className="cm2-proof-strip" aria-label="ClerkMe platform highlights">
+        <span>ONE WORKSPACE FOR</span>
+        <b>STUDY & REVISION</b><i/>
+        <b>CLINICAL PRACTICE</b><i/>
+        <b>LIVE TEACHING</b><i/>
+        <b>MEDICINE LEARNING</b>
+      </section>
 
-          <article className="public-spotlight-card public-spotlight-video" id="youtube-library">
-            <div className="public-spotlight-copy">
-              <span className="public-spotlight-kicker">02 / VIDEO LEARNING, BUILT IN</span>
-              <h3>Find the lecture. Watch it inside ClerkME. Save it for later.</h3>
-              <p>Your study guide can suggest one or two focused videos related to the topic. You can also search YouTube directly from ClerkME without leaving your learning workspace.</p>
-              <ul>
-                <li>Discover lectures by topic, disease, procedure or clinical unit</li>
-                <li>Sort playable results by relevance, views or publication date</li>
-                <li>Watch supported videos in ClerkME’s embedded player</li>
-                <li>Save useful videos into clinical-unit, revision or custom collections</li>
-              </ul>
-              <a href="/login" className="public-spotlight-link">Explore the YouTube Library <span>→</span></a>
-            </div>
-            <div className="public-spotlight-visual public-video-visual" aria-label="Illustrative YouTube library preview">
-              <div className="public-video-preview">
-                <div className="public-video-preview-top"><span>CLERKME VIDEO LIBRARY</span><b>DISCOVER</b></div>
-                <div className="public-video-search-preview"><span>⌕</span> Search a topic or lecture <i>↵</i></div>
-                <div className="public-video-recommendation">
-                  <div className="public-video-thumb"><span>▶</span><i>LECTURE</i></div>
-                  <div><small>LECTURE-LINKED RECOMMENDATION</small><strong>Relevant videos for your topic</strong><span>Choose a result to watch in ClerkME</span></div>
-                </div>
-                <div className="public-video-actions-preview"><span><b>▶</b> Play in ClerkME</span><span><b>＋</b> Save to collection</span></div>
-                <div className="public-video-collections"><span>YOUR COLLECTIONS</span><b>General Medicine</b><b>Exam Revision</b><b>Watch Later</b></div>
-              </div>
-              <span className="public-visual-caption">Illustrative preview of video discovery and saved collections</span>
-            </div>
+      <section className="cm2-intro-section" id="platform-overview">
+        <div className="cm2-section-heading">
+          <span className="cm2-eyebrow">MORE THAN A QUESTION BANK</span>
+          <h2>Medical school asks you to do more than memorise.</h2>
+          <p>You need to understand your lectures, retain important knowledge, approach clinical problems, communicate clearly and practise under exam conditions. ClerkMe connects those parts of your training.</p>
+        </div>
+        <div className="cm2-journey-grid">
+          <article className="cm2-journey-card">
+            <span className="cm2-journey-icon"><WorkspaceIcon name="book-open" size={27}/></span>
+            <span className="cm2-journey-label">01 · BUILD KNOWLEDGE</span>
+            <h3>Study with your own materials.</h3>
+            <p>Start with your lecture notes and build detailed guides, questions, flashcards and topic-linked video learning around them.</p>
+            <a href="#study-tools">Explore study tools <b>↗</b></a>
           </article>
-        </div>
-
-        <div className="public-study-tools-heading">
-          <div><span className="public-eyebrow">MORE WAYS TO LEARN FROM YOUR MATERIAL</span><h3>Everything stays connected to the source.</h3></div>
-          <p>Use these tools together, or open the one that matches what you need to do next.</p>
-        </div>
-        <div className="public-feature-grid public-study-feature-grid">
-          {publicStudyFeatures.map(item => (
-            <a className="public-feature-card" href="/login" key={item.number}>
-              <span className="public-feature-number">{item.number}</span>
-              <strong>{item.title}</strong>
-              <p>{item.description}</p>
-              <span className="public-feature-detail">{item.detail}</span>
-              <b>Explore in ClerkME <i>→</i></b>
-            </a>
-          ))}
+          <article className="cm2-journey-card">
+            <span className="cm2-journey-icon"><WorkspaceIcon name="stethoscope" size={27}/></span>
+            <span className="cm2-journey-label">02 · DEVELOP CLINICAL SKILLS</span>
+            <h3>Practise how you will work.</h3>
+            <p>Move from symptoms and history-taking to examination, clinical reasoning, patient communication, OSCE and Viva practice.</p>
+            <a href="#clinical-skills">Explore clinical practice <b>↗</b></a>
+          </article>
+          <article className="cm2-journey-card">
+            <span className="cm2-journey-icon"><WorkspaceIcon name="users" size={27}/></span>
+            <span className="cm2-journey-label">03 · LEARN TOGETHER</span>
+            <h3>Connect with your learning community.</h3>
+            <p>Study with classmates or join a lecturer-led virtual class with tools for teaching, interaction and later revision.</p>
+            <a href="#live-learning">Explore live learning <b>↗</b></a>
+          </article>
         </div>
       </section>
 
-      <section className="public-clinical-section" id="clinical-practice">
-        <div className="public-section-heading">
-          <div>
-            <span className="public-eyebrow">FROM KNOWLEDGE TO CLINICAL CONFIDENCE</span>
-            <h2>Practise the skills that matter beyond the written paper.</h2>
-          </div>
-          <p>Build your clinical approach through structured workflows, guided presentations and interactive practice.</p>
+      <section className="cm2-section cm2-study-section" id="study-tools">
+        <div className="cm2-section-heading cm2-heading-split">
+          <div><span className="cm2-eyebrow">01 · STUDY, REVISE & REMEMBER</span><h2>Turn your lecture material into an active study system.</h2></div>
+          <p>Keep your source material close while you build understanding, test recall and choose what to review next.</p>
         </div>
-        <div className="public-clinical-grid">
-          {publicClinicalFeatures.map(item => (
-            <a className="public-clinical-card" href="/login" key={item.number}>
-              <span className="public-clinical-card-top"><span>{item.number}</span><i>↗</i></span>
+        <div className="cm2-feature-grid cm2-study-grid">
+          {studyCards.map(item => (
+            <a className="cm2-feature-card" href="/login" key={item.number}>
+              <div className="cm2-feature-card-top"><span className="cm2-feature-icon"><WorkspaceIcon name={item.icon} size={22}/></span><span className="cm2-feature-number">{item.number}</span></div>
+              <span className="cm2-feature-tag">{item.tag}</span>
               <h3>{item.title}</h3>
               <p>{item.description}</p>
-              <strong>{item.detail}</strong>
+              <span className="cm2-feature-detail">{item.detail}</span>
+              <b>Explore in ClerkMe <i>↗</i></b>
             </a>
           ))}
         </div>
-        <div className="public-clinical-note">
-          <span className="public-clinical-note-icon">✦</span>
-          <div><strong>One connected clinical workspace</strong><p>Move from learning a topic to practising the history, testing your knowledge and reviewing your progress without switching between disconnected tools.</p></div>
-          <a href="/login">Enter your workspace <span>→</span></a>
+        <div className="cm2-study-callout">
+          <div><span className="cm2-eyebrow">YOUR SOURCE STAYS AT THE CENTRE</span><h3>Learn from your lecture, then use what you have learned.</h3><p>Ask about a selected document, read the original source, generate practice questions and save revision resources in one connected flow.</p></div>
+          <a href="/login/?mode=signup&v=email-auth-2">Open your study workspace <span>↗</span></a>
         </div>
       </section>
 
-      <section className="public-how-section" id="how-it-works">
-        <div>
-          <span className="public-eyebrow">A SIMPLE, CONNECTED WORKFLOW</span>
-          <h2>Upload. Understand. Practise. Improve.</h2>
-          <p>Bring your own lecture resources, build revision tools around them and practise the knowledge and skills you will need in examinations and clinical placements.</p>
+      <section className="cm2-sba-section">
+        <div className="cm2-sba-copy">
+          <span className="cm2-eyebrow">TRY A SAMPLE QUESTION</span>
+          <h2>Check your understanding before you move on.</h2>
+          <p>Use active recall to test what you know. ClerkMe supports single-best-answer practice with explanations to help you learn from every option.</p>
+          <div className="cm2-sba-note"><WorkspaceIcon name="lightbulb" size={19}/><span>Try the question. Choose an answer to reveal the teaching point.</span></div>
         </div>
-        <div className="public-how-steps">
-          <div><span>01</span><strong>Upload your source</strong><p>Add a lecture or study document and keep the original alongside your study resources.</p></div>
-          <div><span>02</span><strong>Build your study pack</strong><p>Review your study guide, practise lecture-based questions and explore related video recommendations.</p></div>
-          <div><span>03</span><strong>Practise and apply</strong><p>Use the question bank, clerking guides, OSCE, Viva, simulation and Flight Academy to keep improving.</p></div>
+        <article className="cm2-sba-card" aria-label="Interactive sample single-best-answer question">
+          <div className="cm2-sba-card-head"><span><i/> CLINICAL REVISION</span><b>OBSTETRICS & GYNAECOLOGY</b></div>
+          <div className="cm2-sba-meta">SINGLE BEST ANSWER <span>·</span> SAMPLE QUESTION</div>
+          <h3>A 26-year-old woman presents with 7 weeks of amenorrhoea, lower abdominal pain and vaginal bleeding. She is dizzy and hypotensive. What is the most likely diagnosis?</h3>
+          <div className="cm2-sba-options">
+            {sampleOptions.map((option, index) => (
+              <button
+                type="button"
+                key={option}
+                className={[
+                  "cm2-sba-option",
+                  sampleAnswer === index ? "is-selected" : "",
+                  sampleAnswer !== null && index === 0 ? "is-correct" : "",
+                  sampleAnswer !== null && sampleAnswer === index && index !== 0 ? "is-incorrect" : "",
+                ].filter(Boolean).join(" ")}
+                aria-pressed={sampleAnswer === index}
+                disabled={sampleAnswer !== null}
+                onClick={() => setSampleAnswer(index)}
+              >
+                <span>{String.fromCharCode(65 + index)}</span><strong>{option}</strong>
+                <b>{sampleAnswer !== null && index === 0 ? "✓" : sampleAnswer === index && index !== 0 ? "×" : ""}</b>
+              </button>
+            ))}
+          </div>
+          {sampleAnswer !== null && (
+            <div className={sampleAnswer === 0 ? "cm2-sba-feedback is-correct" : "cm2-sba-feedback is-review"} role="status">
+              <strong>{sampleAnswer === 0 ? "Correct — well done." : "Review the key clinical clues."}</strong>
+              <p>Amenorrhoea, abdominal pain, vaginal bleeding and haemodynamic instability raise concern for a ruptured ectopic pregnancy. This is a time-critical emergency requiring immediate resuscitation and urgent senior obstetric assessment.</p>
+              <button type="button" onClick={() => setSampleAnswer(null)}>Try again <span>↻</span></button>
+            </div>
+          )}
+          <div className="cm2-sba-foot"><span>ACTIVE RECALL</span><span>LEARN · TEST · IMPROVE</span></div>
+        </article>
+      </section>
+
+      <section className="cm2-section cm2-clinical-section" id="clinical-skills">
+        <div className="cm2-section-heading cm2-heading-split">
+          <div><span className="cm2-eyebrow">02 · CLINICAL SKILLS & EXAM PREPARATION</span><h2>Build confidence for the ward, the OSCE station and the Viva.</h2></div>
+          <p>Practise the structure of a clinical encounter and strengthen your reasoning with dedicated tools for different stages of training.</p>
+        </div>
+        <div className="cm2-feature-grid cm2-clinical-grid">
+          {clinicalCards.map(item => (
+            <a className="cm2-feature-card cm2-clinical-feature-card" href="/login" key={item.number}>
+              <div className="cm2-feature-card-top"><span className="cm2-feature-icon"><WorkspaceIcon name={item.icon} size={22}/></span><span className="cm2-feature-number">{item.number}</span></div>
+              <h3>{item.title}</h3>
+              <p>{item.description}</p>
+              <span className="cm2-feature-detail">{item.detail}</span>
+              <b>Explore in ClerkMe <i>↗</i></b>
+            </a>
+          ))}
+        </div>
+        <div className="cm2-clinical-banner">
+          <div><span className="cm2-eyebrow">FROM FIRST QUESTION TO CLINICAL PRESENTATION</span><h3>Make your clinical approach more structured.</h3><p>Move from presenting complaint and focused history to examination, differentials, investigations and a clear management discussion — then practise explaining your reasoning.</p></div>
+          <a href="/login">Practise clinical skills <span>↗</span></a>
         </div>
       </section>
 
-      <section className="public-bottom-cta">
-        <div>
-          <span className="public-eyebrow">YOUR NEXT STUDY SESSION STARTS HERE</span>
-          <h2>Prepare with purpose. Practise with confidence.</h2>
-          <p>Sign in to open your ClerkME workspace and continue learning.</p>
+      <section className="cm2-live-section" id="live-learning">
+        <div className="cm2-live-heading">
+          <div><span className="cm2-eyebrow">03 · COLLABORATIVE & LIVE LEARNING</span><h2>Bring the classroom into your learning workspace.</h2></div>
+          <p>ClerkMe supports both peer-to-peer study and lecturer-led sessions, with teaching tools that keep the learning experience interactive.</p>
         </div>
-        <a className="public-primary-cta" href="/login">Enter ClerkME <span>→</span></a>
+        <div className="cm2-live-grid">
+          {collaborationCards.map((item, index) => (
+            <article className={"cm2-live-card " + (index === 1 ? "cm2-live-card-featured" : "")} key={item.title}>
+              <div className="cm2-live-card-head"><span className="cm2-live-icon"><WorkspaceIcon name={item.icon} size={26}/></span><span>{item.tag}</span></div>
+              <h3>{item.title}</h3>
+              <p>{item.description}</p>
+              <div className="cm2-live-feature-list">
+                {item.features.map(feature => <span key={feature}><i>✓</i>{feature}</span>)}
+              </div>
+              <a href="/login">Open {item.title} <b>↗</b></a>
+              <div className="cm2-live-decoration" aria-hidden="true"><span/><span/><span/><i/></div>
+            </article>
+          ))}
+        </div>
+        <div className="cm2-live-bottom">
+          <span><WorkspaceIcon name="messages-square" size={20}/></span>
+          <div><strong>Stay connected between sessions.</strong><p>Use ClerkMe Messages to keep up with student conversations and learning connections in your workspace.</p></div>
+          <a href="/login">Explore Messages <b>↗</b></a>
+        </div>
       </section>
 
-      <footer className="public-footer" id="contact">
-        <div className="public-footer-brand">
-          <ClerkMeBrand caption="CLINICAL CLERKING & EXAM PREP"/>
-          <span className="public-footer-copyright">© {new Date().getFullYear()} ClerkME</span>
+      <section className="cm2-pharmacy-section" id="clinical-pharmacy">
+        <div className="cm2-pharmacy-copy">
+          <span className="cm2-eyebrow">04 · A DEDICATED MEDICINE-SAFETY WORKSPACE</span>
+          <h2>Clinical Pharmacy. Understand the medicine behind the treatment.</h2>
+          <p>Explore an illness or a medicine, review important pharmacology and examine potential medicine interactions. The authenticity checker helps you read pack codes and follow the appropriate manufacturer or NAFDAC verification route.</p>
+          <div className="cm2-pharmacy-points">
+            <span><i>✓</i> Generic medicines and therapeutic options</span>
+            <span><i>✓</i> Reference dosage, precautions and adverse effects</span>
+            <span><i>✓</i> Interaction review and medicine-safety learning</span>
+            <span><i>✓</i> QR, barcode and GS1 pack-code interpretation</span>
+          </div>
+          <a href="/login/?mode=signup&v=email-auth-2" className="cm2-pharmacy-cta">Explore Clinical Pharmacy <span>↗</span></a>
+          <small>Medicine references are educational. QR and barcode data alone cannot prove that an individual pack is genuine. Follow the official verification service and pack instructions.</small>
         </div>
-        <p className="public-footer-disclaimer">
-          ClerkME is an educational learning companion. AI-generated content may contain errors and should be checked
-          against original learning resources, current local guidance and clinical supervision. Do not upload identifiable patient information.
-        </p>
-        <p className="public-footer-disclaimer">
-          Connecting Google Drive is optional. When you connect it, ClerkMe uses the Google permissions shown on the consent screen
-          only to provide the Drive features you request. Our use of information received from Google APIs complies with the
-          Google API Services User Data Policy, including Limited Use requirements.
-        </p>
-        <nav className="public-footer-contact" aria-label="Legal and contact links">
-          <strong>Legal & contact</strong>
-          <a href="/privacy-policy.html">Privacy Policy</a>
-          <a href="/terms-of-service.html">Terms of Service</a>
-          <a href="mailto:nwekenoahjerry@gmail.com">nwekenoahjerry@gmail.com</a>
-          <small>Designed by Noah Chidindu Nweke</small>
-        </nav>
+        <div className="cm2-pharmacy-panel">
+          <div className="cm2-pharmacy-panel-top"><span>CLERKME · CLINICAL PHARMACY</span><b><i/> FOUR TOOLS</b></div>
+          {pharmacyTools.map((item, index) => (
+            <div className="cm2-pharmacy-tool" key={item.title}>
+              <span className="cm2-pharmacy-tool-icon"><WorkspaceIcon name={item.icon} size={21}/></span>
+              <div><strong>{item.title}</strong><p>{item.text}</p></div>
+              <b>{String(index + 1).padStart(2, "0")}</b>
+            </div>
+          ))}
+          <div className="cm2-pharmacy-panel-foot"><WorkspaceIcon name="shield" size={17}/><span>Evidence-aware learning · Responsible medicine checks</span></div>
+        </div>
+      </section>
+
+      <section className="cm2-progress-section">
+        <div className="cm2-progress-visual">
+          <div className="cm2-progress-visual-top"><span>YOUR CLERKME PROGRESS</span><b>PERSONAL DASHBOARD</b></div>
+          <div className="cm2-progress-cards">
+            <div><span><WorkspaceIcon name="flame" size={17}/></span><small>STUDY STREAK</small><strong>Build a habit</strong><em>Show up consistently</em></div>
+            <div><span><WorkspaceIcon name="clock" size={17}/></span><small>STUDY TIME</small><strong>See your effort</strong><em>Track focused sessions</em></div>
+            <div><span><WorkspaceIcon name="award" size={17}/></span><small>PERSONAL BEST</small><strong>Notice progress</strong><em>Keep improving</em></div>
+          </div>
+          <div className="cm2-progress-visual-foot"><span>SMALL SESSIONS ADD UP</span><b>LEARNING THAT BUILDS</b></div>
+        </div>
+        <div className="cm2-progress-copy">
+          <span className="cm2-eyebrow">A BETTER WAY TO STAY CONSISTENT</span>
+          <h2>Make progress visible, one study session at a time.</h2>
+          <p>Keep track of study time, streaks, active days and personal bests in your ClerkMe workspace. Use your activity to decide what to revisit and build a steadier study rhythm through the semester.</p>
+          <a href="/login">See your learning dashboard <span>↗</span></a>
+        </div>
+      </section>
+
+      <section className="cm2-how-section" id="how-it-works">
+        <div className="cm2-section-heading">
+          <span className="cm2-eyebrow">HOW CLERKME FITS INTO YOUR DAY</span>
+          <h2>One clear route from learning to application.</h2>
+          <p>Start with the task in front of you. ClerkMe gives you connected tools to move from study material to revision, then from clinical knowledge to practice.</p>
+        </div>
+        <div className="cm2-how-steps">
+          <article><span>01</span><div><b>Bring your material</b><p>Upload a lecture or open a clinical topic you need to understand.</p></div></article>
+          <article><span>02</span><div><b>Learn it properly</b><p>Read a detailed guide, ask about your source and build your revision resources.</p></div></article>
+          <article><span>03</span><div><b>Test your understanding</b><p>Use SBA questions, flashcards, OSCE, Viva and simulation to practise retrieval and reasoning.</p></div></article>
+          <article><span>04</span><div><b>Learn with others</b><p>Join a Study Room or attend a Virtual Lecture Hall to discuss and revisit important topics.</p></div></article>
+        </div>
+      </section>
+
+      <section className="cm2-faq-section">
+        <div><span className="cm2-eyebrow">A FEW THINGS TO KNOW</span><h2>Questions about ClerkMe?</h2><p>Here are a few practical details before you start.</p></div>
+        <div className="cm2-faq-list">
+          <details><summary>Who is ClerkMe designed for?</summary><p>ClerkMe is built for medical students and clinical trainees who want to organise study resources, practise clinical skills and learn with classmates or lecturers.</p></details>
+          <details><summary>Can I use my own lecture notes?</summary><p>Yes. You can upload supported study resources and use them to create structured learning guides and practice questions. The source material remains central to the study workflow.</p></details>
+          <details><summary>Can I use ClerkMe on my phone and laptop?</summary><p>Yes. ClerkMe is designed to work across phone, tablet and desktop screens. Live teaching tools may have browser-specific requirements, so supported controls are presented in the workspace.</p></details>
+          <details><summary>Does ClerkMe replace a doctor, pharmacist or clinical supervisor?</summary><p>No. ClerkMe is an educational platform. AI-generated clinical and medicine content can be incomplete or inaccurate. It must be checked against current authoritative references, local guidance and appropriate supervision. Do not use the learning case workspace for identifiable patient information.</p></details>
+          <details><summary>How do I get started?</summary><p>Create an account or sign in, complete your student profile and open the study or clinical workspace that matches what you want to do.</p></details>
+        </div>
+      </section>
+
+      <section className="cm2-final-cta">
+        <div><span className="cm2-eyebrow">YOUR NEXT STUDY SESSION STARTS HERE</span><h2>Study with structure. Practise with purpose.</h2><p>Bring your learning together with ClerkMe.</p></div>
+        <a href="/login/?mode=signup&v=email-auth-2">Get started with ClerkMe <span>↗</span></a>
+      </section>
+
+      <footer className="cm2-footer">
+        <div className="cm2-footer-top">
+          <div className="cm2-footer-brand"><ClerkMeBrand caption="MEDICAL STUDY & CLINICAL PRACTICE" className="public-brand"/><p>A connected learning workspace for lectures, revision, clinical skills and collaborative teaching.</p></div>
+          <div className="cm2-footer-links"><strong>Explore</strong><a href="#study-tools">Study & revision</a><a href="#clinical-skills">Clinical skills</a><a href="#live-learning">Live learning</a><a href="#clinical-pharmacy">Clinical Pharmacy</a></div>
+          <div className="cm2-footer-links"><strong>Your account</strong><a href="/login/?mode=signin&v=email-auth-2">Sign in</a><a href="/login/?mode=signup&v=email-auth-2">Get started</a><a href="mailto:nwekenoahjerry@gmail.com">Contact ClerkMe</a></div>
+          <div className="cm2-footer-links"><strong>Legal</strong><a href="/privacy-policy.html">Privacy Policy</a><a href="/terms-of-service.html">Terms of Service</a></div>
+        </div>
+        <div className="cm2-footer-bottom">
+          <span>© {new Date().getFullYear()} ClerkMe. All rights reserved.</span>
+          <p>Educational use only. AI-generated material may contain errors and should be checked against the original learning resource, current local guidance and clinical supervision. Do not upload identifiable patient information.</p>
+          <span>Designed by Noah Chidindu Nweke</span>
+        </div>
       </footer>
     </main>
   );
