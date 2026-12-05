@@ -6554,3 +6554,79 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar .lecture-hal
     justify-content: center !important;
   }
 }
+
+
+/* Pre-join controls must not be children of rtk-ui-provider: some provider
+   builds create a shadow root which can leave custom light-DOM content blank.
+   Mount this independent ClerkMe entry surface above the provider instead. */
+.lecture-hall-meeting-mount {
+  position: relative !important;
+  isolation: isolate !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay {
+  position: absolute !important;
+  z-index: 180 !important;
+  inset: 0 !important;
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 100% !important;
+  max-height: none !important;
+  margin: 0 !important;
+  padding: clamp(18px, 3vw, 34px) !important;
+  overflow: auto !important;
+  background: linear-gradient(145deg, #0c2340 0%, #07172b 62%, #061426 100%) !important;
+  color: #f5f8fc !important;
+  overscroll-behavior: contain !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-setup-copy {
+  width: min(100%, 700px) !important;
+  max-width: 700px !important;
+  margin: 0 auto !important;
+  text-align: center !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-setup-copy h2 {
+  color: #ffffff !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-setup-copy p {
+  color: #c8d7e9 !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-setup-actions {
+  position: relative !important;
+  bottom: auto !important;
+  width: min(100%, 700px) !important;
+  margin: 22px auto 0 !important;
+  border-top: 1px solid rgba(220,235,250,.18) !important;
+  background: transparent !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-setup-status {
+  color: #f4cc86 !important;
+  font-size: 12px !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-join-button {
+  width: min(100%, 440px) !important;
+  min-height: 58px !important;
+  border: 0 !important;
+  border-radius: 12px !important;
+  background: #e3c980 !important;
+  color: #0b2348 !important;
+  font-size: 15px !important;
+  font-weight: 900 !important;
+}
+.lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-join-button:disabled {
+  opacity: .72 !important;
+}
+@media (max-width: 760px) {
+  .lecture-hall-meeting-mount .lecture-hall-prejoin-overlay {
+    justify-content: flex-start !important;
+    padding: 24px 16px max(16px, env(safe-area-inset-bottom)) !important;
+  }
+  .lecture-hall-meeting-mount .lecture-hall-prejoin-overlay .lecture-hall-setup-actions {
+    margin-top: auto !important;
+  }
+}
