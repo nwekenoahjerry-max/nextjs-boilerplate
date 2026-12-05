@@ -4,6 +4,29 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import "./study-rooms.css";
 
+export function showClerkMeConfirm(message: string, title = "ClerkMe"): Promise<boolean> {
+  return new Promise((resolve) => {
+    if (typeof document === "undefined") { resolve(false); return; }
+    const overlay = document.createElement("div");
+    overlay.style.cssText = "position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;padding:20px;background:rgba(7,20,38,.62);backdrop-filter:blur(4px)";
+    const panel = document.createElement("section");
+    panel.setAttribute("role", "alertdialog"); panel.setAttribute("aria-modal", "true");
+    panel.style.cssText = "width:min(100%,440px);padding:24px;border:1px solid #dce5ef;border-radius:18px;background:#fff;color:#183451;box-shadow:0 24px 80px rgba(0,0,0,.28);font:14px/1.6 system-ui,sans-serif";
+    const heading = document.createElement("h2"); heading.textContent = title; heading.style.cssText = "margin:0 0 12px;font-size:19px;font-weight:800;color:#102d5a";
+    const body = document.createElement("p"); body.textContent = message; body.style.cssText = "margin:0 0 22px;white-space:pre-wrap;color:#40556d";
+    const actions = document.createElement("div"); actions.style.cssText = "display:flex;justify-content:flex-end;gap:10px";
+    const cancel = document.createElement("button"); cancel.type = "button"; cancel.textContent = "Cancel"; cancel.style.cssText = "min-height:42px;padding:0 17px;border:1px solid #cbd6e2;border-radius:10px;background:#fff;color:#28435f;font-weight:700";
+    const accept = document.createElement("button"); accept.type = "button"; accept.textContent = "Continue"; accept.style.cssText = "min-height:42px;padding:0 19px;border:0;border-radius:10px;background:#102d5a;color:#fff;font-weight:800";
+    const finish = (value: boolean) => { document.removeEventListener("keydown", onKey); overlay.remove(); resolve(value); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") finish(false); };
+    cancel.addEventListener("click", () => finish(false)); accept.addEventListener("click", () => finish(true));
+    overlay.addEventListener("click", (event) => { if (event.target === overlay) finish(false); });
+    actions.append(cancel, accept); panel.append(heading, body, actions); overlay.append(panel); document.body.append(overlay);
+    document.addEventListener("keydown", onKey); accept.focus();
+  });
+}
+
+
 type RoomRecordingSegment = {
   recordingId: string;
   segmentNumber: number;
@@ -839,9 +862,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
   const setStudyRoomRecording = async (action: "start" | "stop") => {
     if (!activeRoomId || joinSession?.role !== "host" || recordingBusy) return;
-    if (action === "start" && !window.confirm(
-      "Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. Recording starts only after you press Record and confirm; joining the room never starts it. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the finished recording to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."
-    )) return;
+    if (action === "start" && !(await showClerkMeConfirm("Start recording this Study Room? Please confirm that everyone has been informed and has had the opportunity to object. Recording starts only after you press Record and confirm; joining the room never starts it. ClerkMe will first store a private playback copy. If the host has connected Google Drive, ClerkMe will automatically save the finished recording to the host's Drive. Students who joined can watch in ClerkMe without connecting Google Drive. If the host is not connected, the ClerkMe copy is kept for seven days so the host can connect and save it."))) return;
     setRecordingBusy(true);
     setMeetingError("");
     try {
