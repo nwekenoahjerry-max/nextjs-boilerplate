@@ -1331,10 +1331,10 @@ export default function Home() {
     }
   };
 
-  // Never render the public landing behind the session gate. Because the
-  // gate is the only server-rendered view while auth is unresolved, the public
-  // page cannot flash during hydration or while the HttpOnly cookie is checked.
-  // Only a confirmed 401 for a genuinely signed-out browser reveals the landing.
+  // Do not flash the public landing over an authenticated session. While the
+  // first session check is pending, keep the page visually still; returning
+  // users with a verified display cache see Home immediately while the
+  // HttpOnly cookie is revalidated in the background.
   if (authLoading) return null;
   if (authError) return <SessionCheckOverlay error={authError} onRetry={checkAuthSession} signInRequired={authSessionExpired}/>;
   if (!authUser) return <PublicLanding/>;
