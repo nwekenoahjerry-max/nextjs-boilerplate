@@ -1,0 +1,53 @@
+name: ClerkMe Android validation
+
+on:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - "functions/_lib/auth.ts"
+      - "functions/api/mobile/**"
+      - "tsconfig.json"
+      - ".github/workflows/clerkme-android-validation.yml"
+  push:
+    branches:
+      - "feat/clerkme-android-native-foundation"
+    paths:
+      - "mobile/**"
+      - "functions/_lib/auth.ts"
+      - "functions/api/mobile/**"
+      - "tsconfig.json"
+      - ".github/workflows/clerkme-android-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Expo configuration and TypeScript
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+
+      - name: Install mobile dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Check Expo package compatibility
+        run: npx expo install --check
+
+      - name: Run Expo diagnostics
+        run: npx expo-doctor
+
+      - name: Type-check mobile application
+        run: npx tsc --noEmit
+
+      - name: Generate Android native project
+        run: npx expo prebuild --platform android --no-install
