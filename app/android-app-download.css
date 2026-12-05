@@ -57,13 +57,13 @@
   font-size: 18px;
   font-weight: 850;
 }
-.android-app-download-dashboard {
+.android-app-download-settings {
   margin-top: 14px;
   border-color: rgba(222, 237, 255, .28);
   background: #F8FBFF;
   box-shadow: 0 7px 20px rgba(3, 17, 36, .12);
 }
-.android-app-download-dashboard .android-app-download-copy strong {
+.android-app-download-settings .android-app-download-copy strong {
   color: #102D5A;
 }
 .android-app-download-hero {
@@ -86,4 +86,27 @@
 @media (prefers-reduced-motion: reduce) {
   .android-app-download { transition: none; }
   .android-app-download:hover { transform: none; }
+}
+
+.android-app-download-settings {
+  width: 100%;
+  justify-content: space-between;
+  margin-top: 5px;
+  background: #F8FBFF;
+}
+.account-android-app-group {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 10px;
+}
+.android-download-popup-primary {
+  text-decoration: none;
+}
+.android-download-popup-primary:focus-visible {
+  outline: 3px solid #88A9D0;
+  outline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .android-app-download-settings { width: 100%; }
+  .account-android-app-group { grid-column: 1 / -1; }
 }
