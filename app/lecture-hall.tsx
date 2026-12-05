@@ -38,7 +38,12 @@ type MeetingLike = {
   leave?: () => Promise<unknown> | unknown;
   self?: {
     id?: string; name?: string; roomJoined?: boolean; roomState?: string;
+    videoEnabled?: boolean; audioEnabled?: boolean;
     setName?: (name: string) => Promise<unknown> | unknown;
+    enableVideo?: () => Promise<unknown> | unknown;
+    disableVideo?: () => Promise<unknown> | unknown;
+    enableAudio?: () => Promise<unknown> | unknown;
+    disableAudio?: () => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
@@ -322,6 +327,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [boardWriterBusyId, setBoardWriterBusyId] = useState("");
   const [stageJoining, setStageJoining] = useState(false);
   const [stageJoined, setStageJoined] = useState(false);
+  const [presenterVideoReady, setPresenterVideoReady] = useState(false);
   const [stageInvitedIds, setStageInvitedIds] = useState<string[]>([]);
   const [stageActionBusyId, setStageActionBusyId] = useState("");
   const [board, setBoard] = useState<BoardState>(DEFAULT_BOARD);
@@ -920,7 +926,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       } catch {}
     }
     setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false);
-    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false); setStageInvitedIds([]); setStageActionBusyId("");
+    setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false); setPresenterVideoReady(false); setStageInvitedIds([]); setStageActionBusyId("");
     providerRef.current = null;
     meetingMountRef.current?.replaceChildren();
     await loadSessions();
@@ -988,32 +994,52 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     // speaking stage. Without this second step they can appear connected while
     // publishing no camera or microphone feed to the audience.
     const ensurePresenterOnStage = (): Promise<void> => {
-      if (joinSession.role !== "presenter" || !meeting?.stage) return Promise.resolve();
-      const stage = meeting.stage;
-      const status = String(stage.status || stage.stageStatus || "").toUpperCase();
-      if (status === "ON_STAGE") {
-        setStageJoined(true);
-        setStageJoining(false);
+      if (joinSession.role !== "presenter") return Promise.resolve();
+      if (!meeting?.stage) {
+        setMeetingError("The lecture connected, but its speaking stage is unavailable. Please reconnect.");
+        setPresenterVideoReady(false);
         return Promise.resolve();
       }
       if (presenterStageJoinPromise) return presenterStageJoinPromise;
-      if (typeof stage.join !== "function") {
-        setMeetingError("Your lecture opened, but the speaking stage is unavailable. Reconnect and try again.");
-        return Promise.resolve();
-      }
+
+      const stage = meeting.stage;
+      const status = String(stage.status || stage.stageStatus || "").toUpperCase();
+      const joinStage = status === "ON_STAGE"
+        ? Promise.resolve()
+        : typeof stage.join === "function"
+          ? Promise.resolve(stage.join())
+          : Promise.reject(new Error("The webinar stage does not expose a join action."));
 
       setStageJoining(true);
+      setPresenterVideoReady(false);
       presenterStageJoinPromise = withTimeout(
-        Promise.resolve(stage.join()),
+        joinStage,
         25_000,
         "The lecture connected, but the camera stage did not finish opening."
-      ).then(() => {
+      ).then(async () => {
         setStageJoined(true);
+        // Webinar stage access and camera publication are separate controls.
+        // Start the lecturer's camera after the user explicitly enters the
+        // lecture; keep the microphone muted until they enable it themselves.
+        if (!meeting?.self?.videoEnabled) {
+          if (typeof meeting?.self?.enableVideo !== "function") {
+            throw new Error("The camera control is unavailable in this browser.");
+          }
+          await withTimeout(
+            Promise.resolve(meeting.self.enableVideo()),
+            15_000,
+            "The camera did not start. Check your browser's camera permission."
+          );
+        }
+        setPresenterVideoReady(Boolean(meeting?.self?.videoEnabled));
+        if (!meeting?.self?.videoEnabled) {
+          throw new Error("The camera is connected to the lecture, but no video is being published.");
+        }
         setMeetingError("");
       }).catch(error => {
-        console.warn("[ClerkME Lecture Hall] Presenter could not join the speaking stage.", error);
-        setStageJoined(false);
-        setMeetingError("Your lecture is open, but your camera has not connected to the speaking stage. Check your camera permission and retry the connection.");
+        console.warn("[ClerkME Lecture Hall] Presenter stage or camera could not initialise.", error);
+        setPresenterVideoReady(false);
+        setMeetingError(friendlyMeetingError(error, "join") || "Your lecture is open, but your camera has not started. Check camera permission and select Connect camera to retry.");
       }).finally(() => {
         setStageJoining(false);
         presenterStageJoinPromise = null;
@@ -2094,7 +2120,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                       </div>
                     : <span className="lecture-hall-presentation-live-label">The lecturer is presenting the {presentationMode === "whiteboard" ? "whiteboard" : "screen"}</span>}
                   {joinSession.role === "viewer" && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void joinStageDirectly()} disabled={stageJoining} title={stageJoined ? "Leave the speaking stage" : "Join the speaking stage. Lecturer approval is not required."}>{stageJoining ? "Updating…" : stageJoined ? "Leave stage" : "Join stage"}</button>}
-                  {joinSession.role === "presenter" && !stageJoined && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void presenterStageJoinRef.current?.()} disabled={stageJoining} title="Connect your camera and microphone to the lecture stage">{stageJoining ? "Connecting…" : "Connect camera"}</button>}
+                  {joinSession.role === "presenter" && (!stageJoined || !presenterVideoReady) && <button type="button" className="lecture-hall-join-stage-button" onClick={() => void presenterStageJoinRef.current?.()} disabled={stageJoining} title="Connect your camera to the lecture stage">{stageJoining ? "Connecting…" : "Connect camera"}</button>}
                 </div>
                 {presentationMode === "whiteboard" && <section className="lecture-hall-whiteboard-stage" aria-label="Shared lecture whiteboard">
                   <div className="lecture-hall-whiteboard-heading">
