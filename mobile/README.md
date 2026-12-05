@@ -39,7 +39,7 @@ For a signed private APK:
 npx eas-cli build --platform android --profile preview
 ```
 
-The preview profile produces an APK for private device testing. EAS must first be linked to a project and authenticated; no EAS account or signing credentials are stored in this repository. This initial build is not intended for Google Play production.
+The CI test APK is built for 64-bit ARM Android devices (arm64-v8a) to keep the download smaller. It is intended for private device testing, not Google Play production. The separate EAS preview profile can be used later for a signed internal-distribution APK.
 
 ## API authentication
 
