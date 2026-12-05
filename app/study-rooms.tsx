@@ -1718,7 +1718,10 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
       }) | null;
       const syncStudyGridOrientation = () => {
         if (!studyStageGrid) return;
-        studyStageGrid.aspectRatio = "16:9";
+        // Portrait phones need a tall participant canvas; landscape phones
+        // and larger screens retain the standard widescreen tile ratio.
+        const portraitPhone = window.matchMedia("(max-width: 600px) and (orientation: portrait)").matches;
+        studyStageGrid.aspectRatio = portraitPhone ? "9:16" : "16:9";
       };
       if (studyStageGrid) {
         syncStudyGridOrientation();
