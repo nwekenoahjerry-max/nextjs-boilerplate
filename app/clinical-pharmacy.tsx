@@ -81,6 +81,24 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
   const elementString = source.replace(/^\][A-Za-z0-9]/, "").replace(/\u001d/g, "\n");
   const compactGtin = elementString.match(/(?:^|\n)01(\d{14})/);
   if (compactGtin) setAi("01", compactGtin[1]);
+  if (compactGtin) {
+    let remaining = elementString.slice(elementString.indexOf(compactGtin[0]) + compactGtin[0].length);
+    while (remaining) {
+      remaining = remaining.replace(/^[\n\u001d]+/, "");
+      if (remaining.startsWith("17") && /^17\d{6}/.test(remaining)) {
+        setAi("17", remaining.slice(2, 8));
+        remaining = remaining.slice(8);
+        continue;
+      }
+      const variableAi = remaining.match(/^(10|21)([^\n\u001d]*)/);
+      if (variableAi) {
+        setAi(variableAi[1], variableAi[2]);
+        remaining = remaining.slice(variableAi[0].length);
+        continue;
+      }
+      break;
+    }
+  }
 
   const labelledNafdac = extractNafdacRegistration(source);
   if (labelledNafdac) parsed.registrationNumber = labelledNafdac;
@@ -237,12 +255,12 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
   const startScanner = async () => {
     setScannerMessage("");
     if (!navigator.mediaDevices?.getUserMedia) {
-      setScannerMessage("Camera access is not available in this browser. paste the QR/barcode contents or enter the NAFDAC registration number instead.");
+      setScannerMessage("Camera access is not available in this browser. Paste the QR/barcode contents or enter the NAFDAC registration number instead.");
       return;
     }
     const BarcodeDetector = (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructorLike }).BarcodeDetector;
     if (!BarcodeDetector) {
-      setScannerMessage("This browser does not support built-in QR/barcode scanning. paste the QR/barcode contents or enter the NAFDAC registration number below.");
+      setScannerMessage("This browser does not support built-in QR/barcode scanning. Paste the QR/barcode contents or enter the NAFDAC registration number below.");
       return;
     }
     try {
@@ -511,7 +529,7 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
             </section>
             <section className="cp-work-card cp-registration-card">
               <div className="cp-card-title"><span className="cp-mini-icon"><PharmacyIcon name="shield" size={20}/></span><div><h3>Check NAFDAC registration</h3><p>Compare the official product record with the pack.</p></div></div>
-              <form className="cp-form" onSubmit={event => {event.preventDefault();window.open("https://services.nafdac.gov.ng/","_blank","noopener,noreferrer");setCopyNotice("NAFDAC's official NAPAMS verification portal opened. Enter the registration number there and compare the product details carefully.");}}>
+              <form className="cp-form" onSubmit={event => {event.preventDefault();window.open("https://services.nafdac.gov.ng/","_blank","noopener,noreferrer");setCopyNotice("NAFDAC's official product-verification portal opened. Enter the registration number there and compare the product details carefully.");}}>
                 <label htmlFor="cp-product-name">Product name (as printed)</label><input id="cp-product-name" value={productName} onChange={event => setProductName(event.target.value)} placeholder="e.g. brand or generic name"/>
                 <label htmlFor="cp-reg-no">NAFDAC registration number</label><input id="cp-reg-no" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)} placeholder="Enter the number on the pack or certificate" required/>
                 <button className="cp-primary-button" type="submit" disabled={!registrationNumber.trim()}>Open official NAFDAC verification <PharmacyIcon name="arrow" size={17}/></button>
