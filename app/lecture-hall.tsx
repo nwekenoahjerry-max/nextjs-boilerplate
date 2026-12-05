@@ -19,9 +19,7 @@ type JoinSession = { authToken: string; meetingId: string; title: string; role: 
 type Stroke = { id: string; color: string; width: number; erase?: boolean; points: [number, number][] };
 type BoardState = { pages: { id: string; title: string; strokes: Stroke[] }[]; activePageId: string; writers?: string[] };
 type RealtimeKitParticipantLike = {
-  id?: string; userId?: string; customParticipantId?: string; custom_participant_id?: string;
-  name?: string; stageStatus?: string; audioEnabled?: boolean; videoEnabled?: boolean;
-  disableAudio?: () => Promise<unknown> | unknown; disableVideo?: () => Promise<unknown> | unknown;
+  id?: string; name?: string; audioEnabled?: boolean; videoEnabled?: boolean;
 };
 type RealtimeKitStore = {
   get: (key: string) => unknown;
@@ -50,14 +48,6 @@ type MeetingLike = {
     off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
   };
   meta?: { socketState?: string | { state?: string }; socketConnectionState?: string | { state?: string }; on?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void; off?: (event: "socketConnectionUpdate", handler: (payload: { state?: string }) => void) => void };
-  stage?: {
-    status?: string; stageStatus?: string;
-    join?: () => Promise<unknown> | unknown; leave?: () => Promise<unknown> | unknown;
-    grantAccess?: (userIds: string[]) => Promise<unknown> | unknown;
-    kick?: (userIds: string[]) => Promise<unknown> | unknown;
-    on?: (event: string, handler: (payload?: unknown) => void) => void;
-    off?: (event: string, handler: (payload?: unknown) => void) => void;
-  };
   participants?: {
     toArray?: () => RealtimeKitParticipantLike[];
     joined?: { get: (id: string) => RealtimeKitParticipantLike | undefined };
@@ -1089,7 +1079,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setMeetingJoinBusy(false);
       if (!content || renderedState === "waiting") return;
       renderedState = "waiting";
-      content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">◷</span><h2>Waiting for the lecturer</h2><p>Your request has been received. The lecturer will admit you when the stage is ready.</p></section>';
+      content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">◷</span><h2>Waiting for the host</h2><p>Your room request has been received. The host is preparing the classroom.</p></section>';
     };
     const renderEnded = () => {
       joinMeetingActionRef.current = null;
@@ -1156,8 +1146,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         '</nav>'
       ].join("");
       // rtk-grid requires explicit layout inputs. Keep these aligned with the
-      // proven Study Room configuration; without them the custom webinar stage
-      // can mount successfully but render an empty participant feed.
+      // proven Study Room group-call configuration so participant tiles have
+      // stable dimensions on desktop and portrait phones.
       const lectureStageGrid = content.querySelector("rtk-grid") as (HTMLElement & {
         aspectRatio?: string;
         gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
@@ -1637,8 +1627,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         meetingMountRef.current?.replaceChildren(provider);
 
         // Reconcile the SDK's real state after the provider is connected.
-        // Do not force the setup screen over an already-joined webinar stage:
-        // that race previously left an empty/white meeting canvas on startup.
+        // Reconcile the SDK's real room state after the provider is connected.
+        // Do not replace an already-joined room with the pre-join surface.
         const initialRoomState = String(meeting.self?.roomState || "").toLowerCase();
         if (meeting.self?.roomJoined || initialRoomState === "joined") {
           renderJoined();
