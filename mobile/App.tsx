@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -200,13 +200,14 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [user, setUser] = useState<ApiUser | null>(null);
-  const [screen, setScreen] = useState<Screen>("home");
+  const [screen, setScreen] = useState<Screen>("learning");
   const [rooms, setRooms] = useState<RoomItem[]>([]);
   const [lectures, setLectures] = useState<RoomItem[]>([]);
   const [loadingRooms, setLoadingRooms] = useState(false);
   const [listError, setListError] = useState("");
   const [joiningId, setJoiningId] = useState("");
   const [meetingSession, setMeetingSession] = useState<MeetingSession | null>(null);
+  const webViewRef = useRef<WebView>(null);
 
   useEffect(() => {
     let active = true;
@@ -234,7 +235,7 @@ export default function App() {
     await SecureStore.setItemAsync(TOKEN_KEY, result.accessToken);
     setAccessToken(result.accessToken);
     setUser(result.user);
-    setScreen("home");
+    setScreen("learning");
   }, []);
 
   const signOut = useCallback(async () => {
@@ -320,26 +321,31 @@ export default function App() {
         <SafeAreaView style={styles.learningScreen} edges={["top"]}>
           <StatusBar style="dark" />
           <View style={styles.subHeader}>
-            <Pressable onPress={() => setScreen("home")}><Text style={styles.backText}>‹  ClerkMe</Text></Pressable>
-            <Text style={styles.subHeaderTitle}>Learning workspace</Text>
-            <View style={{ width: 58 }} />
+            <Pressable accessibilityRole="button" onPress={() => setScreen("home")} style={styles.webHeaderAction}>
+              <Text style={styles.webMenuText}>‹  App menu</Text>
+            </Pressable>
+            <Text style={styles.subHeaderTitle}>ClerkMe</Text>
+            <Pressable accessibilityRole="button" onPress={() => webViewRef.current?.reload()} style={styles.webHeaderAction}>
+              <Text style={styles.webRefreshText}>Refresh</Text>
+            </Pressable>
           </View>
           <WebView
+            ref={webViewRef}
             source={{ uri: `${API_BASE_URL}/api/mobile/web-session`, headers: { Authorization: `Bearer ${accessToken}` } }}
             originWhitelist={["https://*"]}
             javaScriptEnabled
             domStorageEnabled
             sharedCookiesEnabled
             thirdPartyCookiesEnabled
+            cacheEnabled={false}
             startInLoadingState
             renderLoading={() => (
               <View style={styles.webLoading}>
                 <ActivityIndicator color={BLUE} />
-                <Text style={styles.roomHost}>Opening learning workspace…</Text>
+                <Text style={styles.roomHost}>Opening the latest ClerkMe workspace…</Text>
               </View>
             )}
           />
-          <Text style={styles.webNote}>Your ClerkMe account is connected to this learning workspace.</Text>
         </SafeAreaView>
       </SafeAreaProvider>
     );
@@ -579,7 +585,9 @@ const styles = StyleSheet.create({
   leaveButtonText: { color: "#FFFFFF", fontSize: 12, fontWeight: "900" },
   learningScreen: { flex: 1, backgroundColor: "#FFFFFF" },
   subHeader: { height: 52, backgroundColor: "#FFFFFF", flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: "#E6ECF4" },
-  subHeaderTitle: { color: NAVY, fontWeight: "800", fontSize: 13 },
+  subHeaderTitle: { color: NAVY, fontWeight: "900", fontSize: 14 },
+  webHeaderAction: { minWidth: 76, paddingVertical: 10 },
+  webMenuText: { color: BLUE, fontWeight: "800", fontSize: 12 },
+  webRefreshText: { color: BLUE, fontWeight: "800", fontSize: 12, textAlign: "right" },
   webLoading: { flex: 1, alignItems: "center", justifyContent: "center", gap: 10 },
-  webNote: { padding: 7, backgroundColor: "#FFFFFF", color: "#75849A", fontSize: 9, textAlign: "center" },
 });
