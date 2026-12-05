@@ -282,3 +282,9 @@
 :root[data-theme="dark"] .cp-result-error { border-color: #684044; background: #2a1b21; }
 :root[data-theme="dark"] .cp-mas-panel p,
 :root[data-theme="dark"] .cp-form-hint { color: #aab8cb; }
+
+.cp-mas-providers { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.cp-mas-providers span { display: inline-flex; align-items: center; gap: 7px; padding: 6px 9px; border: 1px solid #dce6f1; border-radius: 8px; color: #536b86; background: #f7fafe; font-size: 10px; }
+.cp-mas-providers b { color: #1e466f; font-size: 10px; letter-spacing: .04em; }
+:root[data-theme="dark"] .cp-mas-providers span { border-color: #3a4b61; color: #b7c7db; background: #1a2a40; }
+:root[data-theme="dark"] .cp-mas-providers b { color: #e0edfc; }
