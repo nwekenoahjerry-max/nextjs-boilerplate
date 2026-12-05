@@ -12,6 +12,89 @@ type BarcodeDetectorLike = {
 };
 type BarcodeDetectorConstructorLike = new (options?: { formats?: string[] }) => BarcodeDetectorLike;
 
+type ParsedMedicineCode = {
+  url?: string;
+  domain?: string;
+  gtin?: string;
+  lot?: string;
+  expiry?: string;
+  serial?: string;
+  registrationNumber?: string;
+  isGs1Resolver: boolean;
+};
+
+function extractNafdacRegistration(value: string): string {
+  const match = value.match(/\bNAFDAC(?:\s+(?:REG(?:ISTRATION)?(?:\s+(?:NO|NUMBER))?|NO\.?))?\s*[:#-]?\s*([A-Z0-9][A-Z0-9/-]{3,})/i);
+  return match?.[1]?.replace(/[.,;]+$/, "") || "";
+}
+
+function parseMedicineCode(raw: string): ParsedMedicineCode {
+  const parsed: ParsedMedicineCode = { isGs1Resolver: false };
+  const source = raw.trim();
+  if (!source) return parsed;
+
+  const urlText = source.match(/https?:\/\/[^\s"'<>]+/i)?.[0]?.replace(/[),.;]+$/, "");
+  if (urlText) {
+    try {
+      const url = new URL(urlText);
+      if (url.protocol === "https:" || url.protocol === "http:") {
+        parsed.url = url.toString();
+        parsed.domain = url.hostname;
+        parsed.isGs1Resolver = url.hostname === "id.gs1.org" || url.hostname.endsWith(".gs1.org");
+        const path = url.pathname.split("/").filter(Boolean);
+        for (let i = 0; i + 1 < path.length; i += 1) {
+          const ai = path[i];
+          const value = decodeURIComponent(path[i + 1]);
+          if (ai === "01") parsed.gtin = value;
+          if (ai === "10") parsed.lot = value;
+          if (ai === "17") parsed.expiry = value;
+          if (ai === "21") parsed.serial = value;
+        }
+        const aliases: Record<string, keyof Pick<ParsedMedicineCode, "gtin" | "lot" | "expiry" | "serial">> = {
+          "01": "gtin", gtin: "gtin", gtin14: "gtin",
+          "10": "lot", lot: "lot", batch: "lot", batchno: "lot",
+          "17": "expiry", exp: "expiry", expiry: "expiry", expiration: "expiry",
+          "21": "serial", serial: "serial", sn: "serial", serialnumber: "serial"
+        };
+        url.searchParams.forEach((value, key) => {
+          const target = aliases[key.toLowerCase().replace(/[-_]/g, "")];
+          if (target && !parsed[target]) parsed[target] = value;
+        });
+      }
+    } catch {
+      // The scanned string may contain a URL-like token that is not a valid web address.
+    }
+  }
+
+  const setAi = (ai: string, value: string) => {
+    const clean = value.trim().replace(/[\u001d\r\n]+$/, "");
+    if (!clean) return;
+    if (ai === "01" && !parsed.gtin) parsed.gtin = clean;
+    if (ai === "10" && !parsed.lot) parsed.lot = clean;
+    if (ai === "17" && !parsed.expiry) parsed.expiry = clean;
+    if (ai === "21" && !parsed.serial) parsed.serial = clean;
+  };
+
+  for (const match of source.matchAll(/\((01|10|17|21)\)([^()\u001d]+)/g)) {
+    setAi(match[1], match[2]);
+  }
+  const elementString = source.replace(/^\][A-Za-z0-9]/, "").replace(/\u001d/g, "\n");
+  const compactGtin = elementString.match(/(?:^|\n)01(\d{14})/);
+  if (compactGtin) setAi("01", compactGtin[1]);
+
+  const labelledNafdac = extractNafdacRegistration(source);
+  if (labelledNafdac) parsed.registrationNumber = labelledNafdac;
+
+  if (parsed.expiry && /^\d{6}$/.test(parsed.expiry)) {
+    const value = parsed.expiry;
+    const year = Number(value.slice(0, 2));
+    const month = value.slice(2, 4);
+    const day = value.slice(4, 6);
+    parsed.expiry = `20${String(year).padStart(2, "0")}-${month}-${day === "00" ? "last day" : day}`;
+  }
+  return parsed;
+}
+
 const tools: Array<{
   id: Exclude<Tool, "home">;
   number: string;
@@ -154,18 +237,25 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
   const startScanner = async () => {
     setScannerMessage("");
     if (!navigator.mediaDevices?.getUserMedia) {
-      setScannerMessage("Camera access is not available in this browser. Enter the NAFDAC registration number or paste the QR contents instead.");
+      setScannerMessage("Camera access is not available in this browser. paste the QR/barcode contents or enter the NAFDAC registration number instead.");
       return;
     }
     const BarcodeDetector = (window as unknown as { BarcodeDetector?: BarcodeDetectorConstructorLike }).BarcodeDetector;
     if (!BarcodeDetector) {
-      setScannerMessage("This browser does not support built-in QR/barcode scanning. Enter the NAFDAC registration number or paste the QR contents below.");
+      setScannerMessage("This browser does not support built-in QR/barcode scanning. paste the QR/barcode contents or enter the NAFDAC registration number below.");
       return;
     }
     try {
       let detector: BarcodeDetectorLike;
-      try { detector = new BarcodeDetector({ formats: ["qr_code", "ean_13", "ean_8", "code_128", "upc_a", "upc_e"] }); }
-      catch { detector = new BarcodeDetector({ formats: ["qr_code"] }); }
+      try {
+        const preferredFormats = ["qr_code", "data_matrix", "ean_13", "ean_8", "code_128", "upc_a", "upc_e"];
+        const detectorWithFormats = BarcodeDetector as BarcodeDetectorConstructorLike & { getSupportedFormats?: () => Promise<string[]> };
+        const supported = await detectorWithFormats.getSupportedFormats?.();
+        const formats = supported?.length ? preferredFormats.filter(format => supported.includes(format)) : preferredFormats;
+        detector = new BarcodeDetector({ formats: formats.length ? formats : ["qr_code"] });
+      } catch {
+        detector = new BarcodeDetector({ formats: ["qr_code"] });
+      }
       const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" } }, audio: false });
       streamRef.current = stream;
       setScannerOpen(true);
@@ -308,7 +398,8 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
     if (tool === "authenticity") setScannerMessage("");
   };
 
-  const extractedRegistration = scannedValue.match(/(?:NAFDAC\s*(?:REG(?:ISTRATION)?\s*(?:NO|NUMBER)?)[\s.:#-]*)?((?:A\d|0\d)[A-Z0-9/-]{3,})/i)?.[1] || "";
+  const parsedMedicineCode = parseMedicineCode(scannedValue);
+  const extractedRegistration = parsedMedicineCode.registrationNumber || "";
 
   const copyScannedValue = async () => {
     try {
@@ -388,21 +479,39 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
 
       {activeTool === "authenticity" && (
         <>
-          <ToolHeader title="Medicine authenticity checker" description="Read the pack information, check its NAFDAC registration record and use the pack's own authentication method where available." onBack={() => {stopScanner();setActiveTool("home");}}/>
+          <ToolHeader title="Medicine authenticity checker" description="Scan a medicine QR code, GS1 DataMatrix or barcode. ClerkMe reads the encoded information and opens a manufacturer verification link when one is present, while checking registration through NAFDAC." onBack={() => {stopScanner();setActiveTool("home");}}/>
           <div className="cp-auth-grid">
             <section className="cp-work-card cp-scan-card">
-              <div className="cp-card-title"><span className="cp-mini-icon"><PharmacyIcon name="scan" size={20}/></span><div><h3>Scan a medicine pack</h3><p>Use your camera to read the QR code or barcode.</p></div></div>
+              <div className="cp-card-title"><span className="cp-mini-icon"><PharmacyIcon name="scan" size={20}/></span><div><h3>Scan a medicine pack</h3><p>Scan QR codes, supported GS1 DataMatrix codes or standard product barcodes. ClerkMe will interpret the data and show any verification link found.</p></div></div>
               {!scannerOpen ? <button type="button" className="cp-camera-button" onClick={() => void startScanner()}><PharmacyIcon name="scan" size={20}/> Open camera scanner</button> : <div className="cp-scanner-frame"><video ref={videoRef} playsInline muted aria-label="Live medicine barcode scanner"/><div className="cp-scanner-overlay"><span/><i/></div><button type="button" onClick={stopScanner}><PharmacyIcon name="close" size={16}/> Stop scanning</button></div>}
               {scannerMessage && <p className="cp-inline-message" role="status">{scannerMessage}</p>}
               <label className="cp-field-label" htmlFor="cp-qr-contents">Or paste the QR/barcode contents</label>
               <textarea id="cp-qr-contents" value={scannedValue} onChange={event => setScannedValue(event.target.value)} placeholder="Scanned text, product URL or code…" rows={3}/>
               {scannedValue && <div className="cp-scanned-actions"><span>Code captured — review before using it</span><button type="button" onClick={() => {setScannedValue("");setCopyNotice("");}}>Clear</button><button type="button" onClick={() => void copyScannedValue()}>Copy contents</button></div>}
-              {scannedValue && <div className="cp-qr-result"><strong>Scanned data</strong><p>{scannedValue}</p>{extractedRegistration && <button type="button" onClick={() => setRegistrationNumber(extractedRegistration)}>Use detected NAFDAC number: {extractedRegistration}</button>}</div>}
+              {scannedValue && <div className="cp-qr-result">
+                <strong>{parsedMedicineCode.url ? "QR destination detected" : parsedMedicineCode.gtin ? "Medicine identifier detected" : "Scanned code"}</strong>
+                <p>{scannedValue}</p>
+                {parsedMedicineCode.url && <div className="cp-qr-link-review">
+                  <span>Destination domain</span><b>{parsedMedicineCode.domain}</b>
+                  <a className="cp-qr-open-link" href={parsedMedicineCode.url} target="_blank" rel="noopener noreferrer nofollow">Open QR destination <PharmacyIcon name="arrow" size={15}/></a>
+                  <small>{parsedMedicineCode.isGs1Resolver ? "This is a GS1 product-identity resolver. It identifies product information; it does not by itself authenticate this individual pack." : "Check that this domain belongs to the medicine manufacturer or its named verification provider before relying on the result. ClerkMe does not certify the destination website."}</small>
+                </div>}
+                {(parsedMedicineCode.gtin || parsedMedicineCode.lot || parsedMedicineCode.expiry || parsedMedicineCode.serial) && <div className="cp-qr-identifiers">
+                  <span>Pack data recognised</span>
+                  {parsedMedicineCode.gtin && <div><b>GTIN</b><span>{parsedMedicineCode.gtin}</span></div>}
+                  {parsedMedicineCode.lot && <div><b>Batch / lot</b><span>{parsedMedicineCode.lot}</span></div>}
+                  {parsedMedicineCode.expiry && <div><b>Expiry (encoded)</b><span>{parsedMedicineCode.expiry}</span></div>}
+                  {parsedMedicineCode.serial && <div><b>Serial</b><span>{parsedMedicineCode.serial}</span></div>}
+                  <small>These identifiers can help a manufacturer's verification service locate a pack record. They do not prove that the pack is genuine on their own.</small>
+                </div>}
+                {extractedRegistration && <button type="button" onClick={() => setRegistrationNumber(extractedRegistration)}>Use detected NAFDAC number: {extractedRegistration}</button>}
+                {!parsedMedicineCode.url && !parsedMedicineCode.gtin && !parsedMedicineCode.registrationNumber && <small>ClerkMe read the code but could not identify a standard verification link or medicine identifier. Use the manufacturer's instructions printed on the pack or check its NAFDAC registration details.</small>}
+              </div>}
               {copyNotice && <p className="cp-inline-message" role="status">{copyNotice}</p>}
             </section>
             <section className="cp-work-card cp-registration-card">
               <div className="cp-card-title"><span className="cp-mini-icon"><PharmacyIcon name="shield" size={20}/></span><div><h3>Check NAFDAC registration</h3><p>Compare the official product record with the pack.</p></div></div>
-              <form className="cp-form" onSubmit={event => {event.preventDefault();window.open("https://registration.nafdac.gov.ng/","_blank","noopener,noreferrer");setCopyNotice("NAFDAC's official NAPAMS verification portal opened. Enter the registration number there and compare the product details carefully.");}}>
+              <form className="cp-form" onSubmit={event => {event.preventDefault();window.open("https://services.nafdac.gov.ng/","_blank","noopener,noreferrer");setCopyNotice("NAFDAC's official NAPAMS verification portal opened. Enter the registration number there and compare the product details carefully.");}}>
                 <label htmlFor="cp-product-name">Product name (as printed)</label><input id="cp-product-name" value={productName} onChange={event => setProductName(event.target.value)} placeholder="e.g. brand or generic name"/>
                 <label htmlFor="cp-reg-no">NAFDAC registration number</label><input id="cp-reg-no" value={registrationNumber} onChange={event => setRegistrationNumber(event.target.value)} placeholder="Enter the number on the pack or certificate" required/>
                 <button className="cp-primary-button" type="submit" disabled={!registrationNumber.trim()}>Open official NAFDAC verification <PharmacyIcon name="arrow" size={17}/></button>
@@ -412,7 +521,7 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
           </div>
           <section className="cp-auth-warning"><span className="cp-safety-icon"><PharmacyIcon name="alert" size={21}/></span><div><strong>Registration is not the same as pack authentication</strong><p>A copied NAFDAC number or QR code can appear on a falsified pack. Registration lookup confirms a product record, not that the individual pack is genuine. Where the pack carries a NAFDAC-approved Mobile Authentication Service (MAS) scratch code, follow the provider and instructions printed on that pack and check the one-time response.</p></div></section>
           <section className="cp-mas-panel"><div><span className="cp-eyebrow">NAFDAC MOBILE AUTHENTICATION SERVICE</span><h3>Check the individual pack</h3><p>Use the scratch-off PIN and the service provider/short code printed on the medicine pack. Do not guess the provider or reuse a one-time code.</p><div className="cp-mas-providers"><span>PharmaSecure <b>38351</b></span><span>Sproxil <b>38353</b></span><span>Savanté <b>38120</b></span><span>UBQ-t / Kezzler <b>20966</b></span><span>M-Pedigree <b>1393</b></span></div></div><a href="https://nafdac.gov.ng/our-services/pharmacovigilance-post-market-surveillance/mobile-authentication-service-mas/" target="_blank" rel="noreferrer">Read NAFDAC MAS guidance <PharmacyIcon name="arrow" size={16}/></a></section>
-          <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://registration.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC NAPAMS <span>Verify a product by NAFDAC number ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC iRIMS <span>Product and certificate verification ↗</span></a></div>
+          <div className="cp-official-links"><a href="https://greenbook.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC Greenbook <span>Registered product database ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC product verification <span>Verify a product or certificate number ↗</span></a><a href="https://services.nafdac.gov.ng/" target="_blank" rel="noreferrer">NAFDAC iRIMS <span>Product and certificate verification ↗</span></a></div>
         </>
       )}
 
