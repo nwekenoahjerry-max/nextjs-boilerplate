@@ -6794,7 +6794,6 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
 
 
 /* Study Rooms home: compact and consistent with the main ClerkMe dashboard. */
-.study-rooms-workspace { gap: 18px !important; }
 .study-rooms-hero {
   display: block !important; min-height: 0 !important; padding: 24px 28px !important;
   border: 1px solid #e1e9f3 !important; border-radius: 16px !important;
