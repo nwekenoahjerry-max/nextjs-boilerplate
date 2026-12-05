@@ -1,4 +1,4 @@
-name: ClerkMe Android build and beta release
+name: ClerkMe Android standalone build and beta release
 
 on:
   workflow_dispatch:
@@ -65,7 +65,7 @@ jobs:
       - name: Generate Android native project
         run: npx expo prebuild --platform android --no-install
 
-      - name: Build private debug APK
+      - name: Build standalone release APK
         env:
           EXPO_PUBLIC_API_URL: ${{ github.ref == 'refs/heads/main' && 'https://clerkme.com.ng' || 'https://feat-clerkme-android-native.clerkmd.pages.dev' }}
         run: |
@@ -79,13 +79,13 @@ jobs:
           fi
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
+          ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a
 
-      - name: Upload Android APK for build verification
+      - name: Upload standalone Android APK for build verification
         uses: actions/upload-artifact@v4
         with:
-          name: clerkme-android-arm64-apk
-          path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: clerkme-android-release-arm64-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -94,7 +94,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
           cp "$APK_PATH" ClerkMe-Android-Beta.apk
           NOTES_FILE="$(mktemp)"
           cat > "$NOTES_FILE" <<'EOF'
