@@ -365,3 +365,101 @@
 @media(prefers-reduced-motion:reduce){
   .lhx-workspace *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Desktop-only Lecture Hall home drawer; the workspace mobile dock remains unchanged. */
+.lhx-home-drawer-wrap{position:relative;display:flex;justify-content:flex-start;z-index:40;min-height:34px}
+.lhx-home-drawer-trigger{display:inline-flex;align-items:center;gap:9px;min-height:34px;padding:0 12px;border:1px solid #dce5ef;border-radius:9px;background:#fff;color:#294b70;font-size:10px;font-weight:800;cursor:pointer}
+.lhx-home-drawer-trigger:hover{background:#f5f8fb;border-color:#c5d3e2}
+.lhx-home-drawer-trigger>span{font-size:15px;line-height:1}
+.lhx-home-drawer{position:absolute;z-index:50;top:41px;left:0;width:min(260px,90vw);display:grid;gap:4px;padding:8px;border:1px solid #dce5ef;border-radius:13px;background:#fff;box-shadow:0 18px 45px #0c24421f}
+.lhx-home-drawer button{min-height:39px;display:flex;align-items:center;padding:0 12px;border:0;border-radius:8px;background:transparent;color:#284767;text-align:left;font-size:10px;font-weight:750;cursor:pointer}
+.lhx-home-drawer button:hover{background:#f1f5fa;color:#15385f}
+
+/* Past-lecture archive */
+.lhx-archive-page{display:grid;gap:18px;min-width:0}
+.lhx-archive-header{display:flex;align-items:flex-start;gap:16px;padding:4px 0 6px}
+.lhx-archive-header>div{min-width:0}
+.lhx-archive-header h1{margin:6px 0;color:#173657;font:800 clamp(22px,2.7vw,30px)/1.15 Manrope,Arial,sans-serif;letter-spacing:-.8px;overflow-wrap:anywhere}
+.lhx-archive-header p{margin:0;color:#78889b;font-size:10px;line-height:1.6}
+.lhx-archive-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:15px;align-items:start}
+.lhx-archive-panel{min-width:0;display:grid;gap:14px;padding:20px;border:1px solid #e2eaf2;border-radius:16px;background:#fff;box-shadow:0 8px 26px #102b5208}
+.lhx-archive-panel>header{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.lhx-archive-panel>header h2{margin:6px 0 5px;color:#183858;font:800 19px/1.2 Manrope,Arial,sans-serif}
+.lhx-archive-panel>header p{margin:0;color:#7b8b9e;font-size:9px;line-height:1.7}
+.lhx-archive-attendance{display:grid;gap:8px}
+.lhx-archive-attendance>article{min-width:0;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px;border:1px solid #e8eef4;border-radius:10px;background:#fbfcfe}
+.lhx-archive-attendance>article>div:nth-child(2){min-width:0;display:grid;gap:3px}
+.lhx-archive-attendance strong{color:#234363;font-size:10px;overflow-wrap:anywhere}
+.lhx-archive-attendance small{color:#8392a3;font-size:8px;line-height:1.5}
+.lhx-archive-duration{display:grid;gap:3px;text-align:right}
+.lhx-archive-duration strong{font-size:10px}
+.lhx-archive-video{display:block;width:100%;max-height:450px;aspect-ratio:16/9;border-radius:11px;background:#08182a;object-fit:contain}
+.lhx-archive-recording-empty{min-height:190px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:22px;border:1px dashed #d8e2ed;border-radius:12px;background:#f9fbfd;text-align:center;color:#8190a2}
+.lhx-archive-recording-empty .lhx-icon{width:26px;height:26px;color:#557aa2}
+.lhx-archive-recording-empty strong{color:#315273;font-size:11px}
+.lhx-archive-recording-empty span{max-width:300px;font-size:9px;line-height:1.6}
+.lhx-archive-segments{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.lhx-archive-segments>strong{width:100%;color:#5f748b;font-size:9px}
+.lhx-archive-segments button{min-height:31px;padding:0 10px;border:1px solid #dce5ef;border-radius:8px;background:#fff;color:#345879;font-size:9px;font-weight:750;cursor:pointer}
+.lhx-archive-segments button.is-active{border-color:#7898bd;background:#edf4fb;color:#173d68}
+.lhx-archive-download{color:#315f92;font-size:10px;font-weight:750;text-decoration:none}
+.lhx-archive-download:hover{text-decoration:underline}
+.lhx-archive-expiry{color:#8a98a7;font-size:8px}
+
+/* AI quiz builder */
+.lhx-quiz-builder{display:grid;gap:10px;margin-bottom:16px}
+.lhx-quiz-mode-tabs{display:flex;align-items:center;gap:5px;padding:4px;border:1px solid #e3eaf2;border-radius:10px;background:#f5f8fb}
+.lhx-quiz-mode-tabs button{min-height:34px;flex:1 1 0;padding:0 10px;border:0;border-radius:7px;background:transparent;color:#718297;font-size:9px;font-weight:800;cursor:pointer}
+.lhx-quiz-mode-tabs button.is-active{background:#fff;color:#214c7b;box-shadow:0 2px 7px #102b5212}
+.lhx-quiz-upload{display:grid;gap:7px;padding:12px;border:1px dashed #cbd9e7;border-radius:10px;background:#f8fafc}
+.lhx-quiz-upload input[type=file]{padding:7px;background:#fff;font-size:9px}
+.lhx-quiz-upload small{color:#8290a0;font-size:8px;line-height:1.55}
+.lhx-quiz-file{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#365878;font-size:9px;font-weight:700}
+.lhx-quiz-file span{min-width:0;overflow-wrap:anywhere}
+.lhx-quiz-file button{border:0;background:transparent;color:#a24a4a;font-size:9px;font-weight:800;cursor:pointer}
+.lhx-ai-source-text{min-height:130px!important;line-height:1.7!important;resize:vertical}
+.lhx-quiz-ai-config{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.lhx-quiz-ai-config label{display:grid;gap:6px;color:#536b84;font-size:9px;font-weight:750}
+.lhx-quiz-ai-config input,.lhx-quiz-ai-config select{width:100%;min-width:0;min-height:39px;padding:9px 11px;border:1px solid #dce5ef;border-radius:8px;outline:0;background:#fff;color:#173657;font-family:inherit;font-size:11px}
+.lhx-quiz-result{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lhx-quiz-result span{color:#28734f;font-size:10px;font-weight:750}
+
+/* Smartboard controls */
+.lhx-smartboard-toolbar{display:grid;gap:11px;margin:0 0 12px;padding:12px;border:1px solid #e3eaf2;border-radius:11px;background:#f7f9fc}
+.lhx-smartboard-tools,.lhx-smartboard-actions{display:flex;align-items:end;gap:9px;flex-wrap:wrap}
+.lhx-smartboard-field{min-width:110px;display:grid;gap:5px;color:#718298;font-size:8px;font-weight:800}
+.lhx-smartboard-field select{width:100%;min-height:34px;padding:0 9px;border:1px solid #d8e2ed;border-radius:8px;background:#fff;color:#2a4969;font-family:inherit;font-size:9px;font-weight:700}
+.lhx-smartboard-field input[type=color]{width:100%;height:34px;padding:3px;border:1px solid #d8e2ed;border-radius:8px;background:#fff;cursor:pointer}
+.lhx-smartboard-field input[type=range]{width:100%;min-height:34px;accent-color:#234f83}
+.lhx-smartboard-field.lhx-width-field{min-width:135px;flex:1 1 135px}
+.lhx-smartboard-field.lhx-page-field{min-width:130px;flex:1 1 130px}
+.lhx-smartboard-action{min-height:34px;padding:0 10px;border:1px solid #d8e2ed;border-radius:8px;background:#fff;color:#315678;font-size:9px;font-weight:800;cursor:pointer}
+.lhx-smartboard-action:hover{background:#eef4fa;border-color:#b6c9dd}
+.lhx-smartboard-action.is-danger{color:#a64c55}
+.lhx-smartboard-action:disabled{opacity:.5;cursor:not-allowed}
+.lhx-smartboard-hint{margin:9px 0 0;color:#8593a2;font-size:8px;line-height:1.6}
+.lhx-board-canvas{background:#fff}
+
+/* Responsive archive and teaching controls */
+@media(max-width:900px){
+  .lhx-archive-grid{grid-template-columns:1fr}
+}
+@media(max-width:760px){
+  .lhx-home-drawer-wrap{display:none!important}
+  .lhx-archive-header{display:grid;gap:11px}
+  .lhx-archive-panel{padding:14px}
+  .lhx-archive-attendance>article{grid-template-columns:32px minmax(0,1fr)}
+  .lhx-archive-duration{grid-column:2;text-align:left}
+  .lhx-archive-video{max-height:300px}
+  .lhx-smartboard-tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lhx-smartboard-field{min-width:0}
+  .lhx-smartboard-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .lhx-smartboard-action{width:100%}
+  .lhx-quiz-ai-config{grid-template-columns:1fr}
+}
+@media(max-width:420px){
+  .lhx-quiz-mode-tabs button{font-size:8px;padding-inline:5px}
+  .lhx-archive-attendance>article{padding:8px;gap:7px}
+  .lhx-smartboard-toolbar{padding:9px}
+}

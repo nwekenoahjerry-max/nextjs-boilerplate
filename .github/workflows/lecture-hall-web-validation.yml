@@ -1,0 +1,59 @@
+name: ClerkMe web build validation
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/lecture-hall.tsx"
+      - "app/lecture-hall.css"
+      - "functions/_lib/recordings.ts"
+      - "functions/api/lecture-hall.ts"
+      - "functions/api/lecture-hall/**"
+      - "lib/file-text.ts"
+      - ".github/workflows/lecture-hall-web-validation.yml"
+  push:
+    branches:
+      - lecture-hall-ai-quizzes-smartboard-history
+    paths:
+      - "app/lecture-hall.tsx"
+      - "app/lecture-hall.css"
+      - "functions/_lib/recordings.ts"
+      - "functions/api/lecture-hall.ts"
+      - "functions/api/lecture-hall/**"
+      - "lib/file-text.ts"
+      - ".github/workflows/lecture-hall-web-validation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: clerkme-lecture-hall-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: TypeScript and production build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.13.1"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check the web application and Cloudflare Functions
+        run: npx tsc --noEmit
+
+      - name: Build the production web application
+        env:
+          GOOGLE_CLIENT_ID: "1001652725948-s7bjafldo8md4hgosnf0dpi4cros7tan.apps.googleusercontent.com"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build

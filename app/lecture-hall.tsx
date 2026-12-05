@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { friendlyMeetingError, loadRealtimeKit } from "./study-rooms";
+import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import "./lecture-hall.css";
 
 type LectureSession = {
@@ -91,9 +92,92 @@ type Attendee = {
   join_count: number;
   active_since: number | null;
 };
-type BoardStroke = { id: string; color: string; width: number; points: [number, number][] };
-type BoardData = { pages: { id: string; title: string; strokes: BoardStroke[] }[]; activePageId: string; writers?: string[] };
-const EMPTY_BOARD: BoardData = { pages: [{ id: "page-1", title: "Page 1", strokes: [] }], activePageId: "page-1" };
+type BoardTool = "pen" | "highlighter" | "eraser" | "line" | "rectangle" | "circle" | "text";
+type BoardStroke = { id: string; color: string; width: number; tool?: BoardTool; points: [number, number][] };
+type BoardText = { id: string; text: string; x: number; y: number; color: string; fontSize: number };
+type BoardPage = { id: string; title: string; strokes: BoardStroke[]; texts?: BoardText[] };
+type BoardData = { pages: BoardPage[]; activePageId: string; writers?: string[]; background?: "plain" | "grid" | "lined" };
+type ArchiveRecording = {
+  status: string; fileName?: string; watchUrl?: string | null; downloadUrl?: string | null; driveCopyUrl?: string | null; expiresAt?: number | null;
+  segments?: Array<{ recordingId: string; segmentNumber: number; status: string; fileName: string; durationSeconds: number | null; watchUrl: string; downloadUrl: string; expiresAt: number | null }>;
+};
+type ArchiveData = { attendees: Attendee[]; isLecturer: boolean; recording: ArchiveRecording | null };
+const EMPTY_BOARD: BoardData = { pages: [{ id: "page-1", title: "Page 1", strokes: [], texts: [] }], activePageId: "page-1", background: "grid" };
+
+function drawSmartboardCanvas(canvas: HTMLCanvasElement, board: BoardData, activeStroke?: BoardStroke | null) {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return;
+  const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
+  const width = Math.round(rect.width * ratio);
+  const height = Math.round(rect.height * ratio);
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = canvas.getContext("2d");
+  if (!context) return;
+  context.setTransform(ratio, 0, 0, ratio, 0, 0);
+  context.globalCompositeOperation = "source-over";
+  context.globalAlpha = 1;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, rect.width, rect.height);
+
+  const background = board.background || "plain";
+  if (background === "grid" || background === "lined") {
+    context.save();
+    context.strokeStyle = background === "grid" ? "#eaf0f6" : "#e3edf7";
+    context.lineWidth = 1;
+    const spacing = 28;
+    for (let x = 0; x <= rect.width; x += spacing) {
+      if (background === "grid") {
+        context.beginPath(); context.moveTo(x, 0); context.lineTo(x, rect.height); context.stroke();
+      }
+    }
+    for (let y = 0; y <= rect.height; y += spacing) {
+      context.beginPath(); context.moveTo(0, y); context.lineTo(rect.width, y); context.stroke();
+    }
+    context.restore();
+  }
+
+  const page = board.pages.find(item => item.id === board.activePageId) || board.pages[0];
+  const paint = (stroke: BoardStroke) => {
+    if (!stroke.points?.length) return;
+    const first = stroke.points[0];
+    const last = stroke.points[stroke.points.length - 1];
+    context.save();
+    context.lineCap = "round";
+    context.lineJoin = "round";
+    context.lineWidth = stroke.tool === "highlighter" ? Math.max(8, stroke.width * 3.2) : stroke.width;
+    context.strokeStyle = stroke.color;
+    if (stroke.tool === "eraser") context.globalCompositeOperation = "destination-out";
+    if (stroke.tool === "highlighter") context.globalAlpha = 0.28;
+    const x1 = first[0] * rect.width, y1 = first[1] * rect.height;
+    const x2 = last[0] * rect.width, y2 = last[1] * rect.height;
+    context.beginPath();
+    if (stroke.tool === "line") {
+      context.moveTo(x1, y1); context.lineTo(x2, y2);
+    } else if (stroke.tool === "rectangle") {
+      context.rect(Math.min(x1, x2), Math.min(y1, y2), Math.abs(x2 - x1), Math.abs(y2 - y1));
+    } else if (stroke.tool === "circle") {
+      context.ellipse((x1 + x2) / 2, (y1 + y2) / 2, Math.max(1, Math.abs(x2 - x1) / 2), Math.max(1, Math.abs(y2 - y1) / 2), 0, 0, Math.PI * 2);
+    } else {
+      context.moveTo(x1, y1);
+      stroke.points.slice(1).forEach(point => context.lineTo(point[0] * rect.width, point[1] * rect.height));
+    }
+    context.stroke();
+    context.restore();
+  };
+  page?.strokes.forEach(paint);
+  if (activeStroke) paint(activeStroke);
+  page?.texts?.forEach(item => {
+    context.save();
+    context.fillStyle = item.color || "#173b70";
+    context.font = "600 " + Math.max(12, item.fontSize || 18) + "px Arial, sans-serif";
+    context.textBaseline = "top";
+    context.fillText(item.text, item.x * rect.width, item.y * rect.height, rect.width * 0.8);
+    context.restore();
+  });
+}
 
 function jsonHeaders() {
   return { Accept: "application/json", "Content-Type": "application/json" };
@@ -193,6 +277,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [inviteTitle, setInviteTitle] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [playback, setPlayback] = useState<{ title: string; url: string } | null>(null);
+  const [desktopDrawerOpen, setDesktopDrawerOpen] = useState(false);
+  const [selectedArchive, setSelectedArchive] = useState<LectureSession | null>(null);
+  const [archiveData, setArchiveData] = useState<ArchiveData | null>(null);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
+  const [archiveSegmentUrl, setArchiveSegmentUrl] = useState("");
 
   const [activeTool, setActiveTool] = useState<"overview" | "notes" | "board" | "quiz" | "questions" | "people">("overview");
   const [notes, setNotes] = useState("");
@@ -203,6 +293,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [quizOptions, setQuizOptions] = useState(["", "", "", ""]);
   const [quizCorrect, setQuizCorrect] = useState("0");
   const [quizDuration, setQuizDuration] = useState("5");
+  const [quizCreatorMode, setQuizCreatorMode] = useState<"ai" | "manual">("ai");
+  const [quizTopic, setQuizTopic] = useState("");
+  const [quizSourceText, setQuizSourceText] = useState("");
+  const [quizSourceFile, setQuizSourceFile] = useState<File | null>(null);
+  const [quizQuestionCount, setQuizQuestionCount] = useState("10");
+  const [quizDifficulty, setQuizDifficulty] = useState("mixed");
+  const [quizSourceBusy, setQuizSourceBusy] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
   const [quizBusy, setQuizBusy] = useState(false);
   const [questions, setQuestions] = useState<LectureQuestion[]>([]);
@@ -210,7 +307,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questionBusy, setQuestionBusy] = useState(false);
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [attendeesLoading, setAttendeesLoading] = useState(false);
+  const [attendanceIsLecturer, setAttendanceIsLecturer] = useState(false);
   const [board, setBoard] = useState<BoardData>(EMPTY_BOARD);
+  const [boardTool, setBoardTool] = useState<BoardTool>("pen");
+  const [boardColor, setBoardColor] = useState("#173b70");
+  const [boardWidth, setBoardWidth] = useState(3);
   const [boardCanEdit, setBoardCanEdit] = useState(false);
   const [boardStatus, setBoardStatus] = useState("Saved");
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
@@ -388,6 +489,32 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     }
   };
 
+  const openArchive = async (session: LectureSession) => {
+    setSelectedArchive(session);
+    setArchiveData(null);
+    setArchiveError("");
+    setArchiveSegmentUrl("");
+    setArchiveLoading(true);
+    const base = "/api/lecture-hall/" + encodeURIComponent(session.id);
+    const [attendanceResult, recordingResult] = await Promise.allSettled([
+      requestJson<{ attendees?: Attendee[]; isLecturer?: boolean }>(base + "/attendance"),
+      requestJson<{ recording?: ArchiveRecording }>(base + "/recording")
+    ]);
+    const attendance = attendanceResult.status === "fulfilled" ? attendanceResult.value : null;
+    const recording = recordingResult.status === "fulfilled" ? recordingResult.value.recording || null : null;
+    if (!attendance) setArchiveError(attendanceResult.status === "rejected"
+      ? attendanceResult.reason instanceof Error ? attendanceResult.reason.message : "Attendance could not be loaded."
+      : "Attendance could not be loaded.");
+    setArchiveData({
+      attendees: Array.isArray(attendance?.attendees) ? attendance.attendees : [],
+      isLecturer: Boolean(attendance?.isLecturer),
+      recording
+    });
+    const firstReady = recording?.segments?.find(segment => segment.status === "ready" && segment.watchUrl);
+    setArchiveSegmentUrl(firstReady?.watchUrl || recording?.watchUrl || "");
+    setArchiveLoading(false);
+  };
+
   const copyInvite = async () => {
     if (!inviteLink) return;
     try {
@@ -450,6 +577,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setQuestions([]);
       setBoard(EMPTY_BOARD);
       setAttendees([]);
+      setAttendanceIsLecturer(false);
       return;
     }
     try { setNotes(window.localStorage.getItem("clerkme:lecture-notes:" + joinSession.lectureId) || ""); }
@@ -483,25 +611,58 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     event.preventDefault();
     if (!joinSession || joinSession.role !== "presenter" || quizBusy) return;
     setQuizBusy(true);
+    setMeetingError("");
     try {
-      const data = await requestJson<{ quiz?: LectureQuiz }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/quizzes", {
-        method: "POST", headers: jsonHeaders(),
-        body: JSON.stringify({
-          title: quizTitle,
-          prompt: quizPrompt,
-          options: quizOptions,
-          correctIndex: Number(quizCorrect),
-          durationMinutes: Number(quizDuration)
-        })
-      });
-      setQuiz(data.quiz || null);
-      setQuizAnswers({});
-      setQuizPrompt("");
-      setNotice("The live quiz is now available to students.");
+      if (quizCreatorMode === "ai") {
+        setQuizSourceBusy(Boolean(quizSourceFile));
+        let sourceText = quizSourceText.trim();
+        let sourceName = "";
+        if (quizSourceFile) {
+          const extracted = await extractStudyFile(quizSourceFile);
+          sourceText = extracted.text;
+          sourceName = extracted.name;
+        }
+        if (sourceText.length < 20) throw new Error("Type some lecture content or choose a source file before generating the quiz.");
+        const topic = quizTopic.trim() || sourceName.replace(/\.[^.]+$/, "") || "Lecture knowledge check";
+        const data = await requestJson<{ quiz?: LectureQuiz }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/quizzes", {
+          method: "POST", headers: jsonHeaders(),
+          body: JSON.stringify({
+            mode: "generate",
+            title: quizTitle || topic,
+            topic,
+            sourceText: sourceText.slice(0, 65000),
+            questionCount: Number(quizQuestionCount),
+            difficulty: quizDifficulty,
+            durationMinutes: Number(quizDuration)
+          })
+        }, 125_000);
+        setQuiz(data.quiz || null);
+        setQuizAnswers({});
+        setNotice("Your AI-generated quiz is live. Students can now answer and see their score.");
+        setQuizSourceText("");
+        setQuizTopic("");
+        setQuizSourceFile(null);
+      } else {
+        const data = await requestJson<{ quiz?: LectureQuiz }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/quizzes", {
+          method: "POST", headers: jsonHeaders(),
+          body: JSON.stringify({
+            title: quizTitle,
+            prompt: quizPrompt,
+            options: quizOptions,
+            correctIndex: Number(quizCorrect),
+            durationMinutes: Number(quizDuration)
+          })
+        });
+        setQuiz(data.quiz || null);
+        setQuizAnswers({});
+        setQuizPrompt("");
+        setNotice("The manual quiz is now available to students.");
+      }
       await loadQuiz();
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The quiz could not be launched.");
     } finally {
+      setQuizSourceBusy(false);
       setQuizBusy(false);
     }
   };
@@ -566,11 +727,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   };
 
   const loadAttendance = useCallback(async () => {
-    if (!joinSession || joinSession.role !== "presenter") return;
+    if (!joinSession) return;
     setAttendeesLoading(true);
     try {
-      const data = await requestJson<{ attendees?: Attendee[] }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/attendance");
+      const data = await requestJson<{ attendees?: Attendee[]; isLecturer?: boolean }>("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/attendance");
       setAttendees(Array.isArray(data.attendees) ? data.attendees : []);
+      setAttendanceIsLecturer(Boolean(data.isLecturer));
     } catch (error) {
       setMeetingError(error instanceof Error ? error.message : "The attendance register could not be loaded.");
     } finally {
@@ -579,7 +741,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   }, [joinSession]);
 
   useEffect(() => {
-    if (joinSession && meetingState === "joined" && activeTool === "people" && joinSession.role === "presenter") void loadAttendance();
+    if (joinSession && meetingState === "joined" && activeTool === "people") void loadAttendance();
   }, [joinSession, meetingState, activeTool, loadAttendance]);
 
   const exportAttendance = () => {
@@ -626,30 +788,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || activeTool !== "board") return;
-    const draw = () => {
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const ratio = Math.min(2, Math.max(1, window.devicePixelRatio || 1));
-      canvas.width = Math.round(rect.width * ratio);
-      canvas.height = Math.round(rect.height * ratio);
-      const context = canvas.getContext("2d");
-      if (!context) return;
-      context.setTransform(ratio, 0, 0, ratio, 0, 0);
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, rect.width, rect.height);
-      const page = board.pages.find(item => item.id === board.activePageId) || board.pages[0];
-      page?.strokes.forEach(stroke => {
-        if (!stroke.points.length) return;
-        context.beginPath();
-        context.lineCap = "round";
-        context.lineJoin = "round";
-        context.lineWidth = stroke.width;
-        context.strokeStyle = stroke.color;
-        context.moveTo(stroke.points[0][0] * rect.width, stroke.points[0][1] * rect.height);
-        stroke.points.slice(1).forEach(point => context.lineTo(point[0] * rect.width, point[1] * rect.height));
-        context.stroke();
-      });
-    };
+    const draw = () => drawSmartboardCanvas(canvas, board, activeStrokeRef.current);
     const observer = new ResizeObserver(draw);
     observer.observe(canvas);
     draw();
@@ -674,46 +813,94 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     return () => window.clearTimeout(timer);
   }, [board, boardCanEdit, joinSession]);
 
+  const markBoardChanged = () => {
+    boardRevisionRef.current += 1;
+    setBoardStatus("Unsaved changes");
+  };
   const startStroke = (event: PointerEvent<HTMLCanvasElement>) => {
     if (!boardCanEdit) return;
     const rect = event.currentTarget.getBoundingClientRect();
+    const point: [number, number] = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
+    if (boardTool === "text") {
+      const text = window.prompt("Enter a note for the smartboard:");
+      if (text?.trim()) {
+        setBoard(current => ({
+          ...current,
+          pages: current.pages.map(page => page.id === current.activePageId
+            ? { ...page, texts: [...(page.texts || []), { id: crypto.randomUUID(), text: text.trim().slice(0, 250), x: point[0], y: point[1], color: boardColor, fontSize: Math.max(14, boardWidth * 5) }] }
+            : page)
+        }));
+        markBoardChanged();
+      }
+      return;
+    }
     activeStrokeRef.current = {
-      id: crypto.randomUUID(), color: "#173b70", width: 3,
-      points: [[(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]]
+      id: crypto.randomUUID(),
+      color: boardColor,
+      width: boardWidth,
+      tool: boardTool,
+      points: [point]
     };
     event.currentTarget.setPointerCapture(event.pointerId);
+    drawSmartboardCanvas(event.currentTarget, board, activeStrokeRef.current);
   };
   const moveStroke = (event: PointerEvent<HTMLCanvasElement>) => {
     const stroke = activeStrokeRef.current;
     if (!stroke) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const next: [number, number] = [(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height];
-    const last = stroke.points[stroke.points.length - 1];
-    stroke.points.push(next);
-    const context = event.currentTarget.getContext("2d");
-    if (context) {
-      context.beginPath();
-      context.strokeStyle = stroke.color;
-      context.lineWidth = stroke.width;
-      context.lineCap = "round";
-      context.moveTo(last[0] * rect.width, last[1] * rect.height);
-      context.lineTo(next[0] * rect.width, next[1] * rect.height);
-      context.stroke();
-    }
+    stroke.points.push([(event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height]);
+    drawSmartboardCanvas(event.currentTarget, board, stroke);
   };
   const finishStroke = () => {
     if (!activeStrokeRef.current) return;
     const stroke = activeStrokeRef.current;
     activeStrokeRef.current = null;
+    setBoard(current => ({
+      ...current,
+      pages: current.pages.map(page => page.id === current.activePageId
+        ? { ...page, strokes: [...(page.strokes || []), stroke] }
+        : page)
+    }));
+    markBoardChanged();
+  };
+  const addBoardPage = () => {
+    if (!boardCanEdit) return;
     setBoard(current => {
-      const page = current.pages.find(item => item.id === current.activePageId) || current.pages[0];
-      return {
-        ...current,
-        pages: current.pages.map(item => item.id === page.id ? { ...item, strokes: [...item.strokes, stroke] } : item)
-      };
+      const page = { id: crypto.randomUUID(), title: "Page " + (current.pages.length + 1), strokes: [], texts: [] };
+      return { ...current, pages: [...current.pages, page], activePageId: page.id };
     });
-    boardRevisionRef.current += 1;
-    setBoardStatus("Unsaved changes");
+    markBoardChanged();
+  };
+  const undoBoard = () => {
+    if (!boardCanEdit) return;
+    setBoard(current => {
+      const page = current.pages.find(item => item.id === current.activePageId);
+      if (!page) return current;
+      if ((page.strokes || []).length) {
+        return { ...current, pages: current.pages.map(item => item.id === page.id ? { ...item, strokes: item.strokes.slice(0, -1) } : item) };
+      }
+      if ((page.texts || []).length) {
+        return { ...current, pages: current.pages.map(item => item.id === page.id ? { ...item, texts: (item.texts || []).slice(0, -1) } : item) };
+      }
+      return current;
+    });
+    markBoardChanged();
+  };
+  const clearBoardPage = () => {
+    if (!boardCanEdit) return;
+    setBoard(current => ({
+      ...current,
+      pages: current.pages.map(page => page.id === current.activePageId ? { ...page, strokes: [], texts: [] } : page)
+    }));
+    markBoardChanged();
+  };
+  const exportBoardImage = () => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const link = document.createElement("a");
+    link.href = canvas.toDataURL("image/png");
+    link.download = "clerkme-smartboard.png";
+    link.click();
   };
 
   useEffect(() => {
@@ -1145,7 +1332,64 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
   return (
     <section className="lecture-hall-workspace lhx-workspace" aria-label="ClerkMe Lecture Hall">
-      {!joinSession ? <>
+      {!joinSession ? selectedArchive ? <section className="lhx-archive-page">
+        <div className="lhx-archive-header">
+          <button type="button" className="lhx-back-button" onClick={() => { setSelectedArchive(null); setArchiveData(null); setArchiveError(""); }}>← Back to lectures</button>
+          <div>
+            <span className="lhx-eyebrow lhx-eyebrow-light">LECTURE ARCHIVE</span>
+            <h1>{selectedArchive.title}</h1>
+            <p>{lectureDate(selectedArchive.starts_at, selectedArchive.timezone)} · {selectedArchive.lecturer_name || "Lecturer"} · {selectedArchive.status === "cancelled" ? "Cancelled" : "Completed"}</p>
+          </div>
+        </div>
+        {archiveLoading ? <div className="lhx-empty"><span className="lhx-spinner"/><strong>Loading lecture archive…</strong></div> : <>
+          {archiveError && <div className="lhx-alert" role="alert">{archiveError}</div>}
+          <div className="lhx-archive-grid">
+            <section className="lhx-archive-panel">
+              <header><div><span className="lhx-eyebrow lhx-eyebrow-light">ATTENDANCE</span><h2>{archiveData?.isLecturer ? "Class register" : "Your attendance"}</h2><p>{archiveData?.isLecturer ? "Students who actually joined this lecture." : "Your recorded participation in this lecture."}</p></div><span className="lhx-autosave">{archiveData?.attendees.length || 0} {archiveData?.isLecturer ? "attendees" : "record"}</span></header>
+              {archiveData?.attendees.length ? <div className="lhx-archive-attendance">
+                {archiveData.attendees.map(person => <article key={person.user_id}>
+                  <span className="lhx-lecturer-avatar">{(person.full_name || "S").trim().slice(0,1).toUpperCase()}</span>
+                  <div><strong>{person.full_name}</strong><small>{person.participant_role === "presenter" ? "Lecturer" : "Student"} · {person.join_count || 0} {person.join_count === 1 ? "visit" : "visits"}</small></div>
+                  <div className="lhx-archive-duration"><strong>{durationLabel(Number(person.attended_seconds) || 0)}</strong><small>{person.first_joined_at ? "Joined " + new Date(person.first_joined_at * 1000).toLocaleString("en-GB") : "Not recorded"}</small></div>
+                </article>)}
+                {archiveData.isLecturer && <button type="button" className="lhx-button lhx-button-secondary" onClick={() => {
+                  const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+                  const rows = [
+                    ["Student","Role","Attendance minutes","Visits","First joined","Last joined"],
+                    ...archiveData.attendees.map(person => [person.full_name,person.participant_role === "presenter" ? "Lecturer" : "Student",Math.round((Number(person.attended_seconds)||0)/60),person.join_count,person.first_joined_at ? new Date(person.first_joined_at*1000).toISOString() : "",person.last_joined_at ? new Date(person.last_joined_at*1000).toISOString() : ""])
+                  ];
+                  const blob = new Blob(["\uFEFF" + rows.map(row => row.map(quote).join(",")).join("\r\n")], {type:"text/csv;charset=utf-8"});
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a"); link.href = url; link.download = "clerkme-lecture-attendance.csv"; link.click();
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}>Export attendance CSV</button>}
+              </div> : <p className="lhx-empty-inline">No completed attendance records are available for this lecture.</p>}
+            </section>
+            <section className="lhx-archive-panel lhx-archive-video-panel">
+              <header><div><span className="lhx-eyebrow lhx-eyebrow-light">LECTURE RECORDING</span><h2>Watch this lecture</h2><p>The recording is available only to the lecturer and students recorded as having attended.</p></div></header>
+              {archiveSegmentUrl ? <video className="lhx-archive-video" src={archiveSegmentUrl} controls playsInline preload="metadata"/> : archiveData?.recording?.driveCopyUrl ? <a className="lhx-button lhx-button-primary" href={archiveData.recording.driveCopyUrl} target="_blank" rel="noreferrer">Open saved recording</a> : <div className="lhx-archive-recording-empty"><Icon name="video"/><strong>{archiveData?.recording?.status === "uploading" || archiveData?.recording?.status === "processing" ? "Recording is still being processed" : archiveData?.recording?.status === "expired" ? "The recording has expired" : "No playable recording is available"}</strong><span>{archiveData?.recording?.status === "expired" ? "The temporary recording retention period has ended." : "Attendance remains available even when a recording was not saved."}</span></div>}
+              {(archiveData?.recording?.segments || []).filter(segment => segment.status === "ready" && segment.watchUrl).length > 1 && <div className="lhx-archive-segments">
+                <strong>Recording parts</strong>
+                {(archiveData?.recording?.segments || []).filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => <button key={segment.recordingId} type="button" className={archiveSegmentUrl === segment.watchUrl ? "is-active" : ""} onClick={() => setArchiveSegmentUrl(segment.watchUrl)}>Part {segment.segmentNumber}{segment.durationSeconds ? " · " + durationLabel(segment.durationSeconds) : ""}</button>)}
+              </div>}
+              {archiveData?.recording?.downloadUrl && <a className="lhx-archive-download" href={archiveData.recording.downloadUrl}>Download recording</a>}
+              {archiveData?.recording?.expiresAt && archiveData.recording.expiresAt * 1000 > Date.now() && <small className="lhx-archive-expiry">Temporary recording available until {new Date(archiveData.recording.expiresAt * 1000).toLocaleDateString("en-GB")}</small>}
+            </section>
+          </div>
+        </>}
+      </section> : <>
+        <div className="lhx-home-drawer-wrap">
+          <button type="button" className="lhx-home-drawer-trigger" aria-expanded={desktopDrawerOpen} aria-controls="lhx-home-drawer" onClick={() => setDesktopDrawerOpen(value => !value)}>
+            <span aria-hidden="true">☰</span> Lecture Hall menu
+          </button>
+          {desktopDrawerOpen && <nav className="lhx-home-drawer" id="lhx-home-drawer" aria-label="Lecture Hall navigation">
+            <button type="button" onClick={() => { setFilter("all"); setDesktopDrawerOpen(false); }}>All lectures</button>
+            <button type="button" onClick={() => { setFilter("live"); setDesktopDrawerOpen(false); }}>Live lectures</button>
+            <button type="button" onClick={() => { setFilter("upcoming"); setDesktopDrawerOpen(false); }}>Upcoming lectures</button>
+            <button type="button" onClick={() => { setFilter("past"); setDesktopDrawerOpen(false); }}>Past lectures</button>
+            <button type="button" onClick={() => { setCreateOpen(true); setDesktopDrawerOpen(false); }}>Create a lecture</button>
+          </nav>}
+        </div>
         <header className="lhx-hero">
           <div className="lhx-hero-copy">
             <span className="lhx-eyebrow">CLERKME · LIVE LEARNING</span>
@@ -1198,7 +1442,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <span className="lhx-lecturer-avatar">{(item.lecturer_name || "L").trim().slice(0, 1).toUpperCase()}</span>
                 <span className="lhx-lecturer-name">{item.lecturer_name || "Lecturer"}<small>{item.member_role === "presenter" ? "You are the lecturer" : "Classroom host"}</small></span>
                 {(item.status === "live" || item.status === "scheduled") && <button type="button" className="lhx-card-join" onClick={() => void joinLecture(item.id)} disabled={!providerReady || joinBusyId === item.id}>{joinBusyId === item.id ? "Opening…" : item.member_role === "presenter" ? "Start lecture" : "Join"} <Icon name="arrow"/></button>}
-                {(item.status === "ended" || item.status === "cancelled") && item.recording_url && <button type="button" className="lhx-card-join" onClick={() => setPlayback({ title: item.title, url: item.recording_url || "" })}>Watch recording <Icon name="arrow"/></button>}
+                {(item.status === "ended" || item.status === "cancelled") && <button type="button" className="lhx-card-join" onClick={() => void openArchive(item)} disabled={archiveLoading}>{archiveLoading ? "Opening…" : "View lecture history"} <Icon name="arrow"/></button>}
               </div>
               {item.member_role === "presenter" && item.visibility === "invite" && item.status !== "ended" && item.status !== "cancelled" && <button type="button" className="lhx-card-invite" onClick={() => void createInvite(item)}><Icon name="copy"/> Generate invitation link</button>}
             </article>)}
@@ -1238,16 +1482,62 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
             {activeTool === "notes" && <div className="lhx-notes-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">PERSONAL NOTES</span><h3>Lecture notes</h3><p>Capture important points as the class progresses.</p></div><span className="lhx-autosave">Saved on this device</span></div><textarea value={notes} onChange={event => setNotes(event.target.value)} maxLength={12000} placeholder={"Start writing your notes…\n\n• Key concepts\n• Clinical pearls\n• Questions to revisit"} aria-label="Private lecture notes"/></div>}
 
-            {activeTool === "board" && <div className="lhx-board-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">COLLABORATIVE TEACHING</span><h3>Shared whiteboard</h3><p>{boardCanEdit ? "Draw on the board. Your changes are saved and shared with the class." : "The lecturer controls who can write on the shared board."}</p></div><span className="lhx-autosave">{boardStatus}</span></div><div className="lhx-board-toolbar"><span>Pen · Navy</span><button type="button" className="lhx-button lhx-button-secondary" onClick={() => { if (!boardCanEdit) return; setBoard(current => ({ ...current, pages: current.pages.map(page => ({ ...page, strokes: [] })) })); boardRevisionRef.current += 1; setBoardStatus("Unsaved changes"); }} disabled={!boardCanEdit}>Clear board</button></div><canvas ref={canvasRef} className={"lhx-board-canvas" + (boardCanEdit ? " is-editable" : "")} onPointerDown={startStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke} aria-label="Shared whiteboard"/></div>}
+            {activeTool === "board" && <div className="lhx-board-panel">
+              <div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">COLLABORATIVE TEACHING</span><h3>Smartboard</h3><p>{boardCanEdit ? "Annotate, sketch, highlight and organise ideas across multiple pages. Changes are shared with this class." : "You are viewing the lecturer's shared smartboard."}</p></div><span className="lhx-autosave">{boardStatus}</span></div>
+              <div className="lhx-smartboard-toolbar">
+                <div className="lhx-smartboard-tools">
+                  <label className="lhx-smartboard-field"><span>Tool</span><select value={boardTool} disabled={!boardCanEdit} onChange={event => setBoardTool(event.target.value as BoardTool)}><option value="pen">✎ Pen</option><option value="highlighter">▰ Highlighter</option><option value="eraser">⌫ Eraser</option><option value="line">／ Line</option><option value="rectangle">▱ Rectangle</option><option value="circle">◯ Circle</option><option value="text">T Text</option></select></label>
+                  <label className="lhx-smartboard-field"><span>Colour</span><input type="color" value={boardColor} disabled={!boardCanEdit || boardTool === "eraser"} onChange={event => setBoardColor(event.target.value)} aria-label="Smartboard pen colour"/></label>
+                  <label className="lhx-smartboard-field lhx-width-field"><span>Thickness · {boardWidth}</span><input type="range" min="1" max="12" value={boardWidth} disabled={!boardCanEdit} onChange={event => setBoardWidth(Number(event.target.value))} aria-label="Stroke thickness"/></label>
+                  <label className="lhx-smartboard-field"><span>Paper</span><select value={board.background || "plain"} disabled={!boardCanEdit} onChange={event => { setBoard(current => ({ ...current, background: event.target.value as BoardData["background"] })); markBoardChanged(); }}><option value="plain">Plain</option><option value="grid">Grid</option><option value="lined">Ruled</option></select></label>
+                </div>
+                <div className="lhx-smartboard-actions">
+                  <label className="lhx-smartboard-field lhx-page-field"><span>Page</span><select value={board.activePageId} onChange={event => { setBoard(current => ({ ...current, activePageId: event.target.value })); markBoardChanged(); }} aria-label="Smartboard page">{board.pages.map((page, index) => <option key={page.id} value={page.id}>{page.title || "Page " + (index + 1)}</option>)}</select></label>
+                  {boardCanEdit && <button type="button" className="lhx-smartboard-action" onClick={addBoardPage}>＋ Page</button>}
+                  {boardCanEdit && <button type="button" className="lhx-smartboard-action" onClick={undoBoard}>↶ Undo</button>}
+                  {boardCanEdit && <button type="button" className="lhx-smartboard-action is-danger" onClick={clearBoardPage}>Clear</button>}
+                  <button type="button" className="lhx-smartboard-action" onClick={exportBoardImage}>↓ Export</button>
+                </div>
+              </div>
+              <canvas ref={canvasRef} className={"lhx-board-canvas" + (boardCanEdit ? " is-editable" : "")} onPointerDown={startStroke} onPointerMove={moveStroke} onPointerUp={finishStroke} onPointerCancel={finishStroke} aria-label="Shared smartboard canvas"/>
+              <p className="lhx-smartboard-hint">{boardCanEdit ? "Tip: choose Text, then tap the canvas to place a note. Use shapes for diagrams and the eraser to remove marks." : "This board is read-only for your account."}</p>
+            </div>}
 
             {activeTool === "quiz" && <div className="lhx-quiz-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">ACTIVE RECALL</span><h3>Live knowledge check</h3><p>Launch a question or answer the lecturer's active quiz.</p></div>{quiz && <span className="lhx-status-pill is-live"><i/> Quiz available</span>}</div>
-              {joinSession.role === "presenter" && <form className="lhx-quiz-create" onSubmit={createQuiz}><h4>Launch a quiz</h4><label>Quiz title<input value={quizTitle} onChange={event => setQuizTitle(event.target.value)} required maxLength={100}/></label><label>Question<textarea value={quizPrompt} onChange={event => setQuizPrompt(event.target.value)} required minLength={5} maxLength={800} placeholder="Write a single-best-answer question…"/></label><div className="lhx-options-grid">{quizOptions.map((value, index) => <label key={index}>Option {String.fromCharCode(65 + index)}<input value={value} onChange={event => setQuizOptions(current => current.map((item, i) => i === index ? event.target.value : item))} maxLength={240}/></label>)}</div><div className="lhx-quiz-config"><label>Correct option<select value={quizCorrect} onChange={event => setQuizCorrect(event.target.value)}>{quizOptions.map((_, index) => <option key={index} value={index}>{String.fromCharCode(65 + index)}</option>)}</select></label><label>Duration<select value={quizDuration} onChange={event => setQuizDuration(event.target.value)}><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label><button type="submit" className="lhx-button lhx-button-primary" disabled={quizBusy || !quizPrompt.trim() || quizOptions.filter(item => item.trim()).length < 2}>{quizBusy ? "Launching…" : "Launch to class"}</button></div></form>}
-              <div className="lhx-active-quiz">{quizLoading ? <p>Checking for a live quiz…</p> : !quiz ? <p>No active quiz yet. The lecturer can launch one at any time.</p> : <><div className="lhx-quiz-meta"><strong>{quiz.title}</strong><span>{Math.max(0, Math.ceil((quiz.endsAt - Date.now() / 1000) / 60))} min left</span></div>{quiz.questions.map((question, index) => <fieldset key={question.id}><legend>Question {index + 1}: {question.prompt}</legend>{question.options.map(option => <label key={option.id} className={quizAnswers[question.id] === option.id ? "is-picked" : ""}><input type="radio" name={question.id} value={option.id} checked={quizAnswers[question.id] === option.id} disabled={quiz.submitted || quiz.expired || joinSession.role === "presenter"} onChange={() => setQuizAnswers(current => ({ ...current, [question.id]: option.id }))}/>{option.text}</label>)}</fieldset>)}{quiz.result ? <strong className="lhx-quiz-result">Your score: {quiz.result.score} / {quiz.result.total}</strong> : quiz.expired ? <p>This quiz has closed.</p> : joinSession.role === "viewer" ? <button type="button" className="lhx-button lhx-button-primary" disabled={quizBusy || !Object.keys(quizAnswers).length} onClick={() => void submitQuiz()}>{quizBusy ? "Submitting…" : "Submit answers"}</button> : <p className="lhx-quiz-note">The answer key remains private until students submit.</p>}</>}</div>
+              {joinSession.role === "presenter" && <div className="lhx-quiz-builder">
+                <div className="lhx-quiz-mode-tabs" role="group" aria-label="Quiz creation method">
+                  <button type="button" className={quizCreatorMode === "ai" ? "is-active" : ""} onClick={() => setQuizCreatorMode("ai")}>✦ Generate with AI</button>
+                  <button type="button" className={quizCreatorMode === "manual" ? "is-active" : ""} onClick={() => setQuizCreatorMode("manual")}>Write one manually</button>
+                </div>
+                <form className="lhx-quiz-create" onSubmit={createQuiz}>
+                  <h4>{quizCreatorMode === "ai" ? "AI quiz generator" : "Manual single-question quiz"}</h4>
+                  <label>Quiz title<input value={quizTitle} onChange={event => setQuizTitle(event.target.value)} required maxLength={100} placeholder="e.g. Paediatric respiratory disorders"/></label>
+                  {quizCreatorMode === "ai" ? <>
+                    <label>Topic or lecture title<input value={quizTopic} onChange={event => setQuizTopic(event.target.value)} maxLength={160} placeholder="e.g. Bronchial asthma in children"/></label>
+                    <label>Type lecture notes or teaching content<textarea className="lhx-ai-source-text" value={quizSourceText} onChange={event => setQuizSourceText(event.target.value)} maxLength={65000} placeholder="Paste your lecture notes, key learning points or the text you want the AI to use…"/></label>
+                    <div className="lhx-quiz-upload">
+                      <label>Or upload lecture material<input type="file" accept={STUDY_FILE_ACCEPT} onChange={event => setQuizSourceFile(event.target.files?.[0] || null)}/></label>
+                      {quizSourceFile && <div className="lhx-quiz-file"><span>📄 {quizSourceFile.name}</span><button type="button" onClick={() => setQuizSourceFile(null)}>Remove</button></div>}
+                      <small>Supports PDF, PowerPoint, Word, spreadsheets, text files and scanned pages. ClerkMe extracts the content before generating questions.</small>
+                    </div>
+                    <div className="lhx-quiz-ai-config">
+                      <label>Number of questions<input type="number" min="1" max="30" step="1" value={quizQuestionCount} onChange={event => setQuizQuestionCount(event.target.value)} required/></label>
+                      <label>Difficulty<select value={quizDifficulty} onChange={event => setQuizDifficulty(event.target.value)}><option value="mixed">Mixed level</option><option value="foundational">Foundational</option><option value="intermediate">Intermediate</option><option value="challenging">Challenging</option></select></label>
+                    </div>
+                  </> : <>
+                    <label>Question<textarea value={quizPrompt} onChange={event => setQuizPrompt(event.target.value)} required minLength={5} maxLength={800} placeholder="Write a single-best-answer question…"/></label>
+                    <div className="lhx-options-grid">{quizOptions.map((value, index) => <label key={index}>Option {String.fromCharCode(65 + index)}<input value={value} onChange={event => setQuizOptions(current => current.map((item, i) => i === index ? event.target.value : item))} maxLength={240}/></label>)}</div>
+                    <label>Correct option<select value={quizCorrect} onChange={event => setQuizCorrect(event.target.value)}>{quizOptions.map((_, index) => <option key={index} value={index}>{String.fromCharCode(65 + index)}</option>)}</select></label>
+                  </>}
+                  <div className="lhx-quiz-config"><label>Time limit<select value={quizDuration} onChange={event => setQuizDuration(event.target.value)}><option value="3">3 minutes</option><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option></select></label><button type="submit" className="lhx-button lhx-button-primary" disabled={quizBusy || (quizCreatorMode === "ai" ? Number(quizQuestionCount) < 1 || Number(quizQuestionCount) > 30 || (!quizSourceFile && quizSourceText.trim().length < 20) : !quizPrompt.trim() || quizOptions.filter(item => item.trim()).length < 2)}>{quizBusy ? quizSourceBusy ? "Reading material…" : quizCreatorMode === "ai" ? "Generating questions…" : "Launching…" : quizCreatorMode === "ai" ? "Generate and launch quiz" : "Launch manual quiz"}</button></div>
+                </form>
+              </div>}
+              <div className="lhx-active-quiz">{quizLoading ? <p>Checking for a live quiz…</p> : !quiz ? <p>No active quiz yet. The lecturer can launch one at any time.</p> : <><div className="lhx-quiz-meta"><strong>{quiz.title}</strong><span>{Math.max(0, Math.ceil((quiz.endsAt - Date.now() / 1000) / 60))} min left</span></div>{quiz.questions.map((question, index) => <fieldset key={question.id}><legend>Question {index + 1}: {question.prompt}</legend>{question.options.map(option => <label key={option.id} className={quizAnswers[question.id] === option.id ? "is-picked" : ""}><input type="radio" name={question.id} value={option.id} checked={quizAnswers[question.id] === option.id} disabled={quiz.submitted || quiz.expired || joinSession.role === "presenter"} onChange={() => setQuizAnswers(current => ({ ...current, [question.id]: option.id }))}/>{option.text}</label>)}</fieldset>)}{quiz.result ? <strong className="lhx-quiz-result">Your score: {quiz.result.score} / {quiz.result.total} <span>({quiz.result.total ? Math.round((quiz.result.score / quiz.result.total) * 100) : 0}%)</span></strong> : quiz.expired ? <p>This quiz has closed.</p> : joinSession.role === "viewer" ? <button type="button" className="lhx-button lhx-button-primary" disabled={quizBusy || !Object.keys(quizAnswers).length} onClick={() => void submitQuiz()}>{quizBusy ? "Submitting…" : "Submit answers"}</button> : <p className="lhx-quiz-note">The answer key remains private until students submit.</p>}</>}</div>
             </div>}
 
             {activeTool === "questions" && <div className="lhx-questions-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">CLASS DISCUSSION</span><h3>Questions &amp; answers</h3><p>Students can send questions without interrupting the lecturer.</p></div><button type="button" className="lhx-button lhx-button-secondary" onClick={() => void loadQuestions()}>Refresh</button></div>{joinSession.role === "viewer" && <form className="lhx-ask-form" onSubmit={sendQuestion}><input value={questionDraft} onChange={event => setQuestionDraft(event.target.value)} maxLength={500} placeholder="Ask the lecturer a question…" required minLength={4}/><button type="submit" className="lhx-button lhx-button-primary" disabled={questionBusy || questionDraft.trim().length < 4}>{questionBusy ? "Sending…" : "Send question"}</button></form>}<div className="lhx-question-list">{questions.length ? questions.map(item => <article key={item.id}><div><strong>{item.display_name}</strong><span className={"lhx-question-state is-" + item.status}>{item.status}</span></div><p>{item.question}</p>{joinSession.role === "presenter" && item.status === "open" && <footer><button type="button" onClick={() => void moderateQuestion(item, "answered")}>Mark answered</button><button type="button" onClick={() => void moderateQuestion(item, "dismissed")}>Dismiss</button></footer>}</article>) : <p className="lhx-empty-inline">No questions have been sent yet.</p>}</div></div>}
 
-            {activeTool === "people" && <div className="lhx-people-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">CLASS REGISTER</span><h3>Attendance</h3><p>{joinSession.role === "presenter" ? "Track who has joined and export the attendance record." : "Open People in the meeting controls to see who is in the room."}</p></div>{joinSession.role === "presenter" && <div className="lhx-people-actions"><button type="button" className="lhx-button lhx-button-secondary" onClick={() => void loadAttendance()} disabled={attendeesLoading}>Refresh</button><button type="button" className="lhx-button lhx-button-secondary" onClick={exportAttendance} disabled={!attendees.length}>Export CSV</button></div>}</div>{joinSession.role === "presenter" ? attendeesLoading ? <p>Loading attendance…</p> : <div className="lhx-attendance-list">{attendees.map(person => <div key={person.user_id}><span className="lhx-lecturer-avatar">{(person.full_name || "S").slice(0, 1).toUpperCase()}</span><span><strong>{person.full_name}</strong><small>{person.participant_role === "presenter" ? "Lecturer" : "Student"} · {person.join_count} {person.join_count === 1 ? "visit" : "visits"}</small></span><span>{person.active_since ? "In room" : "Away"}</span><small>{durationLabel(Number(person.attended_seconds) || 0)}</small></div>)}</div> : <p className="lhx-empty-inline">Use the People control in the meeting toolbar to view participants.</p>}</div>}
+            {activeTool === "people" && <div className="lhx-people-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">CLASS REGISTER</span><h3>Attendance</h3><p>{attendanceIsLecturer ? "Track the class register and export attendance." : "Your attendance record for this lecture."}</p></div>{attendanceIsLecturer && <div className="lhx-people-actions"><button type="button" className="lhx-button lhx-button-secondary" onClick={() => void loadAttendance()} disabled={attendeesLoading}>Refresh</button><button type="button" className="lhx-button lhx-button-secondary" onClick={exportAttendance} disabled={!attendees.length}>Export CSV</button></div>}</div>{attendeesLoading ? <p>Loading attendance…</p> : attendees.length ? <div className="lhx-attendance-list">{attendees.map(person => <div key={person.user_id}><span className="lhx-lecturer-avatar">{(person.full_name || "S").slice(0, 1).toUpperCase()}</span><span><strong>{person.full_name}</strong><small>{person.participant_role === "presenter" ? "Lecturer" : "Student"} · {person.join_count} {person.join_count === 1 ? "visit" : "visits"}</small></span><span>{attendanceIsLecturer ? (person.active_since ? "In room" : "Away") : "Attendance recorded"}</span><small>{durationLabel(Number(person.attended_seconds) || 0)}</small></div>)}</div> : <p className="lhx-empty-inline">{attendanceIsLecturer ? "No student attendance has been recorded yet." : "Your attendance has not yet been recorded."}</p>}</div>}
           </div>
         </section>}
       </div>}

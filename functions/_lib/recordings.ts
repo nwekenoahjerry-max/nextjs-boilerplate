@@ -50,7 +50,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
   if (isResponse(user)) return user;
   const row = await getRecordingRow(context, user, type, id);
   if (!row) return json({ error: "The recording could not be found." }, 404);
-  if (!row.is_member) return json({ error: "You do not have access to this recording." }, 403);
+  if (!row.is_member || (type === "lecture" && !row.has_attended)) return json({ error: "Only the lecturer and students who actually attended this lecture can access its recording." }, 403);
 
   const now = Math.floor(Date.now() / 1000);
   const expired = Boolean(row.recording_expires_at && row.recording_expires_at <= now);
@@ -97,7 +97,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       downloadUrl: segmentUrl ? segmentUrl + "&download=1" : "",
       expiresAt: segment.recording_expires_at,
       driveCopyStatus: segment.my_drive_status || "not_requested",
-      driveCopyUrl: segment.my_drive_url || "",
+      driveCopyUrl: row.has_attended ? segment.my_drive_url || "" : "",
       driveCopyError: segment.my_drive_error || "",
       hostDriveStatus: segment.owner_drive_status || "not_connected",
       hostDriveUrl: segment.owner_drive_url || "",
@@ -105,11 +105,13 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
     };
   });
   const readySegments = segments.filter(segment => segment.status === "ready" && segment.watchUrl);
+  const legacySharedLinkAvailable = !row.recording_r2_key
+    && !row.recording_file_id
+    && (row.owner_id === user.id || row.legacy_shared);
   const watchUrl = row.has_attended
-    ? readySegments[0]?.watchUrl || (r2Available || hostDriveAvailable ? baseUrl : null)
-    : !row.recording_r2_key && !row.recording_file_id && (row.owner_id === user.id || row.legacy_shared)
-      ? row.recording_web_view_link
-      : null;
+    ? readySegments[0]?.watchUrl
+      || (r2Available || hostDriveAvailable ? baseUrl : legacySharedLinkAvailable ? row.recording_web_view_link : null)
+    : type === "study_room" && legacySharedLinkAvailable ? row.recording_web_view_link : null;
   const downloadUrl = readySegments[0]?.downloadUrl || (watchUrl && (r2Available || hostDriveAvailable) ? baseUrl + "?download=1" : null);
 
   const allSegmentsSavedToHostDrive = segments.length > 0
@@ -136,7 +138,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
       downloadUrl,
       expiresAt: hostDriveAvailable ? null : row.recording_expires_at,
       driveCopyStatus: latestUserCopy?.driveCopyStatus || copy?.status || "not_requested",
-      driveCopyUrl: latestUserCopy?.driveCopyUrl || copy?.drive_web_view_link || null,
+      driveCopyUrl: row.has_attended ? latestUserCopy?.driveCopyUrl || copy?.drive_web_view_link || null : null,
       driveCopyError: latestUserCopy?.driveCopyError || copy?.error || null,
       hostDriveSaved: hostDriveAvailable || allSegmentsSavedToHostDrive,
       hostDriveStatus: row.owner_id === user.id ? (hostDriveAvailable ? "completed" : hostDriveStatus) : null,
