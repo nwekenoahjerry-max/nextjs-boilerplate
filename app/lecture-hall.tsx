@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { friendlyMeetingError, loadRealtimeKit } from "./study-rooms";
+import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
 import "./lecture-hall.css";
 
 type LectureSession = {
@@ -91,9 +92,17 @@ type Attendee = {
   join_count: number;
   active_since: number | null;
 };
-type BoardStroke = { id: string; color: string; width: number; points: [number, number][] };
-type BoardData = { pages: { id: string; title: string; strokes: BoardStroke[] }[]; activePageId: string; writers?: string[] };
-const EMPTY_BOARD: BoardData = { pages: [{ id: "page-1", title: "Page 1", strokes: [] }], activePageId: "page-1" };
+type BoardTool = "pen" | "highlighter" | "eraser" | "line" | "rectangle" | "circle" | "text";
+type BoardStroke = { id: string; color: string; width: number; tool?: BoardTool; points: [number, number][] };
+type BoardText = { id: string; text: string; x: number; y: number; color: string; fontSize: number };
+type BoardPage = { id: string; title: string; strokes: BoardStroke[]; texts?: BoardText[] };
+type BoardData = { pages: BoardPage[]; activePageId: string; writers?: string[]; background?: "plain" | "grid" | "lined" };
+type ArchiveRecording = {
+  status: string; fileName?: string; watchUrl?: string | null; downloadUrl?: string | null; driveCopyUrl?: string | null;
+  segments?: Array<{ recordingId: string; segmentNumber: number; status: string; fileName: string; durationSeconds: number | null; watchUrl: string; downloadUrl: string; expiresAt: number | null }>;
+};
+type ArchiveData = { attendees: Attendee[]; isLecturer: boolean; recording: ArchiveRecording | null };
+const EMPTY_BOARD: BoardData = { pages: [{ id: "page-1", title: "Page 1", strokes: [], texts: [] }], activePageId: "page-1", background: "grid" };
 
 function jsonHeaders() {
   return { Accept: "application/json", "Content-Type": "application/json" };
@@ -193,6 +202,12 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [inviteTitle, setInviteTitle] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [playback, setPlayback] = useState<{ title: string; url: string } | null>(null);
+  const [desktopDrawerOpen, setDesktopDrawerOpen] = useState(false);
+  const [selectedArchive, setSelectedArchive] = useState<LectureSession | null>(null);
+  const [archiveData, setArchiveData] = useState<ArchiveData | null>(null);
+  const [archiveLoading, setArchiveLoading] = useState(false);
+  const [archiveError, setArchiveError] = useState("");
+  const [archiveSegmentUrl, setArchiveSegmentUrl] = useState("");
 
   const [activeTool, setActiveTool] = useState<"overview" | "notes" | "board" | "quiz" | "questions" | "people">("overview");
   const [notes, setNotes] = useState("");
@@ -203,6 +218,13 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [quizOptions, setQuizOptions] = useState(["", "", "", ""]);
   const [quizCorrect, setQuizCorrect] = useState("0");
   const [quizDuration, setQuizDuration] = useState("5");
+  const [quizCreatorMode, setQuizCreatorMode] = useState<"ai" | "manual">("ai");
+  const [quizTopic, setQuizTopic] = useState("");
+  const [quizSourceText, setQuizSourceText] = useState("");
+  const [quizSourceFile, setQuizSourceFile] = useState<File | null>(null);
+  const [quizQuestionCount, setQuizQuestionCount] = useState("10");
+  const [quizDifficulty, setQuizDifficulty] = useState("mixed");
+  const [quizSourceBusy, setQuizSourceBusy] = useState(false);
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
   const [quizBusy, setQuizBusy] = useState(false);
   const [questions, setQuestions] = useState<LectureQuestion[]>([]);
@@ -210,7 +232,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questionBusy, setQuestionBusy] = useState(false);
   const [attendees, setAttendees] = useState<Attendee[]>([]);
   const [attendeesLoading, setAttendeesLoading] = useState(false);
+  const [attendanceIsLecturer, setAttendanceIsLecturer] = useState(false);
   const [board, setBoard] = useState<BoardData>(EMPTY_BOARD);
+  const [boardTool, setBoardTool] = useState<BoardTool>("pen");
+  const [boardColor, setBoardColor] = useState("#173b70");
+  const [boardWidth, setBoardWidth] = useState(3);
   const [boardCanEdit, setBoardCanEdit] = useState(false);
   const [boardStatus, setBoardStatus] = useState("Saved");
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
