@@ -43,11 +43,23 @@ type MeetingLike = {
     roomState?: string;
     videoEnabled?: boolean;
     enableVideo?: () => Promise<unknown> | unknown;
+    userId?: string;
+    screenShareEnabled?: boolean;
+    enableScreenShare?: () => Promise<unknown> | unknown;
+    disableScreenShare?: () => Promise<unknown> | unknown;
+    setVideoMiddlewareGlobalConfig?: (config: { disablePerFrameCanvasRendering?: boolean }) => Promise<unknown> | unknown;
+    addVideoMiddleware?: (middleware: unknown) => Promise<unknown> | unknown;
+    removeVideoMiddleware?: () => Promise<unknown> | unknown;
     setName?: (name: string) => Promise<unknown> | unknown;
     addListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
     removeListener?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    on?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
-    off?: (event: "roomJoined" | "roomLeft", handler: (payload?: { state?: string }) => void) => void;
+    on?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string }) => void) => void;
+    off?: (event: "roomJoined" | "roomLeft" | "screenShareUpdate", handler: (payload?: { state?: string }) => void) => void;
+  };
+  participants?: {
+    broadcastMessage?: (type: string, payload: unknown) => void;
+    on?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { action?: string; lecturerName?: string } }) => void) => void;
+    off?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { action?: string; lecturerName?: string } }) => void) => void;
   };
   meta?: {
     socketState?: string | { state?: string };
@@ -220,6 +232,27 @@ function lectureDate(timestamp: number, timezone = "Africa/Lagos") {
 function durationLabel(seconds: number) {
   const mins = Math.max(0, Math.floor(seconds / 60));
   return mins < 60 ? mins + " min" : Math.floor(mins / 60) + " hr " + (mins % 60) + " min";
+}
+
+type LectureHallVideoBackgroundProcessor = {
+  createStaticBackgroundVideoMiddleware: (imageUrl: string) => Promise<unknown>;
+  createBackgroundBlurVideoMiddleware: (blurStrength?: number) => Promise<unknown>;
+};
+type LectureHallVideoBackgroundModule = {
+  isSupported: () => boolean;
+  init: (options: { meeting: MeetingLike }) => Promise<LectureHallVideoBackgroundProcessor>;
+};
+let lectureHallBackgroundModulePromise: Promise<LectureHallVideoBackgroundModule> | null = null;
+function loadLectureHallBackgroundModule(): Promise<LectureHallVideoBackgroundModule> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Video backgrounds are only available in a browser."));
+  if (lectureHallBackgroundModulePromise) return lectureHallBackgroundModulePromise;
+  lectureHallBackgroundModulePromise = import("@cloudflare/realtimekit-virtual-background")
+    .then(module => (module.default || module) as LectureHallVideoBackgroundModule)
+    .catch(error => {
+      lectureHallBackgroundModulePromise = null;
+      throw error instanceof Error ? error : new Error("The video background engine could not be loaded.");
+    });
+  return lectureHallBackgroundModulePromise;
 }
 
 function Icon({ name }: { name: "video" | "mic" | "people" | "chat" | "share" | "record" | "leave" | "calendar" | "refresh" | "copy" | "search" | "board" | "notes" | "quiz" | "question" | "shield" | "expand" | "close" | "arrow" }) {
@@ -995,7 +1028,6 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           '</header>',
           '<main class="lhx-video-stage" aria-label="Live video meeting">',
             '<rtk-stage class="lhx-rtk-stage"><rtk-grid></rtk-grid><rtk-sidebar class="lhx-rtk-sidebar" style="display:none"></rtk-sidebar></rtk-stage>',
-            '<img class="lhx-video-watermark" src="/clerkme-mark-navy.svg" alt="ClerkMe" decoding="async"/>',
           '</main>',
           '<nav class="lhx-controlbar" aria-label="Meeting controls">',
             '<div class="lhx-control-group lhx-device-controls">',
@@ -1006,8 +1038,10 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
             '</div>',
             '<div class="lhx-control-row">',
               '<div class="lhx-control-group lhx-action-controls">',
-                '<div class="lhx-control-item"><rtk-screen-share-toggle size="lg" variant="button" title="Share screen" aria-label="Share screen"></rtk-screen-share-toggle><span>Share</span></div>',
+                '<div class="lhx-control-item lhx-share-item"><button type="button" class="lhx-share-button" data-lhx-share aria-label="Share screen" aria-pressed="false" title="Share your screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 8v6M9.5 10.5 12 8l2.5 2.5"/></svg></button><span>Share</span></div>',
                 joinSession.role === "presenter" ? '<button type="button" class="lhx-record-control" data-lhx-record><span class="lhx-record-dot"></span><span data-lhx-record-label>Record</span></button>' : '',
+                '<button type="button" class="lhx-more-trigger" data-lhx-more aria-haspopup="dialog" aria-expanded="false" aria-label="More lecture settings" title="More lecture settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg><span>More</span></button>',
+                '<div class="lhx-more-menu" data-lhx-more-menu role="dialog" aria-label="More lecture settings" hidden></div>',
               '</div>',
               '<div class="lhx-control-group lhx-exit-controls">',
                 joinSession.role === "presenter"
