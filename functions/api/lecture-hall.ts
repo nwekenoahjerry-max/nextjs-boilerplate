@@ -67,7 +67,9 @@ export const onRequestGet = async (context: AppContext) => {
     FROM lecture_sessions s
     JOIN student_profiles p ON p.id = s.owner_id
     WHERE s.owner_id = ? OR EXISTS (
-      SELECT 1 FROM lecture_attendance mine WHERE mine.lecture_id = s.id AND mine.user_id = ?
+      SELECT 1 FROM lecture_attendance mine
+      WHERE mine.lecture_id = s.id AND mine.user_id = ?
+        AND (s.status IN ('scheduled','live') OR mine.first_joined_at IS NOT NULL)
     ) OR (s.visibility = 'public' AND s.status IN ('scheduled','live'))
     ORDER BY CASE s.status WHEN 'live' THEN 0 WHEN 'scheduled' THEN 1 ELSE 2 END, s.starts_at DESC
     LIMIT 80
