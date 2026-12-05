@@ -456,13 +456,13 @@ function PublicLanding() {
         <details className="cm2-mobile-menu">
           <summary aria-label="Open navigation menu"><span/><span/><span/></summary>
           <nav aria-label="Mobile navigation">
-            <a href="#study-tools">Study & revise</a>
-            <a href="#clinical-skills">Clinical skills</a>
-            <a href="#live-learning">Study Room & Lecture Hall</a>
-            <a href="#clinical-pharmacy">Clinical Pharmacy</a>
-            <a href="#how-it-works">How ClerkMe works</a>
-            <a href="/login/?mode=signin&v=email-auth-2">Sign in</a>
-            <a href="/login/?mode=signup&v=email-auth-2">Create an account</a>
+            <a href="#study-tools" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Study & revise</a>
+            <a href="#clinical-skills" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Clinical skills</a>
+            <a href="#live-learning" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Study Room & Lecture Hall</a>
+            <a href="#clinical-pharmacy" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Clinical Pharmacy</a>
+            <a href="#how-it-works" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>How ClerkMe works</a>
+            <a href="/login/?mode=signin&v=email-auth-2" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Sign in</a>
+            <a href="/login/?mode=signup&v=email-auth-2" onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}>Create an account</a>
           </nav>
         </details>
       </header>
