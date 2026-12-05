@@ -50,7 +50,7 @@ export async function getRecordingStatus(context: AppContext, type: RecordingTyp
   if (isResponse(user)) return user;
   const row = await getRecordingRow(context, user, type, id);
   if (!row) return json({ error: "The recording could not be found." }, 404);
-  if (!row.is_member) return json({ error: "You do not have access to this recording." }, 403);
+  if (!row.is_member || (type === "lecture" && !row.has_attended)) return json({ error: "Only the lecturer and students who actually attended this lecture can access its recording." }, 403);
 
   const now = Math.floor(Date.now() / 1000);
   const expired = Boolean(row.recording_expires_at && row.recording_expires_at <= now);
