@@ -678,7 +678,7 @@
   min-width:49px;min-height:42px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;gap:3px;padding:3px 7px;
   border:1px solid transparent;border-radius:10px;background:transparent;
-  color:#cbd8e7;cursor:pointer;font:700 9px/1.1 inherit;
+  color:#cbd8e7;cursor:pointer;font-family:inherit;font-size:9px;line-height:1.1;font-weight:700;
 }
 .lhx-more-trigger svg{width:19px;height:19px;fill:currentColor}
 .lhx-more-trigger[aria-expanded=true]{border-color:#ffffff36;background:#ffffff18;color:#fff}
@@ -697,7 +697,7 @@
 .lhx-more-action{
   width:100%;min-height:42px;display:flex;align-items:center;gap:10px;
   padding:7px 8px;border:0;border-radius:9px;background:transparent;
-  color:#e2ebf5;text-align:left;font:650 11px/1.35 inherit;cursor:pointer;
+  color:#e2ebf5;text-align:left;font-family:inherit;font-size:11px;line-height:1.35;font-weight:650;cursor:pointer;
 }
 .lhx-more-action:hover{background:#ffffff12}
 .lhx-more-action-icon{width:31px;height:31px;flex:0 0 auto;display:grid;place-items:center;border:1px solid #ffffff1b;border-radius:8px;background:#ffffff0b;color:#c5d8ef}
@@ -708,7 +708,7 @@
 .lhx-background-choice,.lhx-more-secondary-action{
   min-height:33px;padding:0 10px;border:1px solid #ffffff28;
   border-radius:8px;background:#ffffff0b;color:#dbe7f4;
-  font:650 9px/1.2 inherit;cursor:pointer;
+  font-family:inherit;font-size:9px;line-height:1.2;font-weight:650;cursor:pointer;
 }
 .lhx-background-choice:hover,.lhx-more-secondary-action:hover{border-color:#8aaed5;background:#ffffff18}
 .lhx-background-choice:disabled,.lhx-more-secondary-action:disabled{opacity:.5;cursor:wait}
@@ -718,7 +718,8 @@
 .lhx-writer-identity{min-width:0;display:grid;gap:3px}
 .lhx-writer-identity strong{overflow:hidden;color:#eaf1f9;font-size:10px;text-overflow:ellipsis;white-space:nowrap}
 .lhx-writer-identity small{color:#a9bbcf;font-size:8px}
-.lhx-writer-access-button{min-height:31px;flex:0 0 auto;padding:0 9px;border:1px solid #6f94bd66;border-radius:7px;background:#26486e;color:#f1f6fc;font-size:8px;font-weight:750;cursor:pointer}
+.lhx-writer-access-button{min-height:31px;display:flex;align-items:center;justify-content:center;gap:5px;flex:0 0 auto;padding:0 9px;border:1px solid #6f94bd66;border-radius:7px;background:#26486e;color:#f1f6fc;font-size:8px;font-weight:750;cursor:pointer}
+.lhx-writer-access-button svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .lhx-writer-access-button:hover{background:#315d8b}
 .lhx-writer-access-button:disabled{opacity:.5;cursor:wait}
 @media(max-width:760px){
