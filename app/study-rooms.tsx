@@ -1611,7 +1611,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
           '</div>',
           '<span class="study-rooms-rtk-live-indicator"><i aria-hidden="true"></i> LIVE SESSION</span>',
           '<div class="study-rooms-rtk-view-actions" aria-label="Meeting display controls">',
-            '<button type="button" class="study-rooms-workspace-menu" data-clerkme-workspace-menu aria-label="Open ClerkMe Home and workspaces" title="Open ClerkMe Home and workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>',
+            '<button type="button" class="study-rooms-workspace-menu" data-clerkme-workspace-menu aria-haspopup="dialog" aria-label="Open ClerkMe Home and workspaces" title="Open ClerkMe Home and workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>',
             '<button type="button" id="clerkme-rtk-fullscreen" class="study-rooms-fullscreen-button" title="Expand meeting" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><span>Full screen</span></button>',
           '</div>',
         '</div>',
