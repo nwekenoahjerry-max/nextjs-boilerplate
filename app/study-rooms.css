@@ -7200,12 +7200,18 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
 
 /* Reserve a dedicated strip for ClerkMe's standard phone navigation while
    keeping the live Study Room video and meeting controls fully usable.
-   Fullscreen remains edge-to-edge; the in-room menu button opens the app drawer. */
-@media(max-width:760px){
+   Compact landscape phones use the same dock as portrait phones. Fullscreen
+   remains edge-to-edge; the in-room menu opens the ClerkMe workspace drawer. */
+@media(max-width:760px), (max-width:950px) and (max-height:520px){
   .study-rooms-live-shell:not(:fullscreen){
     inset:0 0 calc(82px + env(safe-area-inset-bottom)) 0!important;
     width:100vw!important;
     height:auto!important;
     min-height:0!important;
+  }
+}
+@media(max-width:950px) and (max-height:520px){
+  .study-rooms-live-shell:not(:fullscreen){
+    padding-bottom:5px!important;
   }
 }
