@@ -419,8 +419,8 @@ function PublicLanding() {
     {
       icon: "video",
       title: "Study Room",
-      description: "Meet classmates in a shared online study space. Use camera and microphone tools, screen sharing, whiteboard collaboration and in-call communication to work through difficult topics together.",
-      features: ["Peer study sessions", "Shared whiteboard", "Screen sharing & in-call chat"],
+      description: "Meet classmates in a shared online study space. Use camera and microphone tools, screen sharing where supported, shared whiteboard collaboration and in-call communication to work through difficult topics together.",
+      features: ["Peer study sessions", "Shared whiteboard", "Screen sharing (supported browsers) & in-call chat"],
       tag: "LEARN TOGETHER",
     },
     {
