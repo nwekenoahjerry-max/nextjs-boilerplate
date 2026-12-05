@@ -43,7 +43,7 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
       if (url.protocol === "https:" || url.protocol === "http:") {
         parsed.url = url.toString();
         parsed.domain = url.hostname;
-        const hostname = url.hostname.toLowerCase().replace(/^www\\./, "");
+        const hostname = url.hostname.toLowerCase().replace(/^www\./, "");
         parsed.isGs1Resolver = hostname === "id.gs1.org" || hostname.endsWith(".gs1.org");
         parsed.isVerifyNg = hostname === "verifyng.org" || hostname.endsWith(".verifyng.org");
         const path = url.pathname.split("/").filter(Boolean);
@@ -57,8 +57,8 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
         }
         parsed.isGs1DigitalLink = parsed.isGs1Resolver && Boolean(parsed.gtin);
         if (parsed.isVerifyNg) {
-          const tokenInPath = path.find(segment => /^\\d{12}$/.test(segment));
-          const tokenInQuery = ["code", "token", "id", "serial"].map(key => url.searchParams.get(key)).find(value => value && /^\\d{12}$/.test(value));
+          const tokenInPath = path.find(segment => /^\d{12}$/.test(segment));
+          const tokenInQuery = ["code", "token", "id", "serial"].map(key => url.searchParams.get(key)).find(value => value && /^\d{12}$/.test(value));
           parsed.packCode12 = tokenInPath || tokenInQuery || undefined;
         }
         const aliases: Record<string, keyof Pick<ParsedMedicineCode, "gtin" | "lot" | "expiry" | "serial">> = {
@@ -113,10 +113,10 @@ function parseMedicineCode(raw: string): ParsedMedicineCode {
 
   const labelledNafdac = extractNafdacRegistration(source);
   if (labelledNafdac) parsed.registrationNumber = labelledNafdac;
-  const packedDigits = source.replace(/[\\s-]/g, "");
-  const labelledPackCode = source.match(/(?:verifyng|verification\\s*code|authentication\\s*code|pack\\s*code|unique\\s*code)[^0-9]*(\\d{12})/i)?.[1];
-  const urlPackCode = source.match(/(?:[?&/]|^)(?:code|token|id)[=/:](\\d{12})(?:[&#/]|$)/i)?.[1];
-  if (labelledPackCode || urlPackCode || /^\\d{12}$/.test(packedDigits)) {
+  const packedDigits = source.replace(/[\s-]/g, "");
+  const labelledPackCode = source.match(/(?:verifyng|verification\\s*code|authentication\\s*code|pack\\s*code|unique\\s*code)[^0-9]*(\d{12})/i)?.[1];
+  const urlPackCode = source.match(/(?:[?&/]|^)(?:code|token|id)[=/:](\d{12})(?:[&#/]|$)/i)?.[1];
+  if (labelledPackCode || urlPackCode || /^\d{12}$/.test(packedDigits)) {
     parsed.packCode12 = labelledPackCode || urlPackCode || packedDigits;
   }
 
