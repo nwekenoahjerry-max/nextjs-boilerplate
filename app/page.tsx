@@ -137,14 +137,19 @@ const publicClinicalFeatures = [
 
 const AUTH_SESSION_SEEN_KEY = "clerkme:session-seen:v1";
 const EXPLICIT_SIGN_OUT_KEY = "clerkme:explicit-sign-out:v1";
+const AUTH_USER_CACHE_KEY = "clerkme:verified-user:v1";
+
+type CachedAuthUser = {
+  id: string;
+  name: string;
+  email: string;
+  profileComplete: number;
+};
 
 function hasReturningSessionHint() {
   try {
     if (window.localStorage.getItem(EXPLICIT_SIGN_OUT_KEY) === "1") return false;
     if (window.localStorage.getItem(AUTH_SESSION_SEEN_KEY) === "1") return true;
-    // Older ClerkME installations may not have the marker yet. Existing,
-    // account-scoped study or Ask history is a safe signal to show recovery
-    // rather than misclassifying this browser as a first-time visitor.
     return Object.keys(window.localStorage).some(key =>
       key.startsWith("clerkme:last-study:") || key.startsWith("clerkme:ask-threads:v1:")
     );
@@ -153,51 +158,68 @@ function hasReturningSessionHint() {
   }
 }
 
-function rememberVerifiedSession() {
+function readCachedVerifiedUser(): CachedAuthUser | null {
+  try {
+    if (window.localStorage.getItem(EXPLICIT_SIGN_OUT_KEY) === "1") return null;
+    const raw = window.localStorage.getItem(AUTH_USER_CACHE_KEY);
+    if (!raw) return null;
+    const cached = JSON.parse(raw) as Partial<CachedAuthUser>;
+    if (typeof cached.id !== "string" || !cached.id.trim()) return null;
+    if (typeof cached.name !== "string") return null;
+    return {
+      id: cached.id,
+      name: cached.name || "Medical student",
+      email: "",
+      profileComplete: cached.profileComplete === 1 ? 1 : 0
+    };
+  } catch {
+    return null;
+  }
+}
+
+function clearCachedVerifiedUser() {
+  try { window.localStorage.removeItem(AUTH_USER_CACHE_KEY); } catch {}
+}
+
+function rememberVerifiedSession(user: { id: string; name?: string; profileComplete?: number }) {
   try {
     window.localStorage.setItem(AUTH_SESSION_SEEN_KEY, "1");
     window.localStorage.removeItem(EXPLICIT_SIGN_OUT_KEY);
+    // Cache only the minimum display identity, never a session token or patient data.
+    window.localStorage.setItem(AUTH_USER_CACHE_KEY, JSON.stringify({
+      id: user.id,
+      name: typeof user.name === "string" ? user.name : "Medical student",
+      profileComplete: user.profileComplete === 1 ? 1 : 0
+    }));
   } catch {
-    // The server cookie remains the source of truth if storage is unavailable.
+    // The HttpOnly server cookie remains the source of truth if storage is unavailable.
   }
 }
 
 function rememberExplicitSignOut() {
   try {
     window.localStorage.removeItem(AUTH_SESSION_SEEN_KEY);
+    window.localStorage.removeItem(AUTH_USER_CACHE_KEY);
     window.localStorage.setItem(EXPLICIT_SIGN_OUT_KEY, "1");
   } catch {
     // Sign-out still completes on the server if storage is unavailable.
   }
 }
 
-function SessionCheckOverlay({ error, onRetry, signInRequired = false, returningSession = false }: { error?: string; onRetry: () => void; signInRequired?: boolean; returningSession?: boolean }) {
+function SessionCheckOverlay({ error, onRetry, signInRequired = false }: { error: string; onRetry: () => void; signInRequired?: boolean }) {
   return (
     <div className="session-check-overlay" aria-live="polite">
       <div className="session-check-card">
         <ClerkMeBrand caption="AI CLINICAL LEARNING & EXAM PREP" className="session-check-brand"/>
-        {error ? (
-          <>
-            <span className="session-check-error-icon" aria-hidden="true">!</span>
-            <h1>{signInRequired ? "Restore your workspace" : "We couldn't verify your session."}</h1>
-            <p>{error}</p>
-            {signInRequired && <a className="session-check-signin" href="/login">Sign in again <span>→</span></a>}
-            <button type="button" className={signInRequired ? "session-check-retry session-check-retry-secondary" : "session-check-retry"} onClick={onRetry}>{signInRequired ? "Check again" : "Try again"} <span>→</span></button>
-          </>
-        ) : (
-          <>
-            <div className="session-check-logo-loader" aria-hidden="true">
-              <img src="/clerkme-mark-navy.svg" alt="" width="62" height="62" decoding="async"/>
-            </div>
-            <h1>{returningSession ? "Welcome back" : "Opening ClerkMe"}</h1>
-            <p>{returningSession ? "Restoring your learning workspace…" : "Preparing your learning workspace…"}</p>
-          </>
-        )}
+        <span className="session-check-error-icon" aria-hidden="true">!</span>
+        <h1>{signInRequired ? "Restore your workspace" : "We couldn't verify your session."}</h1>
+        <p>{error}</p>
+        {signInRequired && <a className="session-check-signin" href="/login">Sign in again <span>→</span></a>}
+        <button type="button" className={signInRequired ? "session-check-retry session-check-retry-secondary" : "session-check-retry"} onClick={onRetry}>{signInRequired ? "Check again" : "Try again"} <span>→</span></button>
       </div>
     </div>
   );
 }
-
 
 type ClerkMeInstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -851,7 +873,7 @@ export default function Home() {
 
   const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<ClerkMeInstallPromptEvent | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
-  const [returningSession, setReturningSession] = useState(false);
+  const cachedAuthSessionRef = useRef(false);
   const [authError, setAuthError] = useState("");
   const [authSessionExpired, setAuthSessionExpired] = useState(false);
   const [apiError, setApiError] = useState("");
@@ -940,10 +962,9 @@ export default function Home() {
     };
   }, []);
 
-  const checkAuthSession = useCallback(async () => {
+  const checkAuthSession = useCallback(async (background = false) => {
     const returning = hasReturningSessionHint();
-    setReturningSession(returning);
-    setAuthLoading(true);
+    if (!background) setAuthLoading(true);
     setAuthError("");
     setAuthSessionExpired(false);
     try {
@@ -953,10 +974,9 @@ export default function Home() {
         headers: { "Accept": "application/json" }
       });
       if (response.status === 401) {
-        // A new visitor may see the public landing. A returning installation
-        // must instead be offered session recovery; do not disguise a lost
-        // cookie or an expired session as a first visit.
         setAuthUser(null);
+        clearCachedVerifiedUser();
+        cachedAuthSessionRef.current = false;
         if (returning) {
           setAuthSessionExpired(true);
           setAuthError("ClerkME recognises this as a returning workspace, but its secure sign-in could not be restored. Sign in again to reopen your account. Your saved learning materials and progress remain attached to your account.");
@@ -970,19 +990,33 @@ export default function Home() {
       if (!data?.user || typeof data.user.id !== "string") {
         throw new Error("ClerkME received an incomplete session response. Please try again.");
       }
-      rememberVerifiedSession();
+      rememberVerifiedSession(data.user);
+      cachedAuthSessionRef.current = true;
       setAuthSessionExpired(false);
       setAuthUser(data.user);
     } catch (error) {
-      setAuthError(error instanceof Error
-        ? error.message
-        : "We could not verify your sign-in. Check your connection and try again.");
+      // A cached identity keeps the interface steady during a temporary network
+      // failure. Every private API still validates the HttpOnly cookie itself.
+      if (!background || !cachedAuthSessionRef.current) {
+        setAuthError(error instanceof Error
+          ? error.message
+          : "We could not verify your sign-in. Check your connection and try again.");
+      }
     } finally {
       setAuthLoading(false);
     }
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
+    const cachedUser = readCachedVerifiedUser();
+    if (cachedUser) {
+      cachedAuthSessionRef.current = true;
+      setAuthUser(cachedUser);
+      setAuthLoading(false);
+      void checkAuthSession(true);
+      return;
+    }
+    cachedAuthSessionRef.current = false;
     void checkAuthSession();
   }, [checkAuthSession]);
 
@@ -997,7 +1031,6 @@ export default function Home() {
       window.history.scrollRestoration = "manual";
       window.scrollTo(0, 0);
       requestAnimationFrame(() => {
-        window.scrollTo(0, 0);
         window.history.scrollRestoration = previousRestoration;
       });
     } catch {
@@ -1302,7 +1335,7 @@ export default function Home() {
   // gate is the only server-rendered view while auth is unresolved, the public
   // page cannot flash during hydration or while the HttpOnly cookie is checked.
   // Only a confirmed 401 for a genuinely signed-out browser reveals the landing.
-  if (authLoading) return <SessionCheckOverlay onRetry={checkAuthSession} returningSession={returningSession}/>;
+  if (authLoading) return null;
   if (authError) return <SessionCheckOverlay error={authError} onRetry={checkAuthSession} signInRequired={authSessionExpired}/>;
   if (!authUser) return <PublicLanding/>;
   if(authUser.profileComplete !== 1) return <main className="profile-required-screen"><ClerkMeBrand caption="CLINICAL LEARNING WORKSPACE" className="public-brand"/><section><span className="eyebrow">ONE QUICK SETUP</span><h1>Complete your student profile</h1><p>Add your university, level and location to unlock your private learning workspace.</p><a className="primary-button" href="/profile?setup=1">Complete my profile <span>→</span></a></section></main>;
