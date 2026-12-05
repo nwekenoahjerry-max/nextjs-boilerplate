@@ -549,8 +549,8 @@ function InstallAppAction({ promptEvent, onPromptConsumed }: { promptEvent: Cler
         </svg>
       </span>
       <span className="account-install-copy">
-        <strong>Install ClerkMe</strong>
-        <small>Add ClerkMe to your device for quicker, one-tap access.</small>
+        <strong>Install ClerkMe web app</strong>
+        <small>Add the browser version to your device home screen for quick access.</small>
       </span>
       <button
         type="button"
@@ -594,7 +594,9 @@ function AndroidAppDownloadPrompt({ active, userId }: { active: string; userId: 
       return;
     }
 
-    // Do not invite someone to download the Android app from inside that same app.
+    // The APK invitation is for Android browsers only, and should not appear
+    // inside the native Android app that already hosts this workspace.
+    if (!/android/i.test(navigator.userAgent)) return;
     const nativeBridge = (window as Window & { ReactNativeWebView?: { postMessage?: unknown } }).ReactNativeWebView;
     if (nativeBridge?.postMessage) return;
 
