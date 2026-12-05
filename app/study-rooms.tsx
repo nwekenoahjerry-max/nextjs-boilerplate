@@ -2504,7 +2504,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
     : [];
   const selectedPastRoom = past.find(room => room.id === selectedPastRoomId) || past[0] || null;
   const liveCount = rooms.filter(room => room.status === "live").length;
-  const upcomingCount = rooms.filter(room => room.status === "scheduled" || room.status === "live").length;
+  const upcomingCount = rooms.filter(room => room.status === "scheduled").length;
   const hasRoomFilters = Boolean(searchTerm) || roomStatusFilter !== "all";
   const recordingActive = roomRecording.status === "recording" || roomRecording.status === "paused";
   const recordingPending = roomRecording.status === "uploading" || roomRecording.status === "sharing";
@@ -2568,23 +2568,12 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
         <>
           <section className="study-rooms-hero">
             <div className="study-rooms-hero-copy">
-              <span className="study-rooms-eyebrow">LEARN TOGETHER · TEACH TOGETHER</span>
+              <span className="study-rooms-eyebrow">COLLABORATE</span>
               <h1>Study Rooms</h1>
-              <p>Welcome, {userName.split(/\s+/)[0] || "student"}. Focus with classmates, lead peer revision and work through clinical topics together in real time.</p>
+              <p>Meet classmates for focused revision.</p>
               <div className="study-rooms-hero-actions">
-                <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create a room</button>
-                <a href="#study-rooms-history" className="study-rooms-quiet-link">Room history <span>↓</span></a>
-                <a href="#study-rooms-list" className="study-rooms-quiet-link">Browse my rooms <span>↓</span></a>
+                <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>＋ Create room</button>
               </div>
-            </div>
-            <div className="study-rooms-hero-visual" aria-hidden="true">
-              <div className="study-rooms-orbit study-rooms-orbit-one"/>
-              <div className="study-rooms-orbit study-rooms-orbit-two"/>
-              <span className="study-rooms-visual-tile tile-one">J</span>
-              <span className="study-rooms-visual-tile tile-two">A</span>
-              <span className="study-rooms-visual-tile tile-three">M</span>
-              <span className="study-rooms-visual-tile tile-four">N</span>
-              <div className="study-rooms-visual-screen"><span>CLERKME</span><strong>Shared learning</strong><i/><i/><i/></div>
             </div>
           </section>
 
@@ -2607,7 +2596,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
           <section className="study-rooms-list-section" id="study-rooms-list">
             <div className="study-rooms-section-heading">
-              <div><span className="study-rooms-eyebrow">YOUR COLLABORATION SPACE</span><h2>My study rooms</h2><p>Rooms you host or have been invited to join.</p></div>
+              <div><h2>Rooms</h2></div>
               <div className="study-rooms-heading-actions">
                 <button type="button" className="study-rooms-secondary" onClick={() => void loadRooms()} disabled={loading}>↻ Refresh</button>
               </div>
@@ -2645,7 +2634,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
                           <span className="study-rooms-room-type">{typeLabels[room.room_type] || "Study room"}</span>
                         </div>
                         <h3>{room.title}</h3>
-                        <p>{room.description || "A shared ClerkME learning session."}</p>
+                        {room.description && <p>{room.description}</p>}
                         <div className="study-rooms-room-meta">
                           <span>◷ {dateLabel(room.starts_at, room.timezone)}</span>
                           <span>◉ {room.participant_count} / {room.max_participants} students</span>
@@ -2666,8 +2655,8 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             ) : (
               <div className="study-rooms-empty">
                 <span className="study-rooms-empty-icon">▦</span>
-                <h3>{hasRoomFilters ? "No rooms match your search" : "Your first study room starts here"}</h3>
-                <p>{hasRoomFilters ? "Try another search or clear the filters to see your rooms." : "Create a private revision session, share the link with your classmates and meet when it is time to learn."}</p>
+                <h3>{hasRoomFilters ? "No rooms found" : "No rooms yet"}</h3>
+                <p>{hasRoomFilters ? "Clear your search or filters." : "Create a room to start revising together."}</p>
                 {hasRoomFilters
                   ? <button type="button" className="study-rooms-secondary" onClick={() => { setRoomSearch(""); setRoomStatusFilter("all"); }}>Clear search and filters</button>
                   : <button type="button" className="study-rooms-primary" onClick={() => setCreateOpen(true)}>Create your first room</button>}
@@ -2677,7 +2666,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
 
           {past.length > 0 && <section className="study-rooms-list-section study-rooms-past-section" id="study-rooms-history" aria-labelledby="study-rooms-history-title">
             <div className="study-rooms-section-heading study-rooms-history-heading">
-              <div><span className="study-rooms-eyebrow">ROOM HISTORY</span><h2 id="study-rooms-history-title">Past rooms</h2><p>Choose a room to view its recording here.</p></div>
+              <div><h2 id="study-rooms-history-title">Past rooms</h2></div>
               <label className="study-rooms-history-picker">
                 <span>Select a past room</span>
                 <select value={selectedPastRoom?.id || ""} onChange={event => setSelectedPastRoomId(event.target.value)} aria-label="Select a past study room">
@@ -2703,7 +2692,7 @@ export default function StudyRooms({ userName, isActive = true, onReturnToWorksp
             </article>}
           </section>}
 
-                  <p className="study-rooms-footnote">ClerkME Study Rooms are for education and collaboration. Do not upload, discuss or record real patient-identifiable information.</p>
+                  <p className="study-rooms-footnote">Use fictional or de-identified cases only.</p>
         </>
       )}
 
