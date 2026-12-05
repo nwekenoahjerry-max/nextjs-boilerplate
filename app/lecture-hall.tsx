@@ -1031,10 +1031,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             "The camera did not start. Check your browser's camera permission."
           );
         }
-        setPresenterVideoReady(Boolean(meeting?.self?.videoEnabled));
-        if (!meeting?.self?.videoEnabled) {
-          throw new Error("The camera is connected to the lecture, but no video is being published.");
-        }
+        // A resolved enableVideo() call is the authoritative success signal;
+        // the videoEnabled snapshot can update one event-loop tick later.
+        setPresenterVideoReady(true);
         setMeetingError("");
       }).catch(error => {
         console.warn("[ClerkME Lecture Hall] Presenter stage or camera could not initialise.", error);
