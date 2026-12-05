@@ -489,6 +489,32 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     }
   };
 
+  const openArchive = async (session: LectureSession) => {
+    setSelectedArchive(session);
+    setArchiveData(null);
+    setArchiveError("");
+    setArchiveSegmentUrl("");
+    setArchiveLoading(true);
+    const base = "/api/lecture-hall/" + encodeURIComponent(session.id);
+    const [attendanceResult, recordingResult] = await Promise.allSettled([
+      requestJson<{ attendees?: Attendee[]; isLecturer?: boolean }>(base + "/attendance"),
+      requestJson<{ recording?: ArchiveRecording }>(base + "/recording")
+    ]);
+    const attendance = attendanceResult.status === "fulfilled" ? attendanceResult.value : null;
+    const recording = recordingResult.status === "fulfilled" ? recordingResult.value.recording || null : null;
+    if (!attendance) setArchiveError(attendanceResult.status === "rejected"
+      ? attendanceResult.reason instanceof Error ? attendanceResult.reason.message : "Attendance could not be loaded."
+      : "Attendance could not be loaded.");
+    setArchiveData({
+      attendees: Array.isArray(attendance?.attendees) ? attendance.attendees : [],
+      isLecturer: Boolean(attendance?.isLecturer),
+      recording
+    });
+    const firstReady = recording?.segments?.find(segment => segment.status === "ready" && segment.watchUrl);
+    setArchiveSegmentUrl(firstReady?.watchUrl || recording?.watchUrl || "");
+    setArchiveLoading(false);
+  };
+
   const copyInvite = async () => {
     if (!inviteLink) return;
     try {
