@@ -577,6 +577,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setQuestions([]);
       setBoard(EMPTY_BOARD);
       setAttendees([]);
+      setAttendanceIsLecturer(false);
       return;
     }
     try { setNotes(window.localStorage.getItem("clerkme:lecture-notes:" + joinSession.lectureId) || ""); }
@@ -1491,7 +1492,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                   <label className="lhx-smartboard-field"><span>Paper</span><select value={board.background || "plain"} disabled={!boardCanEdit} onChange={event => { setBoard(current => ({ ...current, background: event.target.value as BoardData["background"] })); markBoardChanged(); }}><option value="plain">Plain</option><option value="grid">Grid</option><option value="lined">Ruled</option></select></label>
                 </div>
                 <div className="lhx-smartboard-actions">
-                  <label className="lhx-smartboard-field lhx-page-field"><span>Page</span><select value={board.activePageId} onChange={event => { setBoard(current => ({ ...current, activePageId: event.target.value })); }} aria-label="Smartboard page">{board.pages.map((page, index) => <option key={page.id} value={page.id}>{page.title || "Page " + (index + 1)}</option>)}</select></label>
+                  <label className="lhx-smartboard-field lhx-page-field"><span>Page</span><select value={board.activePageId} onChange={event => { setBoard(current => ({ ...current, activePageId: event.target.value })); markBoardChanged(); }} aria-label="Smartboard page">{board.pages.map((page, index) => <option key={page.id} value={page.id}>{page.title || "Page " + (index + 1)}</option>)}</select></label>
                   {boardCanEdit && <button type="button" className="lhx-smartboard-action" onClick={addBoardPage}>＋ Page</button>}
                   {boardCanEdit && <button type="button" className="lhx-smartboard-action" onClick={undoBoard}>↶ Undo</button>}
                   {boardCanEdit && <button type="button" className="lhx-smartboard-action is-danger" onClick={clearBoardPage}>Clear</button>}
