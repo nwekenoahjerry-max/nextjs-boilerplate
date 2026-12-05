@@ -6,8 +6,8 @@ import { ThemeProvider } from "../components/theme-provider";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://clerkme.com.ng"),
-  title: "ClerkMe | AI Clinical Exam Prep & Clerking",
-  description: "Clinical learning and exam preparation for medical students. Turn lectures into detailed study guides and SBA questions, read your source documents in-app, discover YouTube lectures, and practise clerking, OSCE, Viva and clinical simulation.",
+  title: "ClerkMe | Medical Study, Clinical Skills & Live Learning",
+  description: "One connected workspace for medical students: organise lecture materials, create detailed study guides, practise SBA questions and flashcards, build clinical skills with clerking, OSCE, Viva and simulation, learn together in live rooms, and explore Clinical Pharmacy.",
   applicationName: "ClerkMe",
   alternates: {
     canonical: "/",
@@ -28,13 +28,13 @@ export const metadata: Metadata = {
     locale: "en_NG",
     url: "https://clerkme.com.ng/",
     siteName: "ClerkMe",
-    title: "ClerkMe | AI Clinical Exam Prep & Clerking",
-    description: "Study smarter with detailed medical study guides, source-based AI support, SBA questions, clinical clerking, OSCE and Viva practice.",
+    title: "ClerkMe | Medical Study, Clinical Skills & Live Learning",
+    description: "Turn lecture materials into structured revision, practise clinical skills, learn with classmates and lecturers, and explore a dedicated Clinical Pharmacy workspace with ClerkMe.",
   },
   twitter: {
     card: "summary",
-    title: "ClerkMe | AI Clinical Exam Prep & Clerking",
-    description: "Medical study guides, SBA questions, clinical clerking, OSCE and Viva practice in one learning workspace.",
+    title: "ClerkMe | Medical Study, Clinical Skills & Live Learning",
+    description: "Medical study guides, SBA practice, flashcards, clinical clerking, OSCE, Viva, simulation, live teaching and Clinical Pharmacy in one learning workspace.",
   },
   manifest: "/manifest.webmanifest",
   icons: {
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-touch-icon.png", type: "image/png", sizes: "180x180" }],
   },
-  keywords: ["clinical clerking", "medical students", "AI exam preparation", "SBA questions", "YouTube medical lectures", "OSCE", "Viva", "clinical simulation", "Africa"],
+  keywords: ["medical students", "medical study platform", "clinical clerking", "medical exam preparation", "SBA question bank", "flashcards", "OSCE", "Viva", "clinical simulation", "virtual lecture hall", "study room", "clinical pharmacy", "Nigeria", "Africa"],
 };
 
 export const viewport: Viewport = {
