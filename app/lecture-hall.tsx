@@ -1086,18 +1086,19 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Join lecture";
       setupButton.setAttribute("aria-label", joinSession.role === "presenter" ? "Start lecture" : "Join lecture");
       setupButton.addEventListener("click", async () => {
-        if (!meeting || setupBusy || meeting.self?.roomJoined) return;
+        const joinButton = setupButton;
+        if (!meeting || !joinButton || setupBusy || meeting.self?.roomJoined) return;
         setupBusy = true;
-        setupButton.disabled = true;
-        setupButton.textContent = "Connecting…";
+        joinButton.disabled = true;
+        joinButton.textContent = "Connecting…";
         updateSetupError("");
         const requestedName = setup.shadowRoot?.querySelector<HTMLInputElement>("input")?.value?.trim();
         const displayName = requestedName || meeting.self?.name || userName.trim() || "ClerkME student";
 
         try {
           // setName is useful before joining, but must never hold up the
-          // actual join request. A stalled name update used to leave the
-          // button on "Connecting…" forever without starting a media session.
+          // actual join request. A stalled name update could otherwise
+          // leave the button on "Connecting…" without starting a media session.
           try {
             const nameUpdate = meeting.self?.setName?.(displayName);
             if (nameUpdate && typeof (nameUpdate as Promise<unknown>).then === "function") {
@@ -1140,10 +1141,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             detail: safeMessage
           });
           updateSetupError("Could not join the lecture: " + safeMessage);
-          if (setupButton?.isConnected) {
-            setupButton.disabled = false;
-            setupButton.textContent = "Try joining again";
-            setupButton.setAttribute("aria-label", "Try joining the lecture again");
+          if (joinButton.isConnected) {
+            joinButton.disabled = false;
+            joinButton.textContent = "Try joining again";
+            joinButton.setAttribute("aria-label", "Try joining the lecture again");
           }
         } finally {
           setupBusy = false;
