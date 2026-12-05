@@ -484,94 +484,6 @@ function PublicLanding() {
   );
 }
 
-type ClerkMeInstallPromptEvent = Event & {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
-};
-
-function InstallAppAction({ promptEvent, onPromptConsumed }: { promptEvent: ClerkMeInstallPromptEvent | null; onPromptConsumed: () => void }) {
-  const [installed, setInstalled] = useState(false);
-  const [showInstructions, setShowInstructions] = useState(false);
-  const [platform, setPlatform] = useState<"ios" | "android" | "desktop">("desktop");
-
-  useEffect(() => {
-    const standalone = window.matchMedia("(display-mode: standalone)");
-    const checkInstalled = () => setInstalled(
-      standalone.matches || Boolean((navigator as Navigator & { standalone?: boolean }).standalone)
-    );
-    const onInstalled = () => {
-      setInstalled(true);
-      setShowInstructions(false);
-    };
-    checkInstalled();
-    standalone.addEventListener("change", checkInstalled);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      standalone.removeEventListener("change", checkInstalled);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
-  }, []);
-
-  const showManualInstructions = () => {
-    const userAgent = navigator.userAgent;
-    const isAppleMobile = /iphone|ipad|ipod/i.test(userAgent) ||
-      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    if (isAppleMobile) setPlatform("ios");
-    else if (/android/i.test(userAgent)) setPlatform("android");
-    else setPlatform("desktop");
-    setShowInstructions(true);
-  };
-
-  const install = async () => {
-    if (!promptEvent) {
-      showManualInstructions();
-      return;
-    }
-    onPromptConsumed();
-    try {
-      await promptEvent.prompt();
-      const choice = await promptEvent.userChoice;
-      if (choice.outcome === "accepted") setInstalled(true);
-      else showManualInstructions();
-    } catch {
-      showManualInstructions();
-    }
-  };
-
-  if (installed) return null;
-
-  return (
-    <section className="account-install-action" aria-label="Install ClerkMe">
-      <span className="account-install-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M12 16V3M7 8l5-5 5 5" />
-          <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
-        </svg>
-      </span>
-      <span className="account-install-copy">
-        <strong>Install ClerkMe web app</strong>
-        <small>Add the browser version to your device home screen for quick access.</small>
-      </span>
-      <button
-        type="button"
-        className="account-install-button"
-        onClick={() => showInstructions ? setShowInstructions(false) : promptEvent ? void install() : showManualInstructions()}
-      >
-        {showInstructions ? "Close guide" : promptEvent ? "Install" : "How to install"}
-      </button>
-      {showInstructions && (
-        <div className="account-install-guide" role="status">
-          <strong>Install from your browser</strong>
-          {platform === "ios" && <p>Open ClerkMe in Safari, tap the Share icon, then choose <b>Add to Home Screen</b>.</p>}
-          {platform === "android" && <p>Open your browser menu <b>⋮</b>, then choose <b>Install app</b> or <b>Add to Home screen</b>.</p>}
-          {platform === "desktop" && <p>In Chrome or Edge, select the install icon in the address bar, or open the browser menu and choose <b>Install ClerkMe</b>.</p>}
-        </div>
-      )}
-    </section>
-  );
-}
-
-
 function AndroidAppDownloadPrompt({ active, userId }: { active: string; userId: string }) {
   const [visible, setVisible] = useState(false);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
@@ -969,7 +881,6 @@ export default function Home() {
     };
   }, [authUser?.id]);
 
-  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<ClerkMeInstallPromptEvent | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [returningSession, setReturningSession] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -1039,28 +950,13 @@ export default function Home() {
   const [differentials, setDifferentials] = useState("");
   const [plan, setPlan] = useState("");
   useEffect(() => {
-    // Capture the browser's install event as soon as the workspace loads so
-    // both the invitation and Account settings can use the same one-shot prompt.
-    const onBeforeInstall = (event: Event) => {
-      event.preventDefault();
-      setDeferredInstallPrompt(event as ClerkMeInstallPromptEvent);
-    };
-    const onInstalled = () => setDeferredInstallPrompt(null);
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js", { scope: "/" }).then(registration => {
-        // Prompt the browser to check for the current auth-safe worker whenever
-        // an installed ClerkME app is opened after a deployment.
         void registration.update().catch(() => {});
       }).catch(() => {
-        // The workspace remains usable even when service-worker updates are unavailable.
+        // ClerkMe remains usable if service-worker updates are unavailable.
       });
     }
-    window.addEventListener("beforeinstallprompt", onBeforeInstall);
-    window.addEventListener("appinstalled", onInstalled);
-    return () => {
-      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
-      window.removeEventListener("appinstalled", onInstalled);
-    };
   }, []);
 
   const checkAuthSession = useCallback(async () => {
@@ -1851,7 +1747,6 @@ export default function Home() {
                 </div>
                 <AndroidAppDownloadButton variant="settings"/>
               </article>
-              <InstallAppAction promptEvent={deferredInstallPrompt} onPromptConsumed={() => setDeferredInstallPrompt(null)}/>
               <ReminderSettings/>
               <article className="panel account-settings-group account-support-group">
                 <div className="account-settings-group-heading"><span className="account-settings-icon" aria-hidden="true">?</span><div><h3>Help & support</h3><p>Need a hand? Contact the ClerkMe support team directly.</p></div></div>
