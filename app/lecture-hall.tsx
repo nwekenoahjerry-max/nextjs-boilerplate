@@ -718,6 +718,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let socketHandler: ((payload: { state?: string }) => void) | null = null;
     let stateHandler: ((event: Event) => void) | null = null;
     let clientErrorHandler: ((event: Event) => void) | null = null;
+    let nativeJoinHideTimer = 0;
+    let nativeJoinHideAttempts = 0;
 
     const socketState = () => {
       const value = meeting?.meta?.socketState;
@@ -733,6 +735,25 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       if (!cancelled) setMeetingMessage(message);
     };
 
+    const hideNativeSetupJoinButton = (setupScreen: HTMLElement) => {
+      const shadow = setupScreen.shadowRoot;
+      if (shadow) {
+        let style = shadow.querySelector<HTMLStyleElement>("style[data-clerkme-hide-native-join]");
+        if (!style) {
+          style = document.createElement("style");
+          style.dataset.clerkmeHideNativeJoin = "true";
+          style.textContent = "rtk-button { display: none !important; }";
+          shadow.append(style);
+        }
+        if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
+        return;
+      }
+      if (nativeJoinHideAttempts < 30) {
+        nativeJoinHideAttempts += 1;
+        nativeJoinHideTimer = window.setTimeout(() => hideNativeSetupJoinButton(setupScreen), 80);
+      }
+    };
+
     const renderSetup = () => {
       if (!providerContent || !meeting) return;
       if (rendered === "setup") return;
@@ -741,6 +762,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setup.meeting = meeting;
       setup.className = "lhx-setup-screen";
       providerContent.replaceChildren(setup);
+      hideNativeSetupJoinButton(setup);
       setMeetingState("setup");
       setStatus(socketState() === "connected"
         ? "Your meeting is ready. Check your camera and microphone, then enter the room."
@@ -1033,6 +1055,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     void initialise();
     return () => {
       cancelled = true;
+      if (nativeJoinHideTimer) window.clearTimeout(nativeJoinHideTimer);
       roomUiCleanup?.();
       try {
         if (roomJoinedHandler) {
