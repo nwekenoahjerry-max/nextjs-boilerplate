@@ -6892,3 +6892,136 @@ html[data-theme="dark"] .study-rooms-hero {
   .study-rooms-hero { padding: 21px 19px !important; border-radius: 16px !important; }
   .study-rooms-hero h1 { font-size: 29px !important; }
 }
+
+
+
+/* RealtimeKit icon controls: remove the built-in square tile behind each
+   icon. Keep the semantic button, focus ring, device menu and hit target. */
+body .meeting-workspace-shell .study-rooms-live-shell :is(
+  rtk-mic-toggle, rtk-camera-toggle, rtk-screen-share-toggle,
+  rtk-participants-toggle, rtk-chat-toggle, rtk-polls-toggle,
+  rtk-pip-toggle
+) {
+  --rtk-controlbar-button-background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell :is(
+  rtk-mic-toggle, rtk-camera-toggle, rtk-screen-share-toggle,
+  rtk-participants-toggle, rtk-chat-toggle, rtk-polls-toggle,
+  rtk-pip-toggle
+)::part(controlbar-button) {
+  --rtk-controlbar-button-background-color: transparent !important;
+  --background-color: transparent !important;
+  display: inline-flex !important;
+  min-width: 0 !important;
+  width: 44px !important;
+  max-width: 44px !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell :is(
+  rtk-mic-toggle, rtk-camera-toggle, rtk-screen-share-toggle,
+  rtk-participants-toggle, rtk-chat-toggle, rtk-polls-toggle,
+  rtk-pip-toggle
+):hover {
+  --rtk-controlbar-button-background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell :is(
+  rtk-mic-toggle, rtk-camera-toggle, rtk-screen-share-toggle,
+  rtk-participants-toggle, rtk-chat-toggle, rtk-polls-toggle,
+  rtk-pip-toggle
+)::part(controlbar-button):hover {
+  --rtk-controlbar-button-background-color: transparent !important;
+  --background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+/* One consistent hit area per control; no nested padded cards. */
+body .meeting-workspace-shell .study-rooms-live-shell :is(
+  [data-study-control], [data-lecture-control]
+) {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-screen-share-control,
+body .meeting-workspace-shell .study-rooms-live-shell .lecture-hall-controlbar .lecture-hall-record-control,
+body .meeting-workspace-shell .study-rooms-live-shell .lecture-hall-controlbar .lecture-hall-more-trigger,
+body .meeting-workspace-shell .study-rooms-live-shell .lecture-hall-controlbar .lecture-hall-leave-button,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-record-control,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-more-trigger,
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar .study-rooms-leave-control {
+  background: transparent !important;
+  background-image: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+}
+/* Keep the control sequence evenly distributed on wide screens. */
+@media (min-width: 901px) {
+  body .meeting-workspace-shell .study-rooms-live-shell :is(.study-rooms-rtk-controlbar, .lecture-hall-controlbar) {
+    column-gap: clamp(18px, 2vw, 32px) !important;
+  }
+  body .meeting-workspace-shell .study-rooms-live-shell :is(.study-rooms-rtk-control-group, .lecture-hall-control-group) {
+    gap: clamp(14px, 1.7vw, 26px) !important;
+  }
+}
+/* Landscape phones/tablets: one compact, centred row with equal hit areas. */
+@media (orientation: landscape) and (max-width: 900px) {
+  body .meeting-workspace-shell .study-rooms-live-shell :is(.study-rooms-rtk-controlbar, .lecture-hall-controlbar) {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: space-evenly !important;
+    gap: clamp(4px, 1vw, 12px) !important;
+    padding-left: max(8px, env(safe-area-inset-left)) !important;
+    padding-right: max(8px, env(safe-area-inset-right)) !important;
+    overflow: visible !important;
+  }
+  body .meeting-workspace-shell .study-rooms-live-shell :is(.study-rooms-rtk-control-group, .lecture-hall-control-group) {
+    display: contents !important;
+  }
+  body .meeting-workspace-shell .study-rooms-live-shell :is([data-study-control], [data-lecture-control],
+    .study-rooms-more-trigger, .study-rooms-leave-control,
+    .lecture-hall-more-trigger, .lecture-hall-leave-button) {
+    flex: 0 0 42px !important;
+    width: 42px !important;
+    min-width: 42px !important;
+    max-width: 42px !important;
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+  }
+}
+/* Portrait phones: a deliberate two-row, five-column control layout. */
+@media (max-width: 600px) and (orientation: portrait) {
+  body .meeting-workspace-shell .study-rooms-live-shell :is(.study-rooms-rtk-controlbar, .lecture-hall-controlbar) {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    justify-items: center !important;
+    align-items: center !important;
+    column-gap: 4px !important;
+    row-gap: 6px !important;
+    padding-left: 8px !important;
+    padding-right: 8px !important;
+  }
+  body .meeting-workspace-shell .study-rooms-live-shell :is([data-study-control], [data-lecture-control]) {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    justify-self: center !important;
+  }
+}
+
