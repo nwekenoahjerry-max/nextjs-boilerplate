@@ -976,7 +976,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           '<header class="lhx-room-header">',
             '<div class="lhx-room-brand"><img src="/clerkme-mark-white.svg" alt=""/><span>CLERKME <b>LIVE CLASSROOM</b></span></div>',
             '<div class="lhx-room-title"><strong data-lhx-title></strong><span><i></i> LIVE</span></div>',
-            '<button type="button" class="lecture-hall-workspace-menu" data-lhx-workspace-menu aria-label="Open ClerkMe Home and workspaces" title="Open ClerkMe Home and workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>',
+            '<button type="button" class="lecture-hall-workspace-menu" data-lhx-workspace-menu aria-haspopup="dialog" aria-label="Open ClerkMe Home and workspaces" title="Open ClerkMe Home and workspaces"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Workspaces</span></button>',
             '<button type="button" class="lhx-fullscreen" data-lhx-fullscreen aria-label="Enter full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5"/></svg></button>',
           '</header>',
           '<main class="lhx-video-stage" aria-label="Live video meeting">',
