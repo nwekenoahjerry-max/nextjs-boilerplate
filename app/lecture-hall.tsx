@@ -979,6 +979,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
     let videoGuardCleanup: (() => void) | null = null;
+    let stageGridCleanup: (() => void) | null = null;
     let presentationStoreHandler: (() => void) | null = null;
     let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
     let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
@@ -1203,10 +1204,32 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           '</div>',
         '</nav>'
       ].join("");
-      // Let RealtimeKit choose its participant grid and tile aspect ratio.
-      // aspectRatio belongs to each participant tile, not the overall stage;
-      // feeding it the live canvas dimensions creates unstable tile geometry
-      // during viewport and orientation changes.
+      // rtk-grid requires explicit layout inputs. Keep these aligned with the
+      // proven Study Room configuration; without them the custom webinar stage
+      // can mount successfully but render an empty participant feed.
+      const lectureStageGrid = content.querySelector("rtk-grid") as (HTMLElement & {
+        aspectRatio?: string;
+        gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
+        size?: "sm" | "md" | "lg" | "xl";
+        gap?: number;
+      }) | null;
+      const syncLectureGridOrientation = () => {
+        if (!lectureStageGrid) return;
+        const portraitPhone = window.matchMedia("(max-width: 600px) and (orientation: portrait)").matches;
+        lectureStageGrid.aspectRatio = portraitPhone ? "9:16" : "16:9";
+      };
+      if (lectureStageGrid) {
+        syncLectureGridOrientation();
+        lectureStageGrid.gridSize = { spotlight: "lg", mixed: "lg" };
+        lectureStageGrid.size = "xl";
+        lectureStageGrid.gap = 8;
+        window.addEventListener("orientationchange", syncLectureGridOrientation);
+        window.addEventListener("resize", syncLectureGridOrientation);
+        stageGridCleanup = () => {
+          window.removeEventListener("orientationchange", syncLectureGridOrientation);
+          window.removeEventListener("resize", syncLectureGridOrientation);
+        };
+      }
       if (joinSession.role === "presenter") void ensurePresenterOnStage();
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
@@ -1674,6 +1697,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         recordingToolbarButtonRef.current = null;
         moreMenuCleanup?.();
         fullscreenCleanup?.();
+        stageGridCleanup?.();
         if (clientErrorHandler) window.removeEventListener("ClientError", clientErrorHandler);
         presenterStageJoinRef.current = null;
         if (roomJoinedHandler) {
