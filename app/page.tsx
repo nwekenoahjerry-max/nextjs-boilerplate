@@ -115,8 +115,8 @@ const workspaceIconShapes: Record<string, ReactNode> = {
   lightbulb: <><path d="M9 18h6M10 22h4M8.5 14.5A6.5 6.5 0 1 1 15.5 14.5c-.9.7-1.5 1.7-1.5 2.5h-4c0-.8-.6-1.8-1.5-2.5Z"/></>,
 };
 
-function WorkspaceIcon({ name, className }: { name: string; className?: string }) {
-  return <svg className={className} viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+function WorkspaceIcon({ name, className, size = 20 }: { name: string; className?: string; size?: number }) {
+  return <svg className={className} viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {workspaceIconShapes[name] || workspaceIconShapes.home}
   </svg>;
 }
