@@ -39,7 +39,7 @@ For a signed private APK:
 npx eas-cli build --platform android --profile preview
 ```
 
-The CI test APK is built for 64-bit ARM Android devices (arm64-v8a) to keep the download smaller. It is intended for private device testing, not Google Play production. The separate EAS preview profile can be used later for a signed internal-distribution APK.
+The CI test APK is built for 64-bit ARM Android devices (arm64-v8a) and points to the ClerkMe branch-preview backend, not the production website. It is intended for private device testing, not Google Play production. After the mobile endpoints are merged and deployed, rebuild the app without the preview API override for production use.
 
 ## API authentication
 

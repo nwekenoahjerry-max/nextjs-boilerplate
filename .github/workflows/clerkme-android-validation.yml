@@ -64,7 +64,10 @@ jobs:
         run: npx expo prebuild --platform android --no-install
 
       - name: Build private debug APK
+        env:
+          EXPO_PUBLIC_API_URL: https://feat-clerkme-android-native.clerkmd.pages.dev
         run: |
+          # This APK talks to the branch-preview backend, not production.
           # GitHub Actions already provides Java 17. React Native's Foojay
           # settings plugin only downloads a JDK when no matching local JDK
           # exists; omit that optional resolver in this CI workspace.
@@ -79,7 +82,7 @@ jobs:
       - name: Upload private debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: clerkme-android-arm64-debug
+          name: clerkme-android-arm64-debug-preview
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
