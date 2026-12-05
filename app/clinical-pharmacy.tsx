@@ -135,7 +135,14 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
   };
 
   useEffect(() => {
-    if (!isActive) stopScanner();
+    if (isActive) return;
+    scanActiveRef.current = false;
+    if (scanTimerRef.current !== null) window.clearTimeout(scanTimerRef.current);
+    scanTimerRef.current = null;
+    streamRef.current?.getTracks().forEach(track => track.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setScannerOpen(false);
   }, [isActive]);
 
   useEffect(() => () => {
