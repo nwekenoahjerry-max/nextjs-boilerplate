@@ -45,6 +45,7 @@ import { useAppearance } from "../components/theme-provider";
 import ClerkMeBrand from "../components/clerkme-brand";
 import type { UnitClerkingFramework } from "../lib/unit-clerking";
 import "./home-quick-actions.css";
+import "./android-app-download.css";
 import "./workspace-navigation.css";
 
 
@@ -198,6 +199,33 @@ function SessionCheckOverlay({ error, onRetry, signInRequired = false, returning
   );
 }
 
+
+const ANDROID_APP_DOWNLOAD_URL = "https://github.com/nwekenoahjerry-max/nextjs-boilerplate/releases/download/clerkme-android-beta/ClerkMe-Android-Beta.apk";
+
+function AndroidAppDownloadButton({ variant }: { variant: "hero" | "dashboard" }) {
+  return (
+    <a
+      className={`android-app-download android-app-download-${variant}`}
+      href={ANDROID_APP_DOWNLOAD_URL}
+      download="ClerkMe-Android-Beta.apk"
+      aria-label="Download the ClerkMe Android app"
+    >
+      <span className="android-app-download-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 3v12" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M4 20h16" />
+        </svg>
+      </span>
+      <span className="android-app-download-copy">
+        <strong>Download Android app</strong>
+        <small>ClerkMe for Android · APK</small>
+      </span>
+      <span className="android-app-download-arrow" aria-hidden="true">↓</span>
+    </a>
+  );
+}
+
 function PublicLanding() {
   const [sampleAnswer, setSampleAnswer] = useState<number | null>(null);
   const sampleOptions = [
@@ -233,6 +261,7 @@ function PublicLanding() {
           </p>
           <div className="public-hero-actions">
             <a className="public-primary-cta" href="/login/?mode=signup&v=email-auth-2">Get started with ClerkME <span>→</span></a>
+            <AndroidAppDownloadButton variant="hero"/>
             <a className="public-secondary-cta" href="#study-tools">Explore the study tools</a>
           </div>
           <div className="public-hero-proof" aria-label="ClerkME highlights">
@@ -1618,6 +1647,7 @@ export default function Home() {
     <span className="home-hero-kicker">YOUR CLINICAL WORKSPACE</span>
     <h1>{timeGreeting}, {firstName}.</h1>
     <p className="home-hero-subtitle">{resumeStudy ? "Lovely to have you back. Your last study session is ready." : "Your clinical learning space is ready. Choose a topic and make today’s progress count."}</p>
+    <AndroidAppDownloadButton variant="dashboard"/>
   </div>
   <div className="home-welcome-mascot" aria-hidden="true">
     <span className="home-welcome-bubble">Hi, {firstName}!</span>
