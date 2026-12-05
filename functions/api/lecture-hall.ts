@@ -1,5 +1,5 @@
 import { json, requireUser, isResponse, validSameOrigin, sha256, type AppContext } from "../_lib/auth";
-import { createRealtimeKitMeeting, checkRealtimeKitWebinarPresets } from "../_lib/realtimekit";
+import { createRealtimeKitMeeting, checkRealtimeKitConnection } from "../_lib/realtimekit";
 
 const clean = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 const makeToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -75,7 +75,7 @@ export const onRequestGet = async (context: AppContext) => {
 
   let presetsReady = false;
   if (context.env.CLOUDFLARE_API_TOKEN?.trim()) {
-    try { await checkRealtimeKitWebinarPresets(context.env); presetsReady = true; } catch { presetsReady = false; }
+    try { await checkRealtimeKitConnection(context.env); presetsReady = true; } catch { presetsReady = false; }
   }
   return json({
     sessions: result.results,
@@ -127,7 +127,7 @@ export const onRequestPost = async (context: AppContext) => {
   const endsAt = startsAt + durationMinutes * 60;
 
   try {
-    await checkRealtimeKitWebinarPresets(context.env);
+    await checkRealtimeKitConnection(context.env);
     const meetingId = await createRealtimeKitMeeting(context.env, title);
     await context.env.DB.prepare(
       "INSERT INTO lecture_sessions (id, owner_id, realtimekit_meeting_id, title, description, topic, visibility, status, starts_at, ends_at, timezone, max_participants, invite_token_hash) VALUES (?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?)"
