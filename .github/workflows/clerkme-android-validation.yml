@@ -23,6 +23,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: clerkme-android-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
     name: Expo configuration and TypeScript
@@ -94,19 +98,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          APP_VERSION="$(node -p "require('./app.json').expo.version")"
+          RELEASE_TAG="clerkme-android-v${APP_VERSION}"
+          APK_NAME="ClerkMe-Android-v${APP_VERSION}.apk"
           APK_PATH="android/app/build/outputs/apk/release/app-release.apk"
-          cp "$APK_PATH" ClerkMe-Android-Beta.apk
+          cp "$APK_PATH" "$APK_NAME"
           NOTES_FILE="$(mktemp)"
-          cat > "$NOTES_FILE" <<'EOF'
-          ClerkMe Android public beta.
+          cat > "$NOTES_FILE" <<EOF
+          ClerkMe Android public beta v${APP_VERSION}.
 
-          - Android APK for ARM64 phones and tablets.
+          - Standalone Android release APK for ARM64 phones and tablets.
+          - Connects to the production ClerkMe service.
           - Sign in with an existing ClerkMe email-and-password account.
-          - Google sign-in is not yet supported in the native app.
-          - This is a direct-install beta, not a Google Play Store release.
+          - Native Google sign-in is not yet supported.
+          - Direct-install beta; not a Google Play Store release.
           EOF
-          if gh release view clerkme-android-beta >/dev/null 2>&1; then
-            gh release upload clerkme-android-beta ClerkMe-Android-Beta.apk --clobber
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" "$APK_NAME" --clobber
           else
-            gh release create clerkme-android-beta ClerkMe-Android-Beta.apk --title "ClerkMe Android Beta" --notes-file "$NOTES_FILE" --prerelease
+            gh release create "$RELEASE_TAG" "$APK_NAME" --title "ClerkMe Android Beta v${APP_VERSION}" --notes-file "$NOTES_FILE" --prerelease
           fi
