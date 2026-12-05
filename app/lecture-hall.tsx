@@ -418,6 +418,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   recordingActionRef.current = setRecording;
 
   useEffect(() => {
+    const button = meetingMountRef.current?.querySelector<HTMLButtonElement>("[data-lhx-record]");
+    if (!button) return;
+    const active = recordingStatus === "recording";
+    button.classList.toggle("is-recording", active);
+    button.disabled = recordingBusy || ["uploading", "sharing"].includes(recordingStatus);
+    button.setAttribute("aria-label", active ? "Stop lecture recording" : "Start lecture recording");
+    const label = button.querySelector("[data-lhx-record-label]");
+    if (label) label.textContent = recordingBusy ? "Saving…" : active ? "Stop" : "Record";
+  }, [recordingStatus, recordingBusy, meetingState]);
+
+  useEffect(() => {
     if (!joinSession || meetingState !== "joined") return;
     let active = true;
     const refresh = async () => {
