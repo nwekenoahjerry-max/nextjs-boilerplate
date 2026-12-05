@@ -33,7 +33,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary",
-    title: "ClerkMe | AI Clinical Exam Prep & Clerking",
+    title: "ClerkMe | Medical Study, Clinical Skills & Live Learning",
     description: "Medical study guides, SBA practice, flashcards, clinical clerking, OSCE, Viva, simulation, live teaching and Clinical Pharmacy in one learning workspace.",
   },
   manifest: "/manifest.webmanifest",
