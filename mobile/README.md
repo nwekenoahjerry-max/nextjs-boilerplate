@@ -50,7 +50,7 @@ The existing web authentication cookie remains unchanged. The shared `requireUse
 ## First-prototype limits
 
 - Email/password sign-in comes first. Native Google sign-in needs its own OAuth client configuration and callback flow.
-- The learning workspace opens the existing website in a WebView; its website sign-in is separate from the mobile app session in this first prototype.
+- The learning workspace opens the existing website in a WebView. A short-lived, same-origin session handoff sets the existing HttpOnly ClerkMe cookie in the app's WebView, so users do not need to sign in twice. The Android app's bearer token remains in SecureStore.
 - The room list shows sessions already available to the signed-in user. Invitation-link deep links and room creation are follow-up tasks.
 - The meeting UI begins with RealtimeKit's standard UI Kit. ClerkMe-specific room layouts will be adapted after device testing.
 - Android background media must be tested on physical devices, including Android 13+ notification permission and manufacturer battery restrictions.

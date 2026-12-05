@@ -5,7 +5,7 @@ const {
   withGradleProperties,
   withStringsXml,
   withAppBuildGradle,
-} = require("@expo/config-plugins");
+} = require("expo/config-plugins");
 
 const GRADLE_PROPERTY = "android.useFullClasspathForDexingTransform";
 const BLOB_AUTHORITY = "com.clerkme.app.blobprovider";

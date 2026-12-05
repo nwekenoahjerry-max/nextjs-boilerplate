@@ -16,7 +16,7 @@ import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import * as SecureStore from "expo-secure-store";
 import LiveMeeting from "./src/LiveMeeting";
-import { apiRequest, mobileLogin, type ApiUser } from "./src/api";
+import { API_BASE_URL, apiRequest, mobileLogin, type ApiUser } from "./src/api";
 
 type Screen = "home" | "study-rooms" | "lecture-hall" | "learning";
 type MeetingSession = {
@@ -325,7 +325,7 @@ export default function App() {
             <View style={{ width: 58 }} />
           </View>
           <WebView
-            source={{ uri: "https://clerkme.com.ng" }}
+            source={{ uri: `${API_BASE_URL}/api/mobile/web-session`, headers: { Authorization: `Bearer ${accessToken}` } }}
             originWhitelist={["https://*"]}
             javaScriptEnabled
             domStorageEnabled
