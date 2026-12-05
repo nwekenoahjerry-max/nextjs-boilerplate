@@ -9129,12 +9129,12 @@ body:has(.clerkme-public-home) {
   .cm2-faq-section>div:first-child{max-width:600px}
 }
 @media(max-width:700px){
-  .cm2-header{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px 12px;padding:12px 16px}
-  .cm2-header .public-brand{grid-column:1}
-  .cm2-header-actions{grid-column:2;grid-row:1}
+  .cm2-header{display:flex;align-items:center;gap:8px;padding:12px 15px}
+  .cm2-header .public-brand{flex:1 1 auto;min-width:0}
+  .cm2-header-actions{flex:0 0 auto}
   .cm2-signin{display:none}
-  .cm2-get-started{min-height:39px;padding:8px 10px;font-size:10px}
-  .cm2-mobile-menu{display:block;grid-column:2;grid-row:2;justify-self:end;margin-top:-2px}
+  .cm2-get-started{min-height:38px;padding:8px 9px;font-size:10px}
+  .cm2-mobile-menu{display:block;flex:0 0 auto;margin-top:0}
   .cm2-mobile-menu summary{width:37px;height:34px}
   .cm2-mobile-menu nav{z-index:50}
   .cm2-desktop-nav{display:none}
