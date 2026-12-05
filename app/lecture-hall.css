@@ -5657,3 +5657,52 @@ body .lecture-hall-workspace.is-in-session .lecture-hall-controlbar .lecture-hal
     border-radius: 50% !important;
   }
 }
+
+
+/* Lecture Hall final polish: align its hero with the workspace top edge and
+   keep the meeting canvas dark while RealtimeKit swaps its setup/stage views. */
+.main-area .lecture-hall-persistent-content.is-active {
+  padding-top: 4px !important;
+}
+.lecture-hall-meeting-card,
+.lecture-hall-meeting-mount,
+.lecture-hall-rtk-provider,
+.lecture-hall-rtk-content,
+.lecture-hall-device-setup {
+  background-color: #101c2b !important;
+}
+.lecture-hall-meeting-mount {
+  isolation: isolate !important;
+  overflow: hidden !important;
+}
+.lecture-hall-rtk-provider {
+  color-scheme: dark !important;
+  opacity: 1 !important;
+  transition: none !important;
+}
+.lecture-hall-rtk-provider rtk-setup-screen {
+  display: block !important;
+  width: min(100%, 760px) !important;
+  margin-inline: auto !important;
+  background: #101c2b !important;
+  color: #f3f6fa !important;
+}
+.lecture-hall-device-setup {
+  min-height: 100% !important;
+  height: 100% !important;
+}
+.lecture-hall-meeting-loading {
+  background: #101c2b !important;
+}
+@media (max-width: 760px) {
+  .main-area .lecture-hall-persistent-content.is-active {
+    padding: 4px 17px 28px !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lecture-hall-rtk-provider,
+  .lecture-hall-meeting-mount * {
+    transition: none !important;
+    animation-duration: .01ms !important;
+  }
+}
