@@ -151,7 +151,7 @@ type RealtimeKitMeeting = {
   };
 };
 type RealtimeKitSDK = {
-  init: (options: { authToken: string }) => Promise<RealtimeKitMeeting>;
+  init: (options: { authToken: string; defaults?: { audio?: boolean; video?: boolean } }) => Promise<RealtimeKitMeeting>;
 };
 declare global {
   interface Window {
