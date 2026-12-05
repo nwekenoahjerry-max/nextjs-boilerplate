@@ -320,6 +320,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [meetingState, setMeetingState] = useState<"loading" | "setup" | "joined" | "waiting" | "disconnected" | "ended" | "error">("loading");
   const [meetingError, setMeetingError] = useState("");
   const [meetingBusy, setMeetingBusy] = useState(false);
+  const [meetingSetupStatus, setMeetingSetupStatus] = useState("Preparing the secure lecture connection…");
+  const [meetingJoinBusy, setMeetingJoinBusy] = useState(false);
   const [activeTab, setActiveTab] = useState<"stage" | "notes" | "quiz" | "questions" | "people">("notes");
   const [lectureNotes, setLectureNotes] = useState("");
   const [notesSaved, setNotesSaved] = useState(true);
@@ -422,6 +424,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [questionBusy, setQuestionBusy] = useState(false);
   const [hostBusy, setHostBusy] = useState(false);
   const meetingMountRef = useRef<HTMLDivElement>(null);
+  const joinMeetingActionRef = useRef<(() => Promise<void>) | null>(null);
   const aiQuizFileInputRef = useRef<HTMLInputElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
   const presenterStageJoinRef = useRef<(() => Promise<void>) | null>(null);
@@ -913,6 +916,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     const selected = sessions.find(item => item.id === lectureId);
     const role = selected?.member_role === "presenter" ? "presenter" : "viewer";
     setJoinBusyId(lectureId);
+    joinMeetingActionRef.current = null;
+    setMeetingJoinBusy(false);
+    setMeetingSetupStatus("Preparing the secure lecture connection…");
     setToolsOpen(true);
     setActiveTab("notes");
     setPendingJoin({ id: lectureId, title: selected?.title || "ClerkME Lecture", role });
@@ -959,6 +965,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         });
       } catch {}
     }
+    joinMeetingActionRef.current = null;
+    setMeetingJoinBusy(false);
+    setMeetingSetupStatus("Preparing the secure lecture connection…");
     setJoinSession(null); setMeetingState("loading"); setMeetingError(""); setMeetingBusy(false);
     setPresentationMode("screen"); setCanEditBoard(false); setBoardWriterIds([]); setStageJoining(false); setStageJoined(false); setPresenterVideoReady(false); setStageInvitedIds([]); setStageActionBusyId("");
     providerRef.current = null;
@@ -1003,7 +1012,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let meeting: MeetingLike | null = null;
     let provider: ProviderElement | null = null;
     let content: HTMLDivElement | null = null;
-    let setupButton: HTMLButtonElement | null = null;
     let setupBusy = false;
     let renderedState: "setup" | "waiting" | "joined" | "ended" | "" = "";
     let roomJoinedHandler: ((payload?: { state?: string }) => void) | null = null;
@@ -1021,10 +1029,9 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let presenterStageJoinPromise: Promise<void> | null = null;
 
     const updateSetupStatus = (message: string) => {
-      // The pre-join action lives outside the RealtimeKit provider so it
-      // remains visible even if the provider fails to render its light DOM.
-      const status = meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay [data-lecture-setup-status]");
-      if (status) status.textContent = message;
+      // Connection feedback is React-rendered alongside the meeting mount,
+      // never injected into the RealtimeKit provider or its custom elements.
+      setMeetingSetupStatus(message);
     };
     const updateSetupError = (message: string) => {
       updateSetupStatus(message ? friendlyMeetingError(message, "join") : "");
@@ -1102,51 +1109,17 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     };
     presenterStageJoinRef.current = ensurePresenterOnStage;
     const renderSetup = () => {
-      const mount = meetingMountRef.current;
-      if (!content || !meeting || !mount) return;
-      if (renderedState === "setup" && mount.querySelector(".lecture-hall-prejoin-overlay")) return;
+      if (!content || !meeting || !meetingMountRef.current) return;
+      if (renderedState === "setup" && joinMeetingActionRef.current) return;
       renderedState = "setup";
-      mount.querySelector(".lecture-hall-prejoin-overlay")?.remove();
-      // Keep the RealtimeKit provider's content clear while the independent
-      // ClerkMe entry overlay sits above it as a sibling in the mount.
+      // Leave the provider's content empty. The actual entry UI is rendered by
+      // React beside the mount, so a delayed SDK/custom-element render cannot
+      // hide the Start lecture / Join lecture action.
       content.replaceChildren();
-
-      // Keep the entry action independent of RealtimeKit's setup-screen
-      // component. In a webinar, the participant first joins the room, then
-      // the presenter joins the stage and enables the camera. A device preview
-      // must never block the signalling/session join.
-      const wrap = document.createElement("section");
-      wrap.className = "lecture-hall-device-setup lecture-hall-prejoin-overlay";
-      const copy = document.createElement("div");
-      copy.className = "lecture-hall-setup-copy";
-      const eyebrow = document.createElement("span");
-      eyebrow.textContent = "VIRTUAL LECTURE HALL";
-      const heading = document.createElement("h2");
-      heading.textContent = joinSession.role === "presenter" ? "Your lecture room is ready" : "Your class is ready";
-      const description = document.createElement("p");
-      description.textContent = joinSession.role === "presenter"
-        ? "Enter the room first. ClerkMe will then connect you to the lecturer stage and request camera access. Your microphone stays muted until you turn it on."
-        : "Enter as a viewer. You can watch the lecturer, use class tools and join the speaking stage when you need to contribute.";
-      copy.append(eyebrow, heading, description);
-
-      const status = document.createElement("div");
-      status.dataset.lectureSetupStatus = "true";
-      status.className = "lecture-hall-setup-status";
-      status.setAttribute("role", "status");
-      status.setAttribute("aria-live", "polite");
-      status.textContent = "Preparing the secure lecture connection…";
-
-      setupButton = document.createElement("button");
-      setupButton.type = "button";
-      setupButton.className = "lecture-hall-join-button";
-      setupButton.textContent = joinSession.role === "presenter" ? "Start lecture" : "Join lecture";
-      setupButton.setAttribute("aria-label", joinSession.role === "presenter" ? "Start lecture" : "Join lecture");
-      setupButton.addEventListener("click", async () => {
-        const joinButton = setupButton;
-        if (!meeting || !joinButton || setupBusy || meeting.self?.roomJoined) return;
+      joinMeetingActionRef.current = async () => {
+        if (!meeting || setupBusy || meeting.self?.roomJoined) return;
         setupBusy = true;
-        joinButton.disabled = true;
-        joinButton.textContent = "Joining lecture…";
+        setMeetingJoinBusy(true);
         updateSetupStatus("Connecting to the live classroom. Please keep this window open.");
 
         const displayName = meeting.self?.name?.trim() || userName.trim() || "ClerkME student";
@@ -1202,20 +1175,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             detail: raw
           });
           updateSetupStatus("Could not enter the lecture: " + safeMessage + diagnostic);
-          if (!cancelled && renderedState === "setup" && setupButton) {
-            setupButton.disabled = false;
-            setupButton.textContent = "Try joining again";
-          }
         } finally {
           setupBusy = false;
+          setMeetingJoinBusy(false);
         }
-      });
-
-      const setupActions = document.createElement("div");
-      setupActions.className = "lecture-hall-setup-actions";
-      setupActions.append(status, setupButton);
-      wrap.append(copy, setupActions);
-      mount.append(wrap);
+      };
       updateSetupStatus(
         getSocketConnectionState() === "connected"
           ? "Secure connection ready. Select " + (joinSession.role === "presenter" ? "Start lecture" : "Join lecture") + " to enter."
@@ -1223,20 +1187,23 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       );
     };
     const renderWaiting = () => {
-      meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
+      joinMeetingActionRef.current = null;
+      setMeetingJoinBusy(false);
       if (!content || renderedState === "waiting") return;
       renderedState = "waiting";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">◷</span><h2>Waiting for the lecturer</h2><p>Your request has been received. The lecturer will admit you when the stage is ready.</p></section>';
     };
     const renderEnded = () => {
-      meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
+      joinMeetingActionRef.current = null;
+      setMeetingJoinBusy(false);
       if (!content || renderedState === "ended") return;
       renderedState = "ended";
       content.innerHTML = '<section class="lecture-hall-state-card"><span class="lecture-hall-state-icon">✓</span><h2>This lecture has ended</h2><p>You can return to the Lecture Hall to review other sessions.</p></section>';
     };
     const renderJoined = () => {
       if (!content || !provider || renderedState === "joined") return;
-      meetingMountRef.current?.querySelector(".lecture-hall-prejoin-overlay")?.remove();
+      joinMeetingActionRef.current = null;
+      setMeetingJoinBusy(false);
       renderedState = "joined";
       const initPresentationStore = async () => {
         if (!meeting?.stores?.create || presentationStoreRef.current) return;
@@ -1697,7 +1664,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       try {
         const sdk = await loadRealtimeKit();
         if (cancelled) return;
-        meeting = await withTimeout(sdk.init({ authToken: joinSession.authToken, defaults: { audio: false, video: false } }) as Promise<MeetingLike>, 25_000, "The lecture room did not finish initialising.");
+        const initPromise = Promise.resolve(sdk.init({ authToken: joinSession.authToken, defaults: { audio: false, video: false } }) as Promise<MeetingLike>);
+        try {
+          meeting = await withTimeout(initPromise, 25_000, "The lecture room did not finish initialising.");
+        } catch (error) {
+          // If the SDK resolves after the timeout, dispose the late meeting so
+          // retries cannot leave an untracked RealtimeKit client running.
+          void initPromise.then(lateMeeting => lateMeeting.leave?.()).catch(() => {});
+          throw error;
+        }
         if (cancelled) { try { await meeting.leave?.(); } catch {} return; }
         provider = document.createElement("rtk-ui-provider") as ProviderElement;
         provider.className = "lecture-hall-rtk-provider";
@@ -1814,12 +1789,15 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         setMeetingError(/NotAllowedError|NotFoundError|NotReadableError|Permission|camera|microphone|getUserMedia|device/i.test(message)
           ? "ClerkME could not access your camera or microphone. Check the site permissions in your browser and retry."
           : "The live classroom could not finish loading. Check your connection, then select Retry to reopen the room.");
+        joinMeetingActionRef.current = null;
+        setMeetingJoinBusy(false);
         setMeetingState("error"); setMeetingBusy(false);
       }
     };
     void initialise();
     return () => {
       cancelled = true;
+      joinMeetingActionRef.current = null;
       try {
         videoGuardCleanup?.();
         recordingToolbarButtonRef.current = null;
@@ -2261,6 +2239,22 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             <div className={"lecture-hall-meeting-card" + (presentationMode === "whiteboard" ? " is-whiteboard-active" : "")} hidden={meetingState === "ended"}>
               {meetingBusy && <div className="lecture-hall-meeting-loading"><span className="lecture-hall-spinner"/><strong>Preparing your lecture room…</strong></div>}
               <div className="lecture-hall-meeting-mount" ref={meetingMountRef}/>
+              {meetingState === "setup" && <section className="lecture-hall-device-setup lecture-hall-react-prejoin" aria-label="Enter lecture room">
+                <div className="lecture-hall-setup-copy">
+                  <span>VIRTUAL LECTURE HALL</span>
+                  <h2>{joinSession.role === "presenter" ? "Your lecture room is ready" : "Your class is ready"}</h2>
+                  <p>{joinSession.role === "presenter"
+                    ? "Enter the room first. ClerkMe will then connect you to the lecturer stage and request camera access. Your microphone stays muted until you turn it on."
+                    : "Enter as a viewer. You can watch the lecturer, use class tools and join the speaking stage when you need to contribute."}</p>
+                </div>
+                <div className="lecture-hall-setup-actions">
+                  <div className="lecture-hall-setup-status" role="status" aria-live="polite">{meetingSetupStatus}</div>
+                  <button type="button" className="lecture-hall-join-button" disabled={meetingJoinBusy || !joinMeetingActionRef.current}
+                    onClick={() => { const action = joinMeetingActionRef.current; if (action) void action(); }}>
+                    {meetingJoinBusy ? "Joining lecture…" : joinSession.role === "presenter" ? "Start lecture" : "Join lecture"}
+                  </button>
+                </div>
+              </section>}
               {meetingState === "joined" && <>
                 <div className="lecture-hall-presentation-switcher" aria-label="Presentation mode">
                   <div><span>LIVE PRESENTATION</span><strong>{presentationMode === "whiteboard" ? "Whiteboard" : "Screen and video"}</strong></div>
