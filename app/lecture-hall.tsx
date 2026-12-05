@@ -1641,15 +1641,20 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
             setJoinSession(null); setMeetingState("loading"); setMeetingBusy(false); void loadSessions();
           } else if (state === "ended" || state === "kicked" || state === "rejected") {
             setMeetingState("ended"); setMeetingError(state === "ended" ? "The lecturer has ended this lecture." : "You are no longer in this lecture.");
-          } else if (state === "disconnected" || state === "failed") {
-            // Stop the timer while offline. A later roomJoined event resets this flag
-            // and starts a fresh active interval through the presence endpoint.
+          } else if (state === "disconnected") {
+            // A temporary network interruption is not a deliberate departure.
+            // Keep the attendance session intact while RealtimeKit attempts its
+            // automatic recovery; roomJoined will refresh presence after recovery.
+            renderedState = "";
+            setMeetingState("disconnected");
+            setMeetingError("Your connection was interrupted. RealtimeKit is trying to reconnect. If it does not recover, select Reconnect now.");
+          } else if (state === "failed") {
             renderedState = "";
             void fetch("/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/leave", {
               method: "POST", credentials: "same-origin", keepalive: true
             });
-            setMeetingState("disconnected");
-            setMeetingError("Your connection was interrupted. Reconnect to rejoin the lecture.");
+            setMeetingState("error");
+            setMeetingError("The live connection failed. Select Retry connection to reopen the lecture.");
           }
         };
         if (meeting.self?.addListener) {
@@ -2127,7 +2132,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           <div className="lecture-hall-live-top-actions"><span className={"lecture-hall-live-status" + (meetingState === "joined" ? " is-live" : "")}><i/>{lectureMeetingStateLabel(meetingState)}</span>{joinSession.role === "presenter" && <button type="button" className="lecture-hall-end-button" disabled={hostBusy} onClick={() => void endLecture()}>{hostBusy ? "Ending…" : "End lecture"}</button>}</div>
         </div>
         {meetingError && <div className="lecture-hall-alert" role="alert">{meetingError}<button type="button" onClick={() => setMeetingError("")}>Dismiss</button></div>}
-        {meetingState === "error" && joinSession && <div className="lecture-hall-retry-panel"><strong>The room did not finish loading.</strong><p>Your lecture access is still available. Retry the connection without leaving the lecture.</p><button type="button" className="lecture-hall-primary" onClick={() => setJoinSession(current => current ? { ...current } : current)}>Retry connection</button></div>}
+        {(meetingState === "error" || meetingState === "disconnected") && joinSession && <div className="lecture-hall-retry-panel" role="status" aria-live="polite"><strong>{meetingState === "disconnected" ? "Your live connection was interrupted." : "The room did not finish loading."}</strong><p>{meetingState === "disconnected" ? "ClerkMe is allowing automatic recovery. If the video does not return, reconnect the room without ending the lecture." : "Your lecture access is still available. Retry the connection without leaving the lecture."}</p><button type="button" className="lecture-hall-primary" onClick={() => setJoinSession(current => current ? { ...current } : current)}>{meetingState === "disconnected" ? "Reconnect now" : "Retry connection"}</button></div>}
         <div className="lecture-hall-live-grid">
           <div className="lecture-hall-main-column">
             <div className={"lecture-hall-meeting-card" + (presentationMode === "whiteboard" ? " is-whiteboard-active" : "")} hidden={meetingState === "ended"}>
