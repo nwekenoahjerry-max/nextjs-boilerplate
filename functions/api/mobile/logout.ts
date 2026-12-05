@@ -5,7 +5,7 @@ export const onRequestPost = async (context: AppContext) => {
   if (isResponse(user)) return user;
 
   const authorization = context.request.headers.get("Authorization") || "";
-  const match = authorization.match(/^Bearer\\s+(.+)$/i);
+  const match = authorization.match(/^Bearer\s+(.+)$/i);
   if (!match?.[1]) return json({ error: "A mobile session token is required." }, 400);
 
   const tokenHash = await sha256(match[1]);

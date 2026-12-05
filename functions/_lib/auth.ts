@@ -73,7 +73,7 @@ export function hasAdminAccess(email: string, env: Pick<Env, "CLERKME_ADMIN_EMAI
 }
 export async function requireUser(context: AppContext): Promise<AppUser | Response> {
   const authorization = context.request.headers.get("Authorization") || "";
-  const bearerMatch = authorization.match(/^Bearer\\s+(.+)$/i);
+  const bearerMatch = authorization.match(/^Bearer\s+(.+)$/i);
   const cookie = context.request.headers.get("Cookie") || "";
   const cookieToken = cookie.split(";").map(v => v.trim()).find(v => v.startsWith(SESSION_COOKIE + "="))?.slice(SESSION_COOKIE.length + 1);
   // Native clients use a random bearer session in secure device storage.
