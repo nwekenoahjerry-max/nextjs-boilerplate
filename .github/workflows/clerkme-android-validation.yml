@@ -1,6 +1,7 @@
-name: ClerkMe Android validation
+name: ClerkMe Android build and beta release
 
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - "mobile/**"
@@ -11,6 +12,7 @@ on:
   push:
     branches:
       - "feat/clerkme-android-native-foundation"
+      - "main"
     paths:
       - "mobile/**"
       - "functions/_lib/auth.ts"
@@ -19,7 +21,7 @@ on:
       - ".github/workflows/clerkme-android-validation.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   validate:
@@ -65,9 +67,9 @@ jobs:
 
       - name: Build private debug APK
         env:
-          EXPO_PUBLIC_API_URL: https://feat-clerkme-android-native.clerkmd.pages.dev
+          EXPO_PUBLIC_API_URL: ${{ github.ref == 'refs/heads/main' && 'https://clerkme.com.ng' || 'https://feat-clerkme-android-native.clerkmd.pages.dev' }}
         run: |
-          # This APK talks to the branch-preview backend, not production.
+          # Main builds target production; feature branch and PR builds target the isolated preview backend.
           # GitHub Actions already provides Java 17. React Native's Foojay
           # settings plugin only downloads a JDK when no matching local JDK
           # exists; omit that optional resolver in this CI workspace.
@@ -79,10 +81,32 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon -PreactNativeArchitectures=arm64-v8a
 
-      - name: Upload private debug APK
+      - name: Upload Android APK for build verification
         uses: actions/upload-artifact@v4
         with:
-          name: clerkme-android-arm64-debug-preview
+          name: clerkme-android-arm64-apk
           path: mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Publish public Android beta download
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK_PATH="android/app/build/outputs/apk/debug/app-debug.apk"
+          cp "$APK_PATH" ClerkMe-Android-Beta.apk
+          NOTES_FILE="$(mktemp)"
+          cat > "$NOTES_FILE" <<'EOF'
+          ClerkMe Android public beta.
+
+          - Android APK for ARM64 phones and tablets.
+          - Sign in with an existing ClerkMe email-and-password account.
+          - Google sign-in is not yet supported in the native app.
+          - This is a direct-install beta, not a Google Play Store release.
+          EOF
+          if gh release view clerkme-android-beta >/dev/null 2>&1; then
+            gh release upload clerkme-android-beta ClerkMe-Android-Beta.apk --clobber
+          else
+            gh release create clerkme-android-beta ClerkMe-Android-Beta.apk --title "ClerkMe Android Beta" --notes-file "$NOTES_FILE" --prerelease
+          fi
