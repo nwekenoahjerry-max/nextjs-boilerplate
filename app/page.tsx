@@ -107,6 +107,12 @@ const workspaceIconShapes: Record<string, ReactNode> = {
   sparkles: <><path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/><path d="m19 16 .9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16Z"/><path d="m5 2 .7 1.6L7.5 4.5l-1.8.7L5 7l-.7-1.8-1.8-.7 1.8-.9L5 2Z"/></>,
   bot: <><rect x="4" y="7" width="16" height="13" rx="4"/><path d="M12 3v4M9 3h6M8.5 13h.01M15.5 13h.01M9 16h6"/><path d="M4 12H2M22 12h-2"/></>,
   download: <><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 20h16"/></>,
+  capsule: <><path d="m4.9 19.1-.1-.1a5.7 5.7 0 0 1 0-8l6.2-6.2a5.7 5.7 0 0 1 8.1 8.1l-6.2 6.2a5.7 5.7 0 0 1-8 0Z"/><path d="m8.3 8.3 7.4 7.4"/></>,
+  scan: <><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M7 9h10M7 12h10M7 15h10"/></>,
+  interactions: <><path d="M8 7h8M8 17h8"/><circle cx="6" cy="7" r="3"/><circle cx="18" cy="17" r="3"/><path d="m16 7 2-2 2 2M8 17l-2 2-2-2"/></>,
+  book: <><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22z"/><path d="M4 5.5v14A2.5 2.5 0 0 1 6.5 17H20M8 7h8M8 11h7"/></>,
+  shield: <><path d="M12 3 20 6v5c0 5-3.4 8.5-8 10-4.6-1.5-8-5-8-10V6z"/><path d="m8.5 12 2.2 2.2 4.8-5"/></>,
+  lightbulb: <><path d="M9 18h6M10 22h4M8.5 14.5A6.5 6.5 0 1 1 15.5 14.5c-.9.7-1.5 1.7-1.5 2.5h-4c0-.8-.6-1.8-1.5-2.5Z"/></>,
 };
 
 function WorkspaceIcon({ name, className }: { name: string; className?: string }) {
