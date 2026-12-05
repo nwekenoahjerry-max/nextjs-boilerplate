@@ -1205,6 +1205,11 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           : "Speaking invitation sent to students. They can unmute their microphones when ready.");
       };
 
+      const closeMoreMenu = () => {
+        if (!moreMenu || !moreButton) return;
+        moreMenu.hidden = true;
+        moreButton.setAttribute("aria-expanded", "false");
+      };
       if (moreMenu && moreButton) {
         const backgroundSection = addMoreSection("Background & effects", "Change how your camera appears. These effects apply only to your video.");
         const backgroundStatus = document.createElement("p");
@@ -1222,13 +1227,14 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
         const setBackgroundStatus = (message: string) => { backgroundStatus.textContent = message; };
         const getBackgroundTransformer = async () => {
           if (backgroundTransformer) return backgroundTransformer;
-          if (!meeting?.self) throw new Error("Your camera session is not ready yet.");
+          const activeMeeting = meeting;
+          if (!activeMeeting?.self) throw new Error("Your camera session is not ready yet.");
           if (!backgroundTransformerPromise) {
             backgroundTransformerPromise = (async () => {
               const module = await loadLectureHallBackgroundModule();
               if (!module.isSupported()) throw new Error("This browser or device does not support virtual backgrounds. Your meeting will continue normally.");
-              await meeting.self?.setVideoMiddlewareGlobalConfig?.({ disablePerFrameCanvasRendering: true });
-              return module.init({ meeting });
+              await activeMeeting.self?.setVideoMiddlewareGlobalConfig?.({ disablePerFrameCanvasRendering: true });
+              return module.init({ meeting: activeMeeting });
             })().catch(error => {
               backgroundTransformerPromise = null;
               throw error;
@@ -1336,6 +1342,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
             makeMoreAction("Invite students to turn on cameras", iconCamera, () => sendClassInvitation("camera")),
             makeMoreAction("Invite students to speak", iconMic, () => sendClassInvitation("speak")),
             makeMoreAction("Create student invitation link", iconInvite, async () => {
+              closeMoreMenu();
               try {
                 const data = await requestJson<{ inviteUrl?: string; title?: string }>(
                   "/api/lecture-hall/" + encodeURIComponent(joinSession.lectureId) + "/invite",
@@ -1438,11 +1445,6 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           void loadAttendance();
         }));
       }
-      const closeMoreMenu = () => {
-        if (!moreMenu || !moreButton) return;
-        moreMenu.hidden = true;
-        moreButton.setAttribute("aria-expanded", "false");
-      };
       const onMoreToggle = () => {
         if (!moreMenu || !moreButton) return;
         moreMenu.hidden = !moreMenu.hidden;
@@ -1884,6 +1886,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
           <div ref={meetingMountRef} className="lhx-provider-mount"/>
           {meetingMinimized && !isActive && <button type="button" className="lhx-mini-restore" onClick={() => { onReturnToWorkspace?.(); setMeetingMinimized(false); }} aria-label="Return to the live lecture">Return to lecture</button>}
         </div>
+        {notice && <div className="lhx-notice" role="status">{notice}<button type="button" onClick={() => setNotice("")} aria-label="Dismiss message">×</button></div>}
 
         {meetingState !== "joined" && <div className="lhx-prejoin-panel">
           <div className="lhx-prejoin-copy"><span className="lhx-prejoin-icon"><Icon name="shield"/></span><div><strong>{meetingState === "waiting" ? "Waiting for the lecturer" : meetingState === "ended" ? "This lecture has ended" : meetingState === "error" || meetingState === "disconnected" ? "Connection needs attention" : meetingState === "setup" ? "Ready to enter?" : "Preparing your meeting"}</strong><p>{meetingMessage}</p></div></div>
