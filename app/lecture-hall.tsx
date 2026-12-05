@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react";
 import { authoriseGoogleDrive, loadGoogleIdentityServices } from "../components/google-drive-auth";
 import { extractStudyFile, STUDY_FILE_ACCEPT } from "../lib/file-text";
-import { friendlyMeetingError, loadRealtimeKit } from "./study-rooms";
+import { friendlyMeetingError, loadRealtimeKit, showClerkMeConfirm } from "./study-rooms";
 import "./lecture-hall.css";
 
 type LectureSession = {
@@ -723,9 +723,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const setLectureRecording = async (action: "start" | "stop" | "save-to-drive") => {
 
     if (!joinSession || (joinSession.role !== "presenter" && action !== "save-to-drive") || recordingBusy) return;
-    if (action === "start" && !window.confirm(
-      "Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. Recording starts only after the presenter presses Record and confirms; joining the lecture never starts it. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the finished recording to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."
-    )) return;
+    if (action === "start" && !(await showClerkMeConfirm("Start recording this lecture? Please confirm that all participants have been informed and have had the opportunity to object. Recording starts only after the presenter presses Record and confirms; joining the lecture never starts it. ClerkMe will create a private playback copy first. If the lecturer has connected Google Drive, ClerkMe automatically saves the finished recording to the lecturer's Drive. Students who joined can watch in ClerkMe without connecting their own Drive. If Drive is not connected, the ClerkMe copy is kept for seven days so the lecturer can connect and save it."))) return;
     setRecordingBusy(true);
     setRecordingError("");
     try {
