@@ -7225,3 +7225,34 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlba
     width:100vw!important;height:auto!important;min-height:0!important;
   }
 }
+
+
+/* Keep the Study Room Workspace control icon-only; its navigation action is unchanged. */
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-workspace-menu{
+  display:grid!important;
+  place-items:center!important;
+  flex:0 0 40px!important;
+  width:40px!important;
+  min-width:40px!important;
+  height:40px!important;
+  min-height:40px!important;
+  padding:0!important;
+  border:1px solid rgba(220,232,245,.22)!important;
+  border-radius:10px!important;
+  background:rgba(255,255,255,.08)!important;
+  color:#f3f7fc!important;
+  line-height:0!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-workspace-menu svg{
+  display:block!important;
+  width:19px!important;
+  height:19px!important;
+  fill:none!important;
+  stroke:currentColor!important;
+  stroke-width:1.9!important;
+  stroke-linecap:round!important;
+}
+body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-workspace-menu:hover{
+  background:rgba(255,255,255,.16)!important;
+  border-color:rgba(220,232,245,.42)!important;
+}
