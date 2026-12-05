@@ -971,15 +971,53 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     let socketHandler: ((payload: { state?: string }) => void) | null = null;
     let moreMenuCleanup: (() => void) | null = null;
     let fullscreenCleanup: (() => void) | null = null;
-    let stageLayoutCleanup: (() => void) | null = null;
     let videoGuardCleanup: (() => void) | null = null;
     let presentationStoreHandler: (() => void) | null = null;
     let stageStatusUpdateHandler: ((payload?: unknown) => void) | null = null;
     let stageInviteAcceptedHandler: ((payload?: unknown) => void) | null = null;
+    let clientErrorHandler: ((event: Event) => void) | null = null;
+    let presenterStageJoinPromise: Promise<void> | null = null;
 
     const updateSetupError = (message: string) => {
       const status = content?.querySelector("[data-lecture-setup-status]");
       if (status) status.textContent = message ? friendlyMeetingError(message, "join") : "";
+    };
+
+    // Webinar presenters join the meeting first, then explicitly join the
+    // speaking stage. Without this second step they can appear connected while
+    // publishing no camera or microphone feed to the audience.
+    const ensurePresenterOnStage = (): Promise<void> => {
+      if (joinSession.role !== "presenter" || !meeting?.stage) return Promise.resolve();
+      const stage = meeting.stage;
+      const status = String(stage.status || stage.stageStatus || "").toUpperCase();
+      if (status === "ON_STAGE") {
+        setStageJoined(true);
+        setStageJoining(false);
+        return Promise.resolve();
+      }
+      if (presenterStageJoinPromise) return presenterStageJoinPromise;
+      if (typeof stage.join !== "function") {
+        setMeetingError("Your lecture opened, but the speaking stage is unavailable. Reconnect and try again.");
+        return Promise.resolve();
+      }
+
+      setStageJoining(true);
+      presenterStageJoinPromise = withTimeout(
+        Promise.resolve(stage.join()),
+        25_000,
+        "The lecture connected, but the camera stage did not finish opening."
+      ).then(() => {
+        setStageJoined(true);
+        setMeetingError("");
+      }).catch(error => {
+        console.warn("[ClerkME Lecture Hall] Presenter could not join the speaking stage.", error);
+        setStageJoined(false);
+        setMeetingError("Your lecture is open, but your camera has not connected to the speaking stage. Check your camera permission and retry the connection.");
+      }).finally(() => {
+        setStageJoining(false);
+        presenterStageJoinPromise = null;
+      });
+      return presenterStageJoinPromise;
     };
     const renderSetup = () => {
       if (!content || !meeting) return;
@@ -1094,6 +1132,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
               : event.status || event.stageStatus || event.newStatus || activeStage.status || activeStage.stageStatus || ""
           ).toUpperCase();
           setStageJoined(status === "ON_STAGE");
+          if (status === "ON_STAGE") setStageJoining(false);
         };
         activeStage.on?.("stageStatusUpdate", stageStatusUpdateHandler);
         stageStatusUpdateHandler();
@@ -1137,38 +1176,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           '</div>',
         '</nav>'
       ].join("");
-      const stageGrid = content.querySelector("rtk-grid") as (HTMLElement & {
-        aspectRatio?: string;
-        gridSize?: { spotlight?: "sm" | "md" | "lg"; mixed?: "sm" | "md" | "lg" };
-        size?: "sm" | "md" | "lg" | "xl";
-        gap?: number;
-      }) | null;
-      if (stageGrid) {
-        const stageWrap = content.querySelector(".lecture-hall-stage-wrap") as HTMLElement | null;
-        stageGrid.gridSize = { spotlight: "lg", mixed: "lg" };
-        stageGrid.size = "xl";
-        stageGrid.gap = 8;
-        const syncStageAspectRatio = () => {
-          if (!stageWrap) return;
-          const rect = stageWrap.getBoundingClientRect();
-          if (rect.width > 0 && rect.height > 0) {
-            // Match the tile geometry to the available stage so the video can
-            // occupy the full canvas without being cropped or letterboxed.
-            stageGrid.aspectRatio = Math.round(rect.width) + ":" + Math.round(rect.height);
-          }
-        };
-        syncStageAspectRatio();
-        window.addEventListener("resize", syncStageAspectRatio);
-        window.addEventListener("orientationchange", syncStageAspectRatio);
-        const stageObserver = typeof ResizeObserver !== "undefined" && stageWrap
-          ? new ResizeObserver(syncStageAspectRatio) : null;
-        if (stageWrap) stageObserver?.observe(stageWrap);
-        stageLayoutCleanup = () => {
-          window.removeEventListener("resize", syncStageAspectRatio);
-          window.removeEventListener("orientationchange", syncStageAspectRatio);
-          stageObserver?.disconnect();
-        };
-      }
+      // Let RealtimeKit choose its participant grid and tile aspect ratio.
+      // aspectRatio belongs to each participant tile, not the overall stage;
+      // feeding it the live canvas dimensions creates unstable tile geometry
+      // during viewport and orientation changes.
+      if (joinSession.role === "presenter") void ensurePresenterOnStage();
       const title = content.querySelector("[data-live-title]");
       if (title) title.textContent = joinSession.title;
       if (joinSession.role === "presenter") {
@@ -1545,6 +1557,16 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           if (payload?.state === "failed") setMeetingError("The connection to the lecture room failed. Check your network and try again.");
         };
         meeting.meta?.on?.("socketConnectionUpdate", socketHandler);
+        clientErrorHandler = event => {
+          const detail = (event as CustomEvent<unknown>).detail;
+          const info = detail && typeof detail === "object" ? detail as Record<string, unknown> : {};
+          const nested = info.error && typeof info.error === "object" ? info.error as Record<string, unknown> : {};
+          const message = String(info.message || nested.message || info.reason || "RealtimeKit reported a connection problem.");
+          const code = String(info.code || nested.code || "");
+          console.error("[ClerkME Lecture Hall] RealtimeKit client error.", { code, message });
+          setMeetingError(friendlyMeetingError(message + (code ? " (code " + code + ")" : ""), "connection"));
+        };
+        window.addEventListener("ClientError", clientErrorHandler);
         stateHandler = event => {
           const states = (event as CustomEvent<{ meeting?: string; activeSidebar?: boolean; sidebar?: string }>).detail;
           const sidebar = content?.querySelector("rtk-sidebar") as HTMLElement | null;
@@ -1588,9 +1610,26 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
           meeting.self?.on?.("roomLeft", roomLeftHandler);
         }
         meetingMountRef.current?.replaceChildren(provider);
-        renderSetup();
+
+        // Reconcile the SDK's real state after the provider is connected.
+        // Do not force the setup screen over an already-joined webinar stage:
+        // that race previously left an empty/white meeting canvas on startup.
+        const initialRoomState = String(meeting.self?.roomState || "").toLowerCase();
+        if (meeting.self?.roomJoined || initialRoomState === "joined") {
+          renderJoined();
+          setMeetingState("joined");
+          setMeetingBusy(false);
+          setMeetingError("");
+        } else if (initialRoomState === "waitlisted" || initialRoomState === "waiting") {
+          renderWaiting();
+          setMeetingState("waiting");
+          setMeetingBusy(false);
+        } else {
+          renderSetup();
+          setMeetingState("setup");
+          setMeetingBusy(false);
+        }
         provider.style.visibility = "visible";
-        setMeetingState("setup"); setMeetingBusy(false);
       } catch (error) {
         const message = error instanceof Error ? error.message : "The lecture room could not be opened.";
         console.error("[ClerkME Lecture Hall] Meeting initialisation failed.", message);
@@ -1607,8 +1646,8 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         videoGuardCleanup?.();
         recordingToolbarButtonRef.current = null;
         moreMenuCleanup?.();
-         fullscreenCleanup?.();
-        stageLayoutCleanup?.();
+        fullscreenCleanup?.();
+        if (clientErrorHandler) window.removeEventListener("ClientError", clientErrorHandler);
         if (roomJoinedHandler) {
           if (meeting?.self?.removeListener) meeting.self.removeListener("roomJoined", roomJoinedHandler);
           else meeting?.self?.off?.("roomJoined", roomJoinedHandler);
