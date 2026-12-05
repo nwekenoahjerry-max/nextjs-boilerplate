@@ -2326,7 +2326,6 @@ html[data-theme="dark"] .home-resume-button:hover{background:#e7c98b}
 }
 [data-theme="dark"] .session-check-card h1{color:#edf4fb}
 [data-theme="dark"] .session-check-card p{color:#a8bbd0}
-[data-theme="dark"] .session-check-logo-loader{background:linear-gradient(145deg,#213b56 0%,#172d44 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.06),0 12px 28px rgba(0,0,0,.22)}
 [data-theme="dark"] .session-check-error-icon{border-color:#67463d;background:#382b2b;color:#ffc7b1}
 @media(max-width:480px){
   .session-check-overlay{padding:17px}
@@ -2842,7 +2841,3 @@ html[data-theme="dark"] .profile-page .profile-card .profile-search-picker-optio
 
 
 
-/* Keep the authentication hand-off calm and avoid a pulsing loading screen. */
-.session-check-logo-loader {
-  animation: none !important;
-}
