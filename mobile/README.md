@@ -39,7 +39,7 @@ For a signed private APK:
 npx eas-cli build --platform android --profile preview
 ```
 
-The preview profile produces an APK for private device testing. This initial build is not intended for Google Play production.
+The preview profile produces an APK for private device testing. EAS must first be linked to a project and authenticated; no EAS account or signing credentials are stored in this repository. This initial build is not intended for Google Play production.
 
 ## API authentication
 
@@ -60,10 +60,7 @@ The existing web authentication cookie remains unchanged. The shared `requireUse
 
 Before a production APK/AAB, follow the current RealtimeKit React Native release instructions:
 
-- Confirm both RealtimeKit config plugins are applied during prebuild.
-- Add `android.useFullClasspathForDexingTransform=true` to `android/gradle.properties`.
-- Add a unique `blob_provider_authority` resource to `android/app/src/main/res/values/strings.xml`.
-- Add the published WebRTC ProGuard keep rules to `android/app/proguard-rules.pro` and attach that file to release minification.
+- Confirm the RealtimeKit and ClerkMe release config plugins are applied during prebuild. The ClerkMe plugin adds `android.useFullClasspathForDexingTransform=true`, a unique `blob_provider_authority` string resource, and the published WebRTC ProGuard keep rules to the generated release configuration.
 - Build a release APK and test video, audio, screen sharing, notifications and background transitions on real devices.
 
 See the [Cloudflare RealtimeKit React Native quickstart](https://developers.cloudflare.com/realtime/realtimekit/quickstart/) and [Expo SDK 58 requirements](https://docs.expo.dev/versions/v58.0.0/).

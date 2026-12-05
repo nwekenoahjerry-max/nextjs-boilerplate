@@ -30,21 +30,33 @@
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
         "android.permission.BLUETOOTH_CONNECT"
       ],
-      "adaptiveIcon": { "backgroundColor": "#0B1F46" },
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1F46"
+      },
       "intentFilters": [
         {
           "action": "VIEW",
           "autoVerify": false,
-          "category": ["BROWSABLE", "DEFAULT"],
-          "data": [{ "scheme": "clerkme" }]
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ],
+          "data": [
+            {
+              "scheme": "clerkme"
+            }
+          ]
         }
       ]
     },
     "plugins": [
       "expo-secure-store",
       "@cloudflare/realtimekit-react-native",
-      "@cloudflare/react-native-webrtc"
+      "@cloudflare/react-native-webrtc",
+      "./plugins/withRealtimeKitAndroidRelease"
     ],
-    "extra": { "apiUrl": "https://clerkme.com.ng" }
+    "extra": {
+      "apiUrl": "https://clerkme.com.ng"
+    }
   }
 }
