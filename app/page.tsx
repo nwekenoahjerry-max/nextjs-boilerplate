@@ -717,7 +717,7 @@ function PublicLanding() {
         <div className="cm2-progress-copy">
           <span className="cm2-eyebrow">A BETTER WAY TO STAY CONSISTENT</span>
           <h2>Make progress visible, one study session at a time.</h2>
-          <p>Keep track of study time, streaks, active days and personal bests in your ClerkMe workspace. Use your activity to decide what to revisit and build a steadier study rhythm through the semester.</p>
+          <p>Keep track of study time, streaks, active days and personal bests in your ClerkMe workspace. Set a daily flashcard reminder, use your activity to decide what to revisit and build a steadier study rhythm through the semester.</p>
           <a href="/login">See your learning dashboard <span>↗</span></a>
         </div>
       </section>
