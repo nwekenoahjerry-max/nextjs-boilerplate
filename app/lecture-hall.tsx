@@ -58,8 +58,8 @@ type MeetingLike = {
   };
   participants?: {
     broadcastMessage?: (type: string, payload: unknown) => void;
-    on?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { action?: string; lecturerName?: string } }) => void) => void;
-    off?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { action?: string; lecturerName?: string } }) => void) => void;
+    on?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { action?: string; lecturerName?: string; targetUserId?: string } }) => void) => void;
+    off?: (event: "broadcastedMessage", handler: (message: { type?: string; payload?: { action?: string; lecturerName?: string; targetUserId?: string } }) => void) => void;
   };
   meta?: {
     socketState?: string | { state?: string };
@@ -1386,7 +1386,9 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
                 const action = document.createElement("button");
                 action.type = "button";
                 action.className = "lhx-writer-access-button";
-                action.textContent = allowed ? "Remove access" : "Allow writing";
+                action.innerHTML = (allowed ? '<span aria-hidden="true">−</span>' : iconBoard) + '<span class="lhx-writer-action-label"></span>';
+                const actionLabel = action.querySelector(".lhx-writer-action-label");
+                if (actionLabel) actionLabel.textContent = allowed ? "Remove access" : "Invite to write";
                 action.addEventListener("click", async () => {
                   action.disabled = true;
                   try {
@@ -1394,9 +1396,17 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
                       method: "POST", headers: jsonHeaders(),
                       body: JSON.stringify({ userId: student.user_id, action: allowed ? "revoke" : "grant" })
                     });
+                    if (!allowed) {
+                      meeting?.participants?.broadcastMessage?.("clerkme:lecture-invite", {
+                        action: "write",
+                        lecturerName: userName,
+                        targetUserId: student.user_id,
+                        lectureTitle: joinSession.title
+                      });
+                    }
                     setNotice(allowed
                       ? "Whiteboard writing access removed for " + (student.full_name || "the student") + "."
-                      : "Whiteboard writing access granted to " + (student.full_name || "the student") + ".");
+                      : "Whiteboard writing access granted to " + (student.full_name || "the student") + ". An invitation has been sent.");
                     await refreshWriterAccess();
                   } catch (error) {
                     setMeetingError(error instanceof Error ? error.message : "Whiteboard access could not be updated.");
@@ -1447,10 +1457,15 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       moreButton?.addEventListener("click", onMoreToggle);
       document.addEventListener("pointerdown", onMoreOutside);
 
-      const invitationMessageHandler = (message: { type?: string; payload?: { action?: string; lecturerName?: string } }) => {
+      const invitationMessageHandler = (message: { type?: string; payload?: { action?: string; lecturerName?: string; targetUserId?: string } }) => {
         if (message.type !== "clerkme:lecture-invite") return;
+        const targetUserId = message.payload?.targetUserId;
+        if (targetUserId && targetUserId !== meeting?.self?.userId) return;
         const lecturer = message.payload?.lecturerName || "Your lecturer";
-        if (message.payload?.action === "camera") {
+        if (message.payload?.action === "write") {
+          setNotice(lecturer + " has invited you to contribute on the Smartboard. Your writing access is now enabled.");
+          setActiveTool("board");
+        } else if (message.payload?.action === "camera") {
           setNotice(lecturer + " is inviting students to turn on their cameras. Use the Camera control when you are ready.");
         } else if (message.payload?.action === "speak") {
           setNotice(lecturer + " is inviting students to speak. Use the Microphone control when you are ready.");
