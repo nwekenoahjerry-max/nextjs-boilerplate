@@ -2,7 +2,7 @@
   "expo": {
     "name": "ClerkMe",
     "slug": "clerkme",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "orientation": "default",
     "scheme": "clerkme",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
     },
     "android": {
       "package": "com.clerkme.app",
-      "versionCode": 2,
+      "versionCode": 3,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO",
@@ -27,6 +27,7 @@
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_CAMERA",
         "android.permission.FOREGROUND_SERVICE_MICROPHONE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION",
         "android.permission.BLUETOOTH_CONNECT"
       ],
       "adaptiveIcon": {
