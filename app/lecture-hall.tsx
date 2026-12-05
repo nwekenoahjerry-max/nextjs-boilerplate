@@ -1470,7 +1470,7 @@ export default function LectureHall({ userName, isActive = true, onOpenWorkspace
       </> : <div className="lhx-live-workspace">
         <div className="lhx-live-intro">
           <button type="button" className="lhx-back-button" onClick={() => void leaveLecture()}><span>←</span> Lecture Hall</button>
-          <div><span className="lhx-eyebrow lhx-eyebrow-light">{joinSession.role === "presenter" ? "LECTURER VIEW" : "STUDENT VIEW"}</span><h1>{joinSession.title}</h1><p>{joinSession.role === "presenter" ? "Your classroom is ready. Check your camera and start the lecture." : "Join the lecturer and participate in the live class."}</p></div>
+          <div><span className="lhx-eyebrow lhx-eyebrow-light">{joinSession.role === "presenter" ? "LECTURER VIEW" : "STUDENT VIEW"}</span><h1>{joinSession.title}</h1></div>
         </div>
         <div className={"lhx-provider-shell" + (meetingState === "joined" ? " is-joined" : " is-prejoin") + (meetingMinimized && !isActive ? " is-minimized" : "")}>
           <div ref={meetingMountRef} className="lhx-provider-mount"/>
