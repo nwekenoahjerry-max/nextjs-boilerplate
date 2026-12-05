@@ -129,22 +129,6 @@ const templates = [
 ];
 
 
-const publicStudyFeatures = [
-  {number:"01",title:"Original source material",description:"Keep your uploaded lecture beside the study guide. Open the source file in its own viewer and return to the material you are revising.",detail:"Your lecture stays part of the workflow"},
-  {number:"02",title:"Ask your material",description:"Ask questions about a selected upload. ClerkME prioritises source-supported explanations and distinguishes additional context from what your document says.",detail:"A tutor grounded in your material"},
-  {number:"03",title:"SBA generation and question bank",description:"Generate distinct single-best-answer questions from your lecture, then practise them alongside the unit's ClerkME core questions with explanations and feedback.",detail:"Lecture-based and core questions"},
-  {number:"04",title:"Visual and memory tools",description:"Strengthen recall with comparison tables, flowcharts, mnemonics, memory hooks, illustrated concepts, exam-focus notes and active-recall prompts.",detail:"Understand it, then remember it"},
-];
-
-const publicClinicalFeatures = [
-  {number:"01",title:"Structured clinical clerking",description:"Work through patient history, examination, assessment, differential diagnoses and management using specialty-aware templates and a rough-note organiser.",detail:"A clearer route from history to presentation"},
-  {number:"02",title:"Presenting-complaint guides",description:"Search clinical presentations and work through focused questions, symptom analysis, red flags, examination priorities, differentials and investigations.",detail:"Guided clinical reasoning across 8 units"},
-  {number:"03",title:"Interactive clinical simulation",description:"Interview fictional patients by text or voice, then review your score, strengths, corrections, missed red flags, clinical reasoning and next steps.",detail:"Practise the conversation, not just the facts"},
-  {number:"04",title:"OSCE and Viva practice",description:"Use unit-based oral and practical examination prompts, formulate your response, then reveal examiner-style teaching points and explanations.",detail:"Focused practice for clinical examinations"},
-  {number:"05",title:"Flight Academy",description:"Turn unit and uploaded-material questions into a question-led flight game. Correct answers build speed, while missions progress automatically.",detail:"Revision with momentum"},
-  {number:"06",title:"Private cases and learning activity",description:"Keep your learning cases in your account and follow your current streak, personal best, active days and weekly study check-ins.",detail:"Your work and progress in one workspace"},
-];
-
 const AUTH_SESSION_SEEN_KEY = "clerkme:session-seen:v1";
 const EXPLICIT_SIGN_OUT_KEY = "clerkme:explicit-sign-out:v1";
 const AUTH_USER_CACHE_KEY = "clerkme:verified-user:v1";
