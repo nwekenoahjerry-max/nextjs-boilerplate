@@ -216,11 +216,11 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
   const [recordingStatus, setRecordingStatus] = useState("not_recorded");
   const [recordingBusy, setRecordingBusy] = useState(false);
   const [recordingError, setRecordingError] = useState("");
+  const recordingActionRef = useRef<(action: "start" | "stop") => Promise<void>>(async () => {});
 
   const meetingMountRef = useRef<HTMLDivElement>(null);
   const meetingRef = useRef<MeetingLike | null>(null);
   const providerRef = useRef<ProviderElement | null>(null);
-  const joinActionRef = useRef<(() => Promise<void>) | null>(null);
   const joinInFlightRef = useRef(false);
   const leavingRef = useRef(false);
   const deepLinkHandledRef = useRef(false);
@@ -313,7 +313,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         });
       } catch {}
     }
-    joinActionRef.current = null;
     providerRef.current = null;
     setJoinSession(null);
     setMeetingState("loading");
@@ -414,6 +413,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       setRecordingBusy(false);
     }
   };
+  recordingActionRef.current = setRecording;
 
   useEffect(() => {
     if (!joinSession || meetingState !== "joined") return;
@@ -826,7 +826,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
         recordButton.disabled = recordingBusy || ["uploading", "sharing"].includes(recordingStatus);
       };
       updateRecordButton();
-      const onRecord = () => void setRecording(recordingStatus === "recording" ? "stop" : "start");
+      const onRecord = () => void recordingActionRef.current(recordingStatus === "recording" ? "stop" : "start");
       recordButton?.addEventListener("click", onRecord);
 
       providerContent.querySelector("[data-lhx-leave]")?.addEventListener("click", () => void leaveLecture());
@@ -1031,7 +1031,6 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     void initialise();
     return () => {
       cancelled = true;
-      joinActionRef.current = null;
       roomUiCleanup?.();
       try {
         if (roomJoinedHandler) {
@@ -1051,10 +1050,10 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
       if (providerRef.current === provider) providerRef.current = null;
       if (provider?.parentElement) provider.parentElement.removeChild(provider);
     };
-  }, [joinSession, retryKey, userName, leaveLecture, endLecture, recordingStatus, recordingBusy, setRecording, loadSessions]);
+  }, [joinSession, retryKey, userName, leaveLecture, endLecture, loadSessions]);
 
   const enterRoom = async () => {
-    if (!meetingRef.current || !joinActionRef.current || meetingJoinBusy) return;
+    if (!meetingRef.current || meetingJoinBusy) return;
     setMeetingJoinBusy(true);
     setMeetingError("");
     setMeetingMessage("Joining the live classroom…");
@@ -1098,8 +1097,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
     if (meetingState === "setup") {
       joinActionRef.current = enterRoom;
     } else {
-      joinActionRef.current = null;
-    }
+      }
   }, [meetingState, meetingJoinBusy, joinSession]);
 
   const filteredSessions = sessions.filter(item => {
