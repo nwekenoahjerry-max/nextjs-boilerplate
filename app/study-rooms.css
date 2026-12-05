@@ -6465,3 +6465,121 @@ body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wra
     min-height: 0 !important;
   }
 }
+
+
+/* Study Room phone camera canvas — use the full available portrait viewport.
+   The portrait tile ratio now matches a phone-shaped video area, and the
+   participant stage flexes between the fixed room heading and control bar. */
+@media (max-width: 600px) {
+  body .meeting-workspace-shell .study-rooms-live-shell {
+    position: fixed !important;
+    inset: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    min-height: 0 !important;
+    max-height: 100dvh !important;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right)
+      env(safe-area-inset-bottom) env(safe-area-inset-left) !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-meeting-frame {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-meeting-mount,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-meeting-mount rtk-ui-provider.study-rooms-rtk-provider,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-content {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    flex-direction: column !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-room-heading {
+    flex: 0 0 40px !important;
+    width: 100% !important;
+    min-height: 40px !important;
+    height: 40px !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+    position: relative !important;
+    display: flex !important;
+    flex: 1 1 0 !important;
+    align-self: stretch !important;
+    width: 100% !important;
+    height: auto !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    overflow: hidden !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap > rtk-stage.study-rooms-rtk-stage,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-grid,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-participant-tile,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-video-peer {
+    display: flex !important;
+    flex: 1 1 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    align-self: stretch !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-participant-tile video,
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap rtk-video-peer video {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+    object-position: center center !important;
+  }
+
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-controlbar {
+    flex: 0 0 auto !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-sizing: border-box !important;
+  }
+}
+
+@media (max-width: 600px) and (orientation: landscape) {
+  body .meeting-workspace-shell .study-rooms-live-shell .study-rooms-rtk-stage-wrap {
+    min-height: 0 !important;
+    height: auto !important;
+  }
+}
