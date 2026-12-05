@@ -1788,7 +1788,7 @@ export default function Home() {
           </div>
         )}
         {visitedSections.has("lecture-hall") && (
-          <div className={"content lecture-hall-persistent-content" + (active === "lecture-hall" ? " is-active" : " is-background")}>
+          <div className={"lecture-hall-persistent-content" + (active === "lecture-hall" ? " is-active" : " is-background")}>
             <LectureHallWorkspace
               userName={authUser?.name || "Medical student"}
               isActive={active === "lecture-hall"}
