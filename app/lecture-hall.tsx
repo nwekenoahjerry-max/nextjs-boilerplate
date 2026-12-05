@@ -1331,7 +1331,64 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
   return (
     <section className="lecture-hall-workspace lhx-workspace" aria-label="ClerkMe Lecture Hall">
-      {!joinSession ? <>
+      {!joinSession ? selectedArchive ? <section className="lhx-archive-page">
+        <div className="lhx-archive-header">
+          <button type="button" className="lhx-back-button" onClick={() => { setSelectedArchive(null); setArchiveData(null); setArchiveError(""); }}>← Back to lectures</button>
+          <div>
+            <span className="lhx-eyebrow lhx-eyebrow-light">LECTURE ARCHIVE</span>
+            <h1>{selectedArchive.title}</h1>
+            <p>{lectureDate(selectedArchive.starts_at, selectedArchive.timezone)} · {selectedArchive.lecturer_name || "Lecturer"} · {selectedArchive.status === "cancelled" ? "Cancelled" : "Completed"}</p>
+          </div>
+        </div>
+        {archiveLoading ? <div className="lhx-empty"><span className="lhx-spinner"/><strong>Loading lecture archive…</strong></div> : <>
+          {archiveError && <div className="lhx-alert" role="alert">{archiveError}</div>}
+          <div className="lhx-archive-grid">
+            <section className="lhx-archive-panel">
+              <header><div><span className="lhx-eyebrow lhx-eyebrow-light">ATTENDANCE</span><h2>{archiveData?.isLecturer ? "Class register" : "Your attendance"}</h2><p>{archiveData?.isLecturer ? "Students who actually joined this lecture." : "Your recorded participation in this lecture."}</p></div><span className="lhx-autosave">{archiveData?.attendees.length || 0} {archiveData?.isLecturer ? "attendees" : "record"}</span></header>
+              {archiveData?.attendees.length ? <div className="lhx-archive-attendance">
+                {archiveData.attendees.map(person => <article key={person.user_id}>
+                  <span className="lhx-lecturer-avatar">{(person.full_name || "S").trim().slice(0,1).toUpperCase()}</span>
+                  <div><strong>{person.full_name}</strong><small>{person.participant_role === "presenter" ? "Lecturer" : "Student"} · {person.join_count || 0} {person.join_count === 1 ? "visit" : "visits"}</small></div>
+                  <div className="lhx-archive-duration"><strong>{durationLabel(Number(person.attended_seconds) || 0)}</strong><small>{person.first_joined_at ? "Joined " + new Date(person.first_joined_at * 1000).toLocaleString("en-GB") : "Not recorded"}</small></div>
+                </article>)}
+                {archiveData.isLecturer && <button type="button" className="lhx-button lhx-button-secondary" onClick={() => {
+                  const quote = (value: unknown) => '"' + String(value ?? "").replace(/"/g, '""') + '"';
+                  const rows = [
+                    ["Student","Role","Attendance minutes","Visits","First joined","Last joined"],
+                    ...archiveData.attendees.map(person => [person.full_name,person.participant_role === "presenter" ? "Lecturer" : "Student",Math.round((Number(person.attended_seconds)||0)/60),person.join_count,person.first_joined_at ? new Date(person.first_joined_at*1000).toISOString() : "",person.last_joined_at ? new Date(person.last_joined_at*1000).toISOString() : ""])
+                  ];
+                  const blob = new Blob(["\uFEFF" + rows.map(row => row.map(quote).join(",")).join("\r\n")], {type:"text/csv;charset=utf-8"});
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement("a"); link.href = url; link.download = "clerkme-lecture-attendance.csv"; link.click();
+                  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}>Export attendance CSV</button>}
+              </div> : <p className="lhx-empty-inline">No completed attendance records are available for this lecture.</p>}
+            </section>
+            <section className="lhx-archive-panel lhx-archive-video-panel">
+              <header><div><span className="lhx-eyebrow lhx-eyebrow-light">LECTURE RECORDING</span><h2>Watch this lecture</h2><p>The recording is available only to the lecturer and students recorded as having attended.</p></div></header>
+              {archiveSegmentUrl ? <video className="lhx-archive-video" src={archiveSegmentUrl} controls playsInline preload="metadata"/> : archiveData?.recording?.driveCopyUrl ? <a className="lhx-button lhx-button-primary" href={archiveData.recording.driveCopyUrl} target="_blank" rel="noreferrer">Open saved recording</a> : <div className="lhx-archive-recording-empty"><Icon name="video"/><strong>{archiveData?.recording?.status === "uploading" || archiveData?.recording?.status === "processing" ? "Recording is still being processed" : archiveData?.recording?.status === "expired" ? "The recording has expired" : "No playable recording is available"}</strong><span>{archiveData?.recording?.status === "expired" ? "The temporary recording retention period has ended." : "Attendance remains available even when a recording was not saved."}</span></div>}
+              {(archiveData?.recording?.segments || []).filter(segment => segment.status === "ready" && segment.watchUrl).length > 1 && <div className="lhx-archive-segments">
+                <strong>Recording parts</strong>
+                {(archiveData?.recording?.segments || []).filter(segment => segment.status === "ready" && segment.watchUrl).map(segment => <button key={segment.recordingId} type="button" className={archiveSegmentUrl === segment.watchUrl ? "is-active" : ""} onClick={() => setArchiveSegmentUrl(segment.watchUrl)}>Part {segment.segmentNumber}{segment.durationSeconds ? " · " + durationLabel(segment.durationSeconds) : ""}</button>)}
+              </div>}
+              {archiveData?.recording?.downloadUrl && <a className="lhx-archive-download" href={archiveData.recording.downloadUrl}>Download recording</a>}
+              {archiveData?.recording?.expiresAt && archiveData.recording.expiresAt * 1000 > Date.now() && <small className="lhx-archive-expiry">Temporary recording available until {new Date(archiveData.recording.expiresAt * 1000).toLocaleDateString("en-GB")}</small>}
+            </section>
+          </div>
+        </>}
+      </section> : <>
+        <div className="lhx-home-drawer-wrap">
+          <button type="button" className="lhx-home-drawer-trigger" aria-expanded={desktopDrawerOpen} aria-controls="lhx-home-drawer" onClick={() => setDesktopDrawerOpen(value => !value)}>
+            <span aria-hidden="true">☰</span> Lecture Hall menu
+          </button>
+          {desktopDrawerOpen && <nav className="lhx-home-drawer" id="lhx-home-drawer" aria-label="Lecture Hall navigation">
+            <button type="button" onClick={() => { setFilter("all"); setDesktopDrawerOpen(false); }}>All lectures</button>
+            <button type="button" onClick={() => { setFilter("live"); setDesktopDrawerOpen(false); }}>Live lectures</button>
+            <button type="button" onClick={() => { setFilter("upcoming"); setDesktopDrawerOpen(false); }}>Upcoming lectures</button>
+            <button type="button" onClick={() => { setFilter("past"); setDesktopDrawerOpen(false); }}>Past lectures</button>
+            <button type="button" onClick={() => { setCreateOpen(true); setDesktopDrawerOpen(false); }}>Create a lecture</button>
+          </nav>}
+        </div>
         <header className="lhx-hero">
           <div className="lhx-hero-copy">
             <span className="lhx-eyebrow">CLERKME · LIVE LEARNING</span>
@@ -1384,7 +1441,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
                 <span className="lhx-lecturer-avatar">{(item.lecturer_name || "L").trim().slice(0, 1).toUpperCase()}</span>
                 <span className="lhx-lecturer-name">{item.lecturer_name || "Lecturer"}<small>{item.member_role === "presenter" ? "You are the lecturer" : "Classroom host"}</small></span>
                 {(item.status === "live" || item.status === "scheduled") && <button type="button" className="lhx-card-join" onClick={() => void joinLecture(item.id)} disabled={!providerReady || joinBusyId === item.id}>{joinBusyId === item.id ? "Opening…" : item.member_role === "presenter" ? "Start lecture" : "Join"} <Icon name="arrow"/></button>}
-                {(item.status === "ended" || item.status === "cancelled") && item.recording_url && <button type="button" className="lhx-card-join" onClick={() => setPlayback({ title: item.title, url: item.recording_url || "" })}>Watch recording <Icon name="arrow"/></button>}
+                {(item.status === "ended" || item.status === "cancelled") && <button type="button" className="lhx-card-join" onClick={() => void openArchive(item)} disabled={archiveLoading && selectedArchive?.id === item.id}>{archiveLoading && selectedArchive?.id === item.id ? "Opening…" : "View lecture history"} <Icon name="arrow"/></button>}
               </div>
               {item.member_role === "presenter" && item.visibility === "invite" && item.status !== "ended" && item.status !== "cancelled" && <button type="button" className="lhx-card-invite" onClick={() => void createInvite(item)}><Icon name="copy"/> Generate invitation link</button>}
             </article>)}
@@ -1479,7 +1536,7 @@ export default function LectureHall({ userName, isActive = true }: { userName: s
 
             {activeTool === "questions" && <div className="lhx-questions-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">CLASS DISCUSSION</span><h3>Questions &amp; answers</h3><p>Students can send questions without interrupting the lecturer.</p></div><button type="button" className="lhx-button lhx-button-secondary" onClick={() => void loadQuestions()}>Refresh</button></div>{joinSession.role === "viewer" && <form className="lhx-ask-form" onSubmit={sendQuestion}><input value={questionDraft} onChange={event => setQuestionDraft(event.target.value)} maxLength={500} placeholder="Ask the lecturer a question…" required minLength={4}/><button type="submit" className="lhx-button lhx-button-primary" disabled={questionBusy || questionDraft.trim().length < 4}>{questionBusy ? "Sending…" : "Send question"}</button></form>}<div className="lhx-question-list">{questions.length ? questions.map(item => <article key={item.id}><div><strong>{item.display_name}</strong><span className={"lhx-question-state is-" + item.status}>{item.status}</span></div><p>{item.question}</p>{joinSession.role === "presenter" && item.status === "open" && <footer><button type="button" onClick={() => void moderateQuestion(item, "answered")}>Mark answered</button><button type="button" onClick={() => void moderateQuestion(item, "dismissed")}>Dismiss</button></footer>}</article>) : <p className="lhx-empty-inline">No questions have been sent yet.</p>}</div></div>}
 
-            {activeTool === "people" && <div className="lhx-people-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">CLASS REGISTER</span><h3>Attendance</h3><p>{joinSession.role === "presenter" ? "Track who has joined and export the attendance record." : "Open People in the meeting controls to see who is in the room."}</p></div>{joinSession.role === "presenter" && <div className="lhx-people-actions"><button type="button" className="lhx-button lhx-button-secondary" onClick={() => void loadAttendance()} disabled={attendeesLoading}>Refresh</button><button type="button" className="lhx-button lhx-button-secondary" onClick={exportAttendance} disabled={!attendees.length}>Export CSV</button></div>}</div>{joinSession.role === "presenter" ? attendeesLoading ? <p>Loading attendance…</p> : <div className="lhx-attendance-list">{attendees.map(person => <div key={person.user_id}><span className="lhx-lecturer-avatar">{(person.full_name || "S").slice(0, 1).toUpperCase()}</span><span><strong>{person.full_name}</strong><small>{person.participant_role === "presenter" ? "Lecturer" : "Student"} · {person.join_count} {person.join_count === 1 ? "visit" : "visits"}</small></span><span>{person.active_since ? "In room" : "Away"}</span><small>{durationLabel(Number(person.attended_seconds) || 0)}</small></div>)}</div> : <p className="lhx-empty-inline">Use the People control in the meeting toolbar to view participants.</p>}</div>}
+            {activeTool === "people" && <div className="lhx-people-panel"><div className="lhx-panel-heading"><div><span className="lhx-eyebrow lhx-eyebrow-light">CLASS REGISTER</span><h3>Attendance</h3><p>{attendanceIsLecturer ? "Track the class register and export attendance." : "Your attendance record for this lecture."}</p></div>{attendanceIsLecturer && <div className="lhx-people-actions"><button type="button" className="lhx-button lhx-button-secondary" onClick={() => void loadAttendance()} disabled={attendeesLoading}>Refresh</button><button type="button" className="lhx-button lhx-button-secondary" onClick={exportAttendance} disabled={!attendees.length}>Export CSV</button></div>}</div>{attendeesLoading ? <p>Loading attendance…</p> : attendees.length ? <div className="lhx-attendance-list">{attendees.map(person => <div key={person.user_id}><span className="lhx-lecturer-avatar">{(person.full_name || "S").slice(0, 1).toUpperCase()}</span><span><strong>{person.full_name}</strong><small>{person.participant_role === "presenter" ? "Lecturer" : "Student"} · {person.join_count} {person.join_count === 1 ? "visit" : "visits"}</small></span><span>{attendanceIsLecturer ? (person.active_since ? "In room" : "Away") : "Attendance recorded"}</span><small>{durationLabel(Number(person.attended_seconds) || 0)}</small></div>)}</div> : <p className="lhx-empty-inline">{attendanceIsLecturer ? "No student attendance has been recorded yet." : "Your attendance has not yet been recorded."}</p>}</div>}
           </div>
         </section>}
       </div>}
