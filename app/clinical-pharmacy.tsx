@@ -447,6 +447,16 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
     }
   };
 
+  const copyPackCode12 = async () => {
+    if (!parsedMedicineCode.packCode12) return;
+    try {
+      await navigator.clipboard.writeText(parsedMedicineCode.packCode12);
+      setCopyNotice("12-digit code copied. Paste it into VerifyNG.");
+    } catch {
+      setCopyNotice("Select the 12-digit code in the scanned data and copy it manually.");
+    }
+  };
+
   return (
     <section className="clinical-pharmacy-workspace" aria-label="Clinical Pharmacy">
       {activeTool === "home" ? (
@@ -545,7 +555,7 @@ export default function ClinicalPharmacy({ isActive = true }: { isActive?: boole
                 {parsedMedicineCode.packCode12 && <div className="cp-qr-provider-action">
                   <strong>12-digit code candidate detected</strong>
                   <p>VerifyNG accepts a 12-digit pack code for products enrolled by their manufacturer. Confirm that the pack labels this as an authentication code; a 12-digit UPC-A barcode is only a product identifier.</p>
-                  <button type="button" onClick={() => {void navigator.clipboard.writeText(parsedMedicineCode.packCode12 || "").then(() => setCopyNotice("12-digit code copied. Paste it into VerifyNG.")).catch(() => setCopyNotice("Select the code in the scanned data and copy it manually."));}}>Copy 12-digit code</button>
+                  <button type="button" onClick={() => void copyPackCode12()}>Copy 12-digit code</button>
                   <a href="https://verifyng.org/" target="_blank" rel="noopener noreferrer">Open VerifyNG and enter this code <PharmacyIcon name="arrow" size={15}/></a>
                 </div>}
                 {extractedRegistration && <button type="button" onClick={() => setRegistrationNumber(extractedRegistration)}>Use detected NAFDAC number: {extractedRegistration}</button>}
